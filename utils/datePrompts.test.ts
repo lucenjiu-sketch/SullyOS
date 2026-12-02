@@ -195,6 +195,40 @@ describe('跨场景角色原则', () => {
         expect(peek.messages.slice(-1)[0].content).toContain('不新增用户的到场动作');
     });
 
+    it.each([
+        ['listening', { rpListeningEnabled: false }, '关于对方的表达', '最后，回到你自己'],
+        ['self', { rpSelfEnabled: false }, '最后，回到你自己', '关于对方的表达'],
+    ] as const)('见面模式跟随聊天的 %s 开关：关掉后三条路径都不再注入', async (_name, overrides, gone, kept) => {
+        const char = makeChar(overrides);
+        const allMsgs = [makeMsg({ content: '今天不想出门，就坐会儿吧。' })];
+        const send = await DatePrompts.buildSessionPayload({
+            char, userProfile: user, allMsgs, emojis: [], userText: allMsgs[0].content, variant: 'send',
+        });
+        const reroll = await DatePrompts.buildSessionPayload({
+            char, userProfile: user, allMsgs, emojis: [], userText: allMsgs[0].content, variant: 'reroll',
+        });
+        const peek = await DatePrompts.buildPeekPayload({ char, userProfile: user, allMsgs, emojis: [] });
+        for (const messages of [send.messages, reroll.messages, peek.messages]) {
+            const text = messages.map(m => m.content).join('\n');
+            expect(text).not.toContain(gone);
+            expect(text).toContain(kept);
+            // 见面模式专有的那块不受这些开关影响
+            expect(text).toContain('文风只决定怎样描写');
+        }
+    });
+
+    it('两块都关时见面模式只剩面对面原则，不留空的收尾段', async () => {
+        const char = makeChar({ rpListeningEnabled: false, rpSelfEnabled: false });
+        const allMsgs = [makeMsg({ content: '坐下吧。' })];
+        const { messages } = await DatePrompts.buildSessionPayload({
+            char, userProfile: user, allMsgs, emojis: [], userText: allMsgs[0].content, variant: 'send',
+        });
+        const tail = messages.slice(-1)[0].content as string;
+        expect(tail).not.toContain('关于对方的表达');
+        expect(tail).not.toContain('最后，回到你自己');
+        expect(tail).toContain('不替对方写下接受、回应或关系升级');
+    });
+
     it.each(DATE_STYLE_PRESETS)('$id 文风下仍保留人物差异、用户自主权和稳定情绪', async preset => {
         const char = makeChar({ dateStyleConfig: { style: preset.id, digDeeper: false } });
         const { messages } = await DatePrompts.buildSessionPayload({
