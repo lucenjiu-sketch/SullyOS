@@ -31,7 +31,8 @@ function selfPrinciples(charName: string): string {
 }
 
 /**
- * 两块收尾总纲。`toggles` 省略时按全开处理 —— 见面模式等不接开关的调用方行为不变。
+ * 两块收尾总纲。`toggles` 省略时按全开处理 —— 旧数据与未接开关的调用方行为不变。
+ * 聊天（chatPrompts）与见面（datePrompts）都传角色的开关，两边跟随同一组设置。
  * 两块都关时返回空串，调用方照常拼接（空串不影响任何位置）。
  */
 export function buildCharacterResponsePrinciples(
