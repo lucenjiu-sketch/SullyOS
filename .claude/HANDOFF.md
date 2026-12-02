@@ -250,6 +250,82 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 约会模式漏发两块提示词：已修（2026-12-02）
+
+**PR #12 已合并，master 到 `9f7f8683`。久真机验过，线上生效。**
+
+她的报告：六个开关都关了，但**约会（见面）模式**的请求里还有「关于对方的表达」
+和「最后，回到你自己」两块。截图三张，看的是「本次发送统计」。
+
+**不是上游同步带来的回归，是 10-08 加开关那次就埋着的。**
+
+### 根因
+
+那两块文案住在 `utils/characterResponsePrinciples.ts`，聊天和见面共用。
+`buildCharacterResponsePrinciples(charName, userName, toggles = 全开)` ——
+**第三个参数可选、默认全开**。
+
+- 聊天侧传了：`utils/chatPrompts.ts:1113`，开关生效
+- 见面侧一个字没传：`utils/datePrompts.ts:57`，永远吃默认值
+
+函数上面原本还有一行注释写着「见面模式等不接开关的调用方行为不变」，
+说明当初是**故意没接**，不是后来坏的。那行注释已经改掉（它现在在说谎）。
+
+### 改了什么（4 行代码 + 3 条测试）
+
+`utils/datePrompts.ts`：
+- 加 `import { resolveRpPromptToggles, type RpPromptToggles } from './rpPromptToggles'`
+- `buildDateInteractionPrinciples` 多收第四个可选参数 `toggles?: RpPromptToggles`，透给 `buildCharacterResponsePrinciples`
+- 两个调用点补传 `resolveRpPromptToggles(char)`：**745 行（peek 感知开场）/ 807 行（send + reroll）**
+  —— 这两处手上本来就有完整 `char`，不用改签名链
+
+`utils/datePrompts.test.ts` +3 条（见面模式跟随 listening / self 开关、两块都关），
+覆盖 send / reroll / peek 三条路径，并钉死见面模式专有的
+「面对面的角色与回应」**不受这些开关影响**。
+
+### 只有这两块，别去找别的
+
+「回复风格约束」「情绪回应」「表达底线」「线上聊天状态」那四块
+**压根不在见面模式的提示词里**（`datePrompts.ts` 顶部那段注释写了哪些刻意不注入）。
+所以她只在约会里看到这两块漏出来是对的，不是漏修了四个。
+
+见面模式自己那块「面对面的角色与回应」是 VN 场景专有的，**不归这六个开关管，别动它**。
+
+### 她点的方案
+
+问过她「要不要给约会模式单独一套开关」，**她选了跟随聊天**。
+所以没动 types / UI / 角色卡字段 / 备份兼容，一个新字段都没加。
+
+### ⚠️ 这是第五个改动点
+
+`utils/datePrompts.ts` 原先相对上游**零差异**，现在不是了。
+同步上游时这个文件要多顾一个。
+
+好消息：它能被关键词清单那条 grep 查到（`resolveRpPromptToggles`），
+不像 `vite.config.ts` 那样会被静默漏掉。
+
+**同步上游时怎么处理它**：取上游原版，然后把上面那 4 行加回去
+（1 行 import、1 处签名、2 处调用点传参）。别手工拼——见第 7 条。
+判断是否漏了：`grep -n 'buildCharacterResponsePrinciples' utils/datePrompts.ts`
+那一行末尾必须有 `, toggles)`，不是光 `(charName, userName)`。
+
+### 验证记录
+
+- `npx vitest run utils/datePrompts.test.ts` **53 passed**
+- `NODE_OPTIONS="--max-old-space-size=3072" npx vite build` 通过
+  `Static cache: 29 shell files (5.3 MiB), 1353 versioned resources`
+- `rpPromptToggles.test.ts` 的 `[[RECALL:` 那条照旧红 —— **旧账**，
+  已用 `git worktree add /tmp/wtA 48c75198` 对照，改动前同样 `1 failed / 3 passed`。
+  别去修（见 2026-10-22 那节）
+
+### 她验过什么
+
+分支 `fix/date-rp-toggles`（`aa7e11a3`）部署后真机测的：
+约会模式两块消失、「面对面的角色与回应」保留、聊天侧未受影响。
+**分支留着没删**，她没说要删。
+
+---
+
 ## ✅ 上游同步已完成（2026-11-24）
 
 **PR #11 已合并，master 到 `e69708bd`。** 上游 `1806a67e`，**214 个提交 1030 个文件**。
@@ -756,11 +832,12 @@ Vercel 那边自己按 lock 装，不受这个影响。
 cd ~/push && git grep -l -E 'resolveRpPromptToggles|rpPromptToggles|rpOnlineStateEnabled|buildApiResponseCapture' master -- '*.ts' '*.tsx' | sed 's|^master:||'
 ```
 
-2026-11-24 实查结果（12 个）：
+2026-12-02 实查结果（13 个）：
 `utils/rpPromptToggles.ts` / `rpPromptToggles.test.ts` /
 `utils/characterResponsePrinciples.ts` / `utils/characterCard.ts` /
 `utils/chatPrompts.ts` / `utils/context.ts`（「表达底线」antiFiller 真正生效的
 地方，那个 `if` 套了 `resolveRpPromptToggles(char).antiFiller`，还要记得补 import）/
+`utils/datePrompts.ts`（见面模式，2026-12-02 新增）/
 `apps/Chat.tsx` / `components/chat/ChatModals.tsx` / `types.ts` /
 `utils/apiCallLog.ts` / `utils/apiResponseCapture.test.ts` /
 `utils/promptToggleBackupCompat.test.ts`
@@ -832,6 +909,10 @@ git diff --quiet <上次同步的上游 tip> origin/master -- <文件>   # 静�
 构建水印识别 Cloudflare Workers（2026-11-16 新增）：`vite.config.ts`
 （`readBranch()` 里的 `WORKERS_CI_BRANCH`、`readCommit()` 里的
 `WORKERS_CI_COMMIT_SHA`，各一行。取上游原版后把这两行加回去）
+见面模式跟随开关（2026-12-02 新增）：`utils/datePrompts.ts`
+（1 行 import + `buildDateInteractionPrinciples` 第四个参数 `toggles` +
+两个调用点传 `resolveRpPromptToggles(char)`。取上游原版后把这 4 行加回去，
+详见上面 2026-12-02 那节）
 
 ```bash
 cd ~/push
@@ -880,6 +961,8 @@ rpAntiFiller / rpOnlineState（2026-10-27 加）
 - `apps/Chat.tsx` / `components/chat/ChatModals.tsx` —— UI 接线
 - `utils/chatPrompts.ts` —— onlineState 那一处（2026-10-27 加，只此一处）
 - `utils/context.ts` —— antiFiller 真正生效的那个 `if`
+- `utils/datePrompts.ts` —— 见面模式把开关透给 `buildCharacterResponsePrinciples`
+  （2026-12-02 加。listening / self 两块在见面模式里也受开关管，其余四块本就不注入）
 
 加第 N 个开关要碰的地方，照 PR #7 走就行：
 `rpPromptToggles.ts`（字段 + resolve）/ 文案所在文件套三元 / `types.ts` /
