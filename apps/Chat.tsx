@@ -2,7 +2,7 @@ import { clearLocationPin } from '../utils/userLocation';
 import {avatarFrameLayer} from '../utils/avatarFrameTarget';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
 import { ChatSubtitleLayer } from '../components/chat/ChatSubtitleLayer';
-import { readChatTranslationStyle, readSubtitleSettings, saveSubtitleSettings, type ChatTranslationStyle } from '../utils/chatTranslationStyle';
+import { isSelfTranslationStyle, readChatTranslationStyle, readSubtitleSettings, saveSubtitleSettings, type ChatTranslationStyle } from '../utils/chatTranslationStyle';
 import { subscribePageForeground } from '../utils/pageForeground';
 import {homePhoneAppearance,HOME_PHONE_BUBBLES} from './room3d/homePhoneAppearance';
 
@@ -10,6 +10,7 @@ import { publishReplyDisplay, stopReplyRuns } from '../utils/chatReplyCancellati
 import { stopInstantChat } from '../utils/amsgInstantChat';
 import {resolvePsycheAppearance} from '../utils/psycheAppearance';
 import { translateThinkingMessage } from '../utils/thinkingTranslation';
+import { stripTranslatableText, translateLatestTurn } from '../utils/chatTurnTranslation';
 import { resolveDialogueApi } from '../utils/characterApi';
 import { computeTimeSegmentStarts, startsNewMessageGroup, startsNewTimeSegment } from '../utils/chatMessageGrouping';
 import StickerLibrary from '../components/chat/StickerLibrary';
@@ -499,7 +500,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         onStreamPreviewHandover: registerStreamPreviewHandover,
         realtimeConfig,
         translationConfig: translationEnabled
-            ? { enabled: true, sourceLang: translateSourceLang, targetLang: translateTargetLang }
+            ? { enabled: true, sourceLang: translateSourceLang, targetLang: translateTargetLang,
+                // external 模式由独立翻译 API 事后翻译，角色侧不注入任何双语指令。
+                selfTranslate: isSelfTranslationStyle(translationStyle) }
             : undefined,
         memoryPalaceConfig,
         mcdMiniAppRef,
@@ -3176,6 +3179,28 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         setModalType('message-options');
     }, []);
 
+    // 外部 API 整轮翻译。显式触发、一次请求翻完这一轮所有气泡；
+    // 失败整轮失败并提示，原文始终保留（译文只进 metadata，不进聊天上下文）。
+    const [turnTranslating, setTurnTranslating] = useState(false);
+    const handleTranslateTurn = useCallback(async (anchor: Message) => {
+        if (!char?.id || turnTranslating) return;
+        setTurnTranslating(true);
+        try {
+            const translations = await translateLatestTurn({
+                messages, anchorId: anchor.id, config: apiConfig.thinkingTranslationApi,
+                targetLang: translateTargetLang, charId: char.id, charName: char.name,
+            });
+            setMessages(prev => prev.map(row => {
+                const text = translations.get(row.id);
+                if (!text) return row;
+                return { ...row, metadata: { ...row.metadata, turnTranslation: { source: stripTranslatableText(row.content), text } } };
+            }));
+            addToast(`已翻译 ${translations.size} 条`, 'success');
+        } catch (error) {
+            addToast(error instanceof Error ? error.message : '翻译失败，请重试；原文已保留。', 'error');
+        } finally { setTurnTranslating(false); }
+    }, [char?.id, char?.name, messages, apiConfig.thinkingTranslationApi, translateTargetLang, turnTranslating, addToast]);
+
     const handleBatchDelete = async () => {
         const msgIdsToDelete = new Set<number>(selectedMsgIds);
         // 思维链单独勾选、但宿主消息没选 -> 只清 metadata.thinkingChain，保留消息
@@ -3933,7 +3958,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
             <StreamingVoiceBar state={streamingVoice.state} onStop={stopStreamingVoice} />
             <div ref={scrollRef} {...tailProfileGesture} onScroll={handleChatScroll} onClick={() => setShowPanel('none')} className="sully-chat-messages flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain pt-6 pb-6 no-scrollbar" style={{ backgroundImage: activeTheme.type === 'custom' && activeTheme.user.backgroundImage ? 'none' : undefined }}>
-                <ChatSubtitleLayer enabled={translationEnabled && translationExpanded && translationStyle === 'subtitle'} settings={subtitleSettings}>
+                <ChatSubtitleLayer enabled={translationEnabled && ((translationExpanded && translationStyle === 'subtitle') || translationStyle === 'external')} settings={subtitleSettings}>
                 {windowedFocusMsgId !== null && (
                     <div className="sticky top-0 z-20 flex justify-center pb-2 pointer-events-none">
                         <button onClick={handleBackToCurrent} className="pointer-events-auto px-4 py-2 bg-primary text-white rounded-full text-xs font-bold shadow-lg active:scale-95 transition-transform flex items-center gap-1.5">
@@ -4441,6 +4466,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onToggleMessageFavorite={selectedMessage ? () => handleToggleContentFavorite(selectedMessage) : undefined}
                 onDeleteEmoji={handleDeleteEmoji} onDeleteCategory={handleDeleteCategory} onRenameCategory={handleRenameCategory} onDownloadCategory={handleDownloadCategory}
                 allCharacters={characters} onSaveCategoryVisibility={handleSaveCategoryVisibility}
+                onTranslateTurn={translationEnabled && translationStyle === 'external' && selectedMessage
+                    ? () => { void handleTranslateTurn(selectedMessage); } : undefined}
+                turnTranslating={turnTranslating}
                 translationEnabled={translationEnabled}
                 onToggleTranslation={() => {
                     const next = !translationEnabled;
@@ -4463,7 +4491,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 }}
                 onSetTranslationMode={mode => {
                     const next = mode !== 'collapsed';
-                    const style = mode === 'subtitle' ? 'subtitle' : 'bubble';
+                    const style = mode === 'collapsed' ? 'bubble' : mode;
                     setTranslationExpanded(next);
                     setTranslationStyle(style);
                     localStorage.setItem(`chat_translate_style_${activeCharacterId}`, style);

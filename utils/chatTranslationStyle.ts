@@ -1,6 +1,16 @@
 import { isSavedFontId } from './fontLibrary';
-export type ChatTranslationStyle = 'bubble' | 'subtitle';
+/**
+ * `bubble` / `subtitle` 由角色自己输出双语（提示词注入 `<翻译>` 标签，译文混在正文里）。
+ * `external` 走另一条路：角色照自己的语言说话，不注入任何双语提示词，
+ * 由用户长按气泡、调独立翻译 API 整轮翻译（见 `chatTurnTranslation.ts`）。
+ */
+export type ChatTranslationStyle = 'bubble' | 'subtitle' | 'external';
 export type ChatTranslationMode = 'collapsed' | ChatTranslationStyle;
+
+/** 译文是否由角色自己产出 —— 决定要不要给角色注入双语提示词。 */
+export function isSelfTranslationStyle(style: ChatTranslationStyle): boolean {
+    return style !== 'external';
+}
 
 export const SUBTITLE_FONTS = {
     rounded: { label: '圆体', family: '"Sully Subtitle Rounded", ui-rounded, "PingFang SC", sans-serif' },
@@ -51,7 +61,7 @@ export function importSubtitleSettings(value: unknown): void {
 }
 
 export function normalizeChatTranslationStyle(value: unknown): ChatTranslationStyle {
-    return value === 'subtitle' ? 'subtitle' : 'bubble';
+    return value === 'subtitle' ? 'subtitle' : value === 'external' ? 'external' : 'bubble';
 }
 
 export function readChatTranslationStyle(charId: string | null | undefined): ChatTranslationStyle {
