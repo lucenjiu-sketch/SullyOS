@@ -250,6 +250,156 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 正文翻译接外部 API：已做完（2026-12-05）
+
+**PR #13 已合并，master 到 `280104b2`。久真机验过，线上生效。**
+分支 `feat/turn-translation`（`e894b17c`）**留着没删，她没说要删。**
+
+### 她要的是什么
+
+她先问的是「现在是不是没有翻译正文的功能」。查实后告诉她：有，但现在那套
+「双语模式」是**在提示词里要求角色自己输出** `<翻译><原文>/<译文>` 标签
+（`utils/chatOutputStylePrompt.ts` 第 4 节），翻译是角色那个 API 干的活。
+
+她的判断是对的 —— `utils/sanitize.ts` 里有一百多行专门在修模型写歪的标签
+（全角括号、少写 `>`、漏外层包裹、sibling 幻觉……），还有一条
+`BILINGUAL_TAIL_REMINDER` 兜底，注释自己写着「单靠它模型容易漏标签」。
+那些补丁的存在就是失败率的证据。
+
+她想要的：角色照角色卡的语言说话，翻译交给**另一个 API**（像心象翻译那样）。
+
+### 她点的四个选择（别自己改主意）
+
+| 问题 | 她选的 |
+|---|---|
+| 手动还是自动翻 | **手动**，长按气泡触发 |
+| 入口放哪 | **长按气泡 → 消息操作菜单**，不要输入框上方的条 |
+| 要不要重翻按钮 | **不要**。「翻过了再按一次『翻译这轮』就是重翻」 |
+| 翻多少 | **只翻最新一轮**，不做批量翻更早的 |
+| 原来那套双语模式 | **留着**，新的是多一个选项（四选一） |
+
+### 改了什么
+
+**新文件**：`utils/chatTurnTranslation.ts` + `utils/chatTurnTranslation.test.ts`（22 passed）
+
+**译文显示多一档**：`ChatTranslationStyle` 从 `'bubble' | 'subtitle'` 变成
+再加一个 `'external'`。选它之后 `isSelfTranslationStyle()` 返回 false，
+`buildChatOutputStylePrompt` 的 `bilingualActive` 就是 false，
+**一个字的双语提示词都不注入**。
+
+接线点：
+- `utils/chatTranslationStyle.ts` —— 新档位 + `isSelfTranslationStyle()` + `normalizeChatTranslationStyle` 认 `'external'`
+- `utils/chatOutputStylePrompt.ts` —— `translationConfig` 多一个可选 `selfTranslate`；
+  **缺省即旧行为**（旧数据不受影响）。`readChatTranslationConfig` 也带上它，
+  所以定时主动消息那条路口径一致
+- `components/chat/TranslationStylePicker.tsx` —— 列表多一项
+- `components/chat/ChatModals.tsx` —— 菜单项「翻译这轮」（props `onTranslateTurn` / `turnTranslating`）
+- `components/chat/MessageItem.tsx` —— 字幕数据源 + memo 比较函数
+- `apps/Chat.tsx` —— `handleTranslateTurn`、字幕层开启条件、`selfTranslate` 传参
+
+### ⚠️ 两个容易静默失效的点，改这块时别碰坏
+
+**1. `MessageItem` 的 memo 比较函数必须比 `turnTranslation`。**
+那两行（`?.source` / `?.text`）漏掉的话，译文落库了但 memo 判等、
+**字幕根本不显示，而且不报错**。这正是交接单第 6 条那类死法。
+
+**2. 字幕层的开启条件有两个分支。**
+`apps/Chat.tsx` 那行现在是
+`translationEnabled && ((translationExpanded && translationStyle === 'subtitle') || translationStyle === 'external')`。
+external 模式**不看 `translationExpanded`**（它没有「收起/展开」这回事）。
+写成跟 subtitle 一样会导致她选了 external 但字幕层没挂上。
+
+### 实现上的几个决定（别重构掉）
+
+- **「一轮」靠顺序圈，没有字段可用。** 一轮回复被 `ChatParser.chunkText`
+  切成多条独立消息入库，`Message` 上**没有任何同轮标记**（查过 `types.ts`，
+  只有 `groupId`，那是群聊/分组用的）。所以 `collectLatestTurn` 从锚点往两头
+  扩到遇见 `role === 'user'` 为止。代价：定时主动消息或角色隔很久补发的消息
+  可能被算进同一轮（多翻几句，不影响正确性）。**跟她讲过这一条。**
+- **分句按 id 对齐，条数或 id 不符就整轮失败**，绝不做部分落地 ——
+  半轮字幕比没字幕更难看懂哪句对哪句。口径跟 `thinkingTranslation.ts` 一致。
+- **功能命令发送前剥掉**（`stripTranslatableText`）：`[[...]]` 命令、语音标签、
+  HTML 卡片、`%%BILINGUAL%%` 残留。不剥的话模型会把它们当内容翻掉或照抄，
+  回来条数就对不上。
+- **存的快照是剥完的文本**，不是原始 `content`。所以她给消息加个表情包命令
+  不会让字幕失效，但改了正文就会（正是想要的）。
+- **复用 `apiConfig.thinkingTranslationApi`**，没加新字段、没加新设置页。
+  没填的话报「请先在「心象设置」配置翻译 API」，不静默失败。
+- 译文存 `message.metadata.turnTranslation`，和 `thinkingChainTranslation` 同级。
+  查过：那个字段全项目没有任何导出/剥离逻辑碰它，所以**不随角色卡分享**，
+  也不用改 `CARD_STRIPPED_FIELDS`。
+
+### 跟她讲过的脆点（她接受了才动手的）
+
+1. **分句对齐会失败，而且比心象那边高。** 正文里命令、引用、语音标签更杂。
+   表现：点了 → 转几秒 → 弹红字 → 原文照常在 → 再点一次可能就好。
+2. 一轮的边界靠顺序猜（见上）。
+3. 翻译 API 挂了就是转圈 90 秒然后报错。
+4. 跟原双语模式**互斥**，四选一不能叠加（原模式把译文塞正文里，
+   新的存 metadata，两套数据通路不同）。
+5. 字幕层是上游文件，只加了数据源、没改布局逻辑；上游重构字幕层会连带影响。
+
+### ⚠️ 这是第六个改动点
+
+`utils/chatTranslationStyle.ts` / `components/chat/TranslationStylePicker.tsx`
+原先相对上游零差异，现在不是了。
+
+**好消息：能被关键词 grep 查到。** 新关键词是 `isSelfTranslationStyle`
+和 `chatTurnTranslation`。更新后的权威清单命令：
+
+```bash
+cd ~/push && git grep -l -E 'resolveRpPromptToggles|rpPromptToggles|rpOnlineStateEnabled|buildApiResponseCapture|isSelfTranslationStyle|chatTurnTranslation' master -- '*.ts' '*.tsx' | sed 's|^master:||'
+```
+
+**同步上游时怎么处理这一组**：`utils/chatTurnTranslation.ts` 和它的测试
+是全新文件，上游没有，不会冲突。其余五个取上游原版后把改动加回去：
+- `chatTranslationStyle.ts`：类型加 `'external'`、加 `isSelfTranslationStyle()`、
+  `normalizeChatTranslationStyle` 认 `'external'`
+- `chatOutputStylePrompt.ts`：`selfTranslate` 可选字段 + `bilingualActive` 多一个条件
+  + `readChatTranslationConfig` 带上它 + 补 import
+- `TranslationStylePicker.tsx`：列表加一项
+- `ChatModals.tsx`：props 两个 + 菜单项一块
+- `MessageItem.tsx`：import、`externalTranslation`/`showExternalSubtitle`、
+  `subtitle` 三元、`showTranslateButton` 排除 external、**memo 两行**
+- `apps/Chat.tsx`：两个 import、`selfTranslate` 传参、`handleTranslateTurn`、
+  字幕层条件、ChatModals 两个 props、`onSetTranslationMode` 里
+  `mode === 'collapsed' ? 'bubble' : mode`（原来是 `mode === 'subtitle' ? ... : 'bubble'`，
+  那样会把 external 折成 bubble）
+
+判断是否漏了：`grep -n 'isSelfTranslationStyle' apps/Chat.tsx utils/chatOutputStylePrompt.ts`
+两个文件都必须有。
+
+### 验证记录
+
+- `npx vitest run utils/chatTurnTranslation.test.ts` **22 passed**
+- `thinkingTranslation / sanitize / streamPreview / translationTagNormalize /
+  applyAssistantPostProcessing` **197 passed**
+- 开关那批 **59 passed / 1 failed** —— `rpPromptToggles.test.ts` 的 `[[RECALL:` 旧账，
+  已用 `git worktree add /tmp/wtbase 6b175ee1` 对照确认改动前同样 1 failed / 3 passed。
+  **别去修**（见 2026-10-22 那节）
+- `NODE_OPTIONS="--max-old-space-size=3072" npx vite build` 通过
+  `Static cache: 29 shell files (5.3 MiB), 1353 versioned resources`
+
+### 这次我差点犯的错，写下来
+
+加 ChatModals props 时，`edit_file` 把 `onToggleTranslation={() => {` **整行吃掉了** ——
+跟第 6 条记的那次一模一样的死法。构建当时还没跑，是我按第 6 条逐行复查
+`git diff` 时抓到的，补回去之后才跑测试和构建。
+
+**所以第 6 条那句「复查 diff」不是形式。** 哪怕用的是 edit_file 而不是 sed，
+给出的 old 片段末尾正好是下一段代码的开头时，照样会吃掉东西。
+**改完必看 `git --no-pager diff -U2`，一行一行看。**
+
+### 她验过什么
+
+分支预览链接真机测的：字幕显示、一轮多个气泡一次翻完、再点一次重翻、
+字幕样式设置生效、切回原双语模式未受影响。然后说「合吧」。
+
+（问过她是真机测过还是只看测试结果 —— 她确认测过了才合的。
+这一步别省，字幕显示和 API 连通测试都抓不到。）
+
+---
+
 ## ✅ 约会模式漏发两块提示词：已修（2026-12-02）
 
 **PR #12 已合并，master 到 `9f7f8683`。久真机验过，线上生效。**
@@ -931,7 +1081,7 @@ git merge upstream/master
 
 timeout 900 npx pnpm install --frozen-lockfile 2>&1 | tail -5   # 上游升依赖时要
 timeout 600 npx vite build 2>&1 | tail -4                        # 必跑，约 1 分 35 秒
-npx vitest run utils/thinkingChainPromptToggle.test.ts utils/promptToggleBackupCompat.test.ts utils/rpPromptToggles.test.ts
+npx vitest run utils/promptToggleBackupCompat.test.ts utils/rpPromptToggles.test.ts utils/datePrompts.test.ts utils/chatTurnTranslation.test.ts utils/apiResponseCapture.test.ts
 
 git push -u origin sync/upstream-<日期>
 # 她真机测（提醒她关页面重开，见第 8 条）→ 她说可以 → 开 PR → 等她点头才合 master
