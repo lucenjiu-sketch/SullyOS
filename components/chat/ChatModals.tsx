@@ -132,6 +132,9 @@ interface ChatModalsProps {
     // Voice generation from long-press
     onGenerateVoice?: () => void;
     voiceAvailable?: boolean; // true if char has voiceProfile configured
+    /** 外部 API 整轮翻译：只在「外挂字幕（外部 API 翻译）」模式下由 Chat 传入。 */
+    onTranslateTurn?: () => void;
+    turnTranslating?: boolean;
     onDownloadVoice?: () => void;
     voiceDownloadable?: boolean; // true if the selected message already has generated voice
     voiceCollectable?: boolean; // true for a generated voice or an unsynthesized <语音> message
@@ -277,7 +280,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     htmlModeEnabled, onToggleHtmlMode, htmlModeCustomPrompt, setHtmlModeCustomPrompt,
     rpToggles = DEFAULT_RP_PROMPT_TOGGLES, onToggleRpPrompt,
     chatVoiceEnabled, onToggleChatVoice, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
-    onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited,
+    onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited, onTranslateTurn, turnTranslating,
     scheduleData, isScheduleGenerating, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
     onScheduleStyleChange, onPlayTheater,
     isScheduleFeatureEnabled, onToggleScheduleFeature,
@@ -1017,6 +1020,13 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             {messageFavorited
                                 ? (selectedMessage.type === 'image' ? '取消收藏图片' : '取消收藏聊天消息')
                                 : (selectedMessage.type === 'image' ? '收藏图片' : '收藏聊天消息')}
+                        </button>
+                    )}
+                    {onTranslateTurn && selectedMessage?.role === 'assistant' && selectedMessage?.type === 'text' && (
+                        <button onClick={() => { onTranslateTurn(); setModalType('none'); }} disabled={turnTranslating}
+                            className="w-full py-3 bg-indigo-50 text-indigo-600 font-medium rounded-2xl active:bg-indigo-100 transition-colors flex items-center justify-center gap-2 disabled:opacity-60">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m10.5 21 5.25-11.25L21 21m-9-3h7.5M3 5.621a48.474 48.474 0 0 1 6-.371m0 0c1.12 0 2.233.038 3.334.114M9 5.25V3m3.334 2.364C11.176 10.658 7.69 15.08 3 17.502m9.334-12.138c.896.061 1.785.147 2.666.257m-4.589 8.495a18.023 18.023 0 0 1-3.827-5.802" /></svg>
+                            {turnTranslating ? '翻译中…' : '翻译这轮'}
                         </button>
                     )}
                     {voiceAvailable && selectedMessage?.role === 'assistant' && selectedMessage?.type === 'text' && onGenerateVoice && (

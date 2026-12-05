@@ -12,6 +12,7 @@ export default function TranslationStylePicker({ value, onChange }: {
                 ['collapsed', '点击切换', '默认收起译文，点「译」切换。'],
                 ['bubble', '同时展开', '原文、译文都放在气泡里。'],
                 ['subtitle', '外挂字幕', '译文贴在原文下方，不撑大气泡。'],
+                ['external', '外挂字幕（外部 API 翻译）', '角色只说自己的语言；长按气泡选「翻译这轮」，用心象设置里那个翻译 API 翻。'],
             ] as const).map(([id, label, detail]) => (
                 <label key={id} className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-[11px]">
                     <input type="radio" name="chat-translation-style" value={id} checked={value === id}

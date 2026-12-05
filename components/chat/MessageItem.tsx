@@ -45,6 +45,7 @@ import type { ChatTranslationStyle } from '../../utils/chatTranslationStyle';
 import FriendFeedShareCard from './FriendFeedShareCard';
 import ThinkingActionsMenu from './ThinkingActionsMenu';
 import { readThinkingTranslation, thinkingTranslationPairs, type ThinkingTranslation } from '../../utils/thinkingTranslation';
+import { readTurnTranslation } from '../../utils/chatTurnTranslation';
 // 心象卡片的「破格」装饰：溢出卡片边框的风格化元素。
 // 必须渲染在卡片（overflow-hidden）的兄弟层、且父容器 relative + 不裁剪，才能真的探出边框。
 // 被 ThinkingChainBlock 与设置弹窗的 StylePreview 共用；compact 用于迷你预览缩小尺寸。
@@ -3452,10 +3453,15 @@ const MessageItem = React.memo(({
 
     // Display: 默认点击切换；可选“直接展开”时，上方原文 + 下方译文同时显示。
     const showExpandedTranslation = Boolean(translationEnabled && translationExpanded && hasBilingual && langBContent);
+    // 外部 API 整轮翻译：译文存在 metadata，不走 %%BILINGUAL%%，也不参与「点击切换原文/译文」。
+    const externalTranslation = translationStyle === 'external'
+        ? readTurnTranslation(m.content, m.metadata?.turnTranslation) : undefined;
+    const showExternalSubtitle = Boolean(translationEnabled && translationStyle === 'external' && externalTranslation);
     const displayContent = showExpandedTranslation
         ? langAContent
         : (isShowingTarget && langBContent) ? langBContent : langAContent;
-    const showTranslateButton = translationEnabled && !showExpandedTranslation && hasBilingual && langBContent;
+    const showTranslateButton = translationEnabled && translationStyle !== 'external'
+        && !showExpandedTranslation && hasBilingual && langBContent;
 
     // Check if raw content has a <语音> tag (voice-only message that hasn't been TTS'd yet).
     // 未闭合的开标签也算 (历史坏数据: 语音块曾被 chunkText 切碎, 开标签落单) —
@@ -3539,7 +3545,8 @@ const MessageItem = React.memo(({
             {/* 外语语音消息把双语文字交给下方语音条渲染，顶部不再重复正文 */}
             {displayContent && !isForeignVoiceMsg && (
             <ChatTranslationText className="relative z-10 text-[15px] leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] select-text" style={{ color: styleConfig.textColor }}
-                subtitle={showExpandedTranslation && translationStyle === 'subtitle' ? renderContent(langBContent) : undefined}>
+                subtitle={showExternalSubtitle ? renderContent(externalTranslation!)
+                    : showExpandedTranslation && translationStyle === 'subtitle' ? renderContent(langBContent) : undefined}>
                 {renderContent(displayContent)}
                 {showExpandedTranslation && translationStyle !== 'subtitle' && (
                     <div className="mt-2.5 pt-2 border-t border-current/15">
@@ -3779,6 +3786,9 @@ const MessageItem = React.memo(({
            prev.msg.metadata?.thinkingChainTranslation?.source === next.msg.metadata?.thinkingChainTranslation?.source &&
            prev.msg.metadata?.thinkingChainTranslation?.text === next.msg.metadata?.thinkingChainTranslation?.text &&
            prev.msg.metadata?.thinkingChainTranslation?.segments === next.msg.metadata?.thinkingChainTranslation?.segments &&
+           // 整轮翻译落库后字幕要立刻出来；漏掉这两行的话 memo 会判等、字幕静默不显示。
+           prev.msg.metadata?.turnTranslation?.source === next.msg.metadata?.turnTranslation?.source &&
+           prev.msg.metadata?.turnTranslation?.text === next.msg.metadata?.turnTranslation?.text &&
            prev.thinkingChainOptions === next.thinkingChainOptions &&
            prev.msg.metadata?.sarModuleSurface?.surface === next.msg.metadata?.sarModuleSurface?.surface &&
            prev.isFirstInGroup === next.isFirstInGroup &&

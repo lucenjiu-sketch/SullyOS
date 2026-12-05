@@ -1,5 +1,6 @@
 import { buildHtmlPrompt } from './htmlPrompt';
 import { buildThinkingChainPrompt, type ThinkingChainSettings } from './thinkingChainPrompt';
+import { isSelfTranslationStyle, readChatTranslationStyle } from './chatTranslationStyle';
 import { normalizeTranslationLangLabel } from './translationLang';
 
 /** 双语角色开口前最后一眼的格式提醒：格式说明压在长提示词中间，单靠它模型容易漏标签。 */
@@ -9,7 +10,7 @@ export const BILINGUAL_TAIL_REMINDER = '[Reminder: 每句话必须用 <翻译><�
 export function buildChatOutputStylePrompt(input: {
     charName: string;
     userName?: string;
-    translationConfig?: { enabled: boolean; sourceLang: string; targetLang: string };
+    translationConfig?: { enabled: boolean; sourceLang: string; targetLang: string; selfTranslate?: boolean };
     htmlMode?: { enabled: boolean; customPrompt?: string };
     thinkingChain?: ThinkingChainSettings;
     sarEnvelopeActive?: boolean;
@@ -21,7 +22,9 @@ export function buildChatOutputStylePrompt(input: {
     // ── 4. 双语指令注入 ───────────────────────────────────
     const sourceLang = normalizeTranslationLangLabel(translationConfig?.sourceLang);
     const targetLang = normalizeTranslationLangLabel(translationConfig?.targetLang);
-    const bilingualActive = !!(translationConfig?.enabled && sourceLang && targetLang);
+    // `selfTranslate === false` 是外部 API 翻译模式：角色照自己的语言说话，这里一个字都不注入。
+    const bilingualActive = !!(translationConfig?.enabled && sourceLang && targetLang
+        && translationConfig.selfTranslate !== false);
     if (bilingualActive && translationConfig) {
         prompt += `\n\n[CRITICAL: 双语输出模式 - 必须严格遵守]
 你的每句话都必须用以下XML标签格式输出双语内容：
@@ -77,6 +80,8 @@ export function readChatTranslationConfig(charId: string) {
                 || localStorage.getItem('chat_translate_source_lang') || '日本語'),
             targetLang: normalizeTranslationLangLabel(localStorage.getItem(`chat_translate_lang_${charId}`)
                 || localStorage.getItem('chat_translate_lang') || '中文'),
+            // 外部 API 翻译模式下定时主动消息也不该带双语指令，口径跟聊天一致。
+            selfTranslate: isSelfTranslationStyle(readChatTranslationStyle(charId)),
         };
     } catch { return undefined; }
 }
