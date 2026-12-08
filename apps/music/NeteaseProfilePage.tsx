@@ -7,9 +7,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOS } from '../../context/OSContext';
 import { useMusic, musicApi, toHttps, Song } from '../../context/MusicContext';
 import {
-  C, Sparkle, MizuHeader, BokehBg, MiniPlayer,
+  C, Sparkle, MizuHeader, BokehBg, MiniPlayer, CoverArt,
 } from './MusicUI';
-import { MagnifyingGlass, Gear, User as UserIcon } from '@phosphor-icons/react';
+import { MagnifyingGlass, Gear, User as UserIcon, MusicNote } from '@phosphor-icons/react';
 import NeteaseLoginPanel from './NeteaseLoginPanel';
 import TokenImg from '../../components/os/TokenImg';
 import { isBlobRef } from '../../utils/blobRef';
@@ -36,8 +36,23 @@ interface Props {
   onOpenPlayer: () => void;
   onOpenSearch?: () => void;
   onOpenSettings?: () => void;
+  onOpenLocal?: () => void;
   onVisitChar?: (charId: string) => void;
 }
+
+const LocalLibraryEntry: React.FC<{ onOpen: () => void }> = ({ onOpen }) => (
+  <button
+    onClick={onOpen}
+    className="w-full rounded-2xl shizuku-glass p-3 flex items-center gap-3 transition-all active:scale-[0.99]"
+  >
+    <div className="w-10 h-10 rounded-xl flex items-center justify-center"
+      style={{ background: `linear-gradient(135deg, ${C.glow}50, ${C.lavender}40)`, border: `1px solid ${C.glow}60` }}>
+      <MusicNote size={18} color={C.primary} weight="duotone" />
+    </div>
+    <div className="flex-1 text-left text-sm" style={{ color: C.text }}>本地音乐</div>
+    <span className="text-[12px]" style={{ color: C.accent }}>→</span>
+  </button>
+);
 
 // ─── 「一起写的歌」本地专辑卡 — 写歌 App 同步过来的 ACE-Step / MiniMax 出歌 ───
 interface LocalAlbumCardProps {
@@ -151,7 +166,7 @@ const LocalAlbumCard: React.FC<LocalAlbumCardProps> = ({ songs, expanded, setExp
   </div>
 );
 
-const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearch, onOpenSettings, onVisitChar }) => {
+const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearch, onOpenSettings, onOpenLocal, onVisitChar }) => {
   const { addToast, characters, userProfile } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
   const {
@@ -323,8 +338,8 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
     trackEvent('退出网易云登录');
   }, [setCfg]);
 
-  // 未登录 → 默认展示「一起写的歌」本地专辑 + 网易云登录入口；
-  // 没本地专辑 → 直接进登录面板（保持原来体验）。
+  // 未登录 → 默认展示「一起写的歌」本地专辑、本地音乐入口和网易云登录入口；
+  // 两者都没有 → 直接进登录面板。
   // ⚠️ 所有 hooks 必须在这个 early-return **之前** 声明完。
   if (profileLoading) return (
     <div className="flex flex-col h-full">
@@ -333,10 +348,11 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
     </div>
   );
   if (!cfg.cookie || !profile) {
-    if (localAlbumSongs.length === 0 || showNeteaseLogin) {
+    const hasLocalEntries = localAlbumSongs.length > 0 || !!onOpenLocal;
+    if (!hasLocalEntries || showNeteaseLogin) {
       return (
         <NeteaseLoginPanel
-          onBack={localAlbumSongs.length > 0 ? () => setShowNeteaseLogin(false) : onBack}
+          onBack={hasLocalEntries ? () => setShowNeteaseLogin(false) : onBack}
           onLoggedIn={(cookie) => {
             if (cookie === cfgRef.current.cookie) retryAccount();
             setCfg({ ...cfgRef.current, cookie });
@@ -354,18 +370,21 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
         <MizuHeader title="My Cloud" onBack={onBack} />
         <div className="relative z-10 flex-1 overflow-y-auto pb-24 px-3 pt-3 shizuku-scrollbar">
           {/* 本地专辑卡 */}
-          <LocalAlbumCard
-            songs={localAlbumSongs}
-            expanded={localAlbumExpanded}
-            setExpanded={setLocalAlbumExpanded}
-            currentId={current?.id ?? null}
-            playing={playing}
-            onPlay={(s, idx) => {
-              playSong(s, { alsoSetQueue: true, replaceQueue: localAlbumSongs, startIdx: idx });
-              trackEvent('播放「我的」页列表里的一首歌', { source: 'local' });
-            }}
-            onRemove={(s) => void handleRemoveLocalSong(s)}
-          />
+          {localAlbumSongs.length > 0 && (
+            <LocalAlbumCard
+              songs={localAlbumSongs}
+              expanded={localAlbumExpanded}
+              setExpanded={setLocalAlbumExpanded}
+              currentId={current?.id ?? null}
+              playing={playing}
+              onPlay={(s, idx) => {
+                playSong(s, { alsoSetQueue: true, replaceQueue: localAlbumSongs, startIdx: idx });
+                trackEvent('播放「我的」页列表里的一首歌', { source: 'local' });
+              }}
+              onRemove={(s) => void handleRemoveLocalSong(s)}
+            />
+          )}
+          {onOpenLocal && <div className={localAlbumSongs.length > 0 ? 'mt-3' : ''}><LocalLibraryEntry onOpen={onOpenLocal} /></div>}
           {/* 登录入口卡 */}
           <button
             onClick={() => setShowNeteaseLogin(true)}
@@ -654,6 +673,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
 
         {tab === 'playlist' && (
           <div className="px-3 mt-3 space-y-2">
+            {onOpenLocal && <LocalLibraryEntry onOpen={onOpenLocal} />}
             {localAlbumSongs.length > 0 && (
               <LocalAlbumCard
                 songs={localAlbumSongs}
@@ -701,7 +721,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                           trackEvent('播放「我的」页列表里的一首歌', { source: 'playlist' });
                         }}
                         className="w-full text-left flex items-center gap-2 py-1.5 px-1">
-                        <TokenImg value={s.albumPic} alt="" className="w-7 h-7 rounded-md object-cover" />
+                        <CoverArt value={s.albumPic} iconSize={12} className="w-7 h-7 rounded-md object-cover shrink-0" />
                         <div className="flex-1 min-w-0">
                           <div className="text-[11px] truncate" style={{ color: C.text }}>{s.name}</div>
                           <div className="text-[9px] truncate" style={{ color: C.muted }}>{s.artists}</div>
@@ -735,7 +755,7 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
                 style={{ background: 'rgba(255,255,255,0.06)' }}
               >
                 <div className="text-[10px] w-5 text-center shrink-0" style={{ color: C.faint }}>{i + 1}</div>
-                <TokenImg value={r.song.albumPic} alt="" className="w-10 h-10 rounded-lg object-cover" />
+                <CoverArt value={r.song.albumPic} iconSize={16} className="w-10 h-10 rounded-lg object-cover shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm truncate" style={{ color: C.text }}>{r.song.name}</div>
                   <div className="text-[10px] truncate" style={{ color: C.muted }}>{r.song.artists}</div>

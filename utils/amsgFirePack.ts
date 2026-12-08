@@ -17,6 +17,7 @@
 
 import type { ActiveMsg2TaskRecord } from '../types';
 import { renderFireSceneBlock, type AmsgFireScene } from './amsgFireScene';
+import { buildAppLockStatus } from './appLockPrompt';
 import { DEFAULT_MAX_UNANSWERED_SENDS } from './amsgLimits';
 import type { AwayAnchorInfo } from './awayMessagePrompt';
 import type { WorldbookRoll } from './worldbook';
@@ -636,8 +637,9 @@ export interface AmsgFirePack {
    */
   noticeIds?: string[];
   /**
-   * 模板里按概率触发、打包时没抽签的世界书条目（{{AMSG_WB_IF:…}} 标记包着）及其概率。
-   * worker 到点用 worldbook.renderWorldbookRolls 现抽，与本地每轮都抽一致。
+   * 模板里打包时没判的世界书条目（{{AMSG_WB_IF:…}} 标记包着）：按概率触发的带概率，
+   * 只在部分主动消息类型生效的带 proactiveKinds。worker 到点用 worldbook.renderWorldbookRolls
+   * 按这次的类型筛、再现抽，与本地每轮都抽一致。
    * 可选字段，旧包缺省时模板里也没有标记，行为不变。
    */
   worldbookRolls?: WorldbookRoll[];
@@ -680,6 +682,13 @@ export interface AmsgFirePack {
    * AMSG_SLOT_SCENE。没日程的角色为 null，那个槽位被抹平。
    */
   scene: AmsgFireScene | null;
+  /**
+   * 应用内锁的原始数据：这个角色设下的每把锁的显示名和到期时刻（epoch ms）。worker 到点用
+   * buildAppLockStatus 按当时的时间渲染剩余时长，已过期的不写（docs/app-lock.md）。
+   * 只有开了 appLockEnabled、且有东西可锁或还有锁没到期的角色才带（同本地私聊的判定）；
+   * 缺字段就不渲染状态块。可选字段，不改 FIRE_PACK_VERSION。
+   */
+  appLocks?: { label: string; until: number }[];
   /**
    * 即时对话用的对话消息（见 AmsgFirePackChat）。只有开了即时对话的角色才带，
    * 定时任务那条路不读它。标了 `amsgInstantChat` 的任务缺这一份 = 按失败处理，
@@ -1171,9 +1180,11 @@ export const renderFirePack = (
   ));
   out = fillSlot(out, AMSG_SLOT_LIVE_CHAT, renderLiveChatLine(pack.targetName, lastUserMessageAt, nowMs));
   out = fillSlot(out, AMSG_SLOT_TASK_LIST, extras?.taskListBlock ?? '');
+  // 锁的状态接在「此刻在做什么」后面，同本地私聊放在实时段、和日程音乐挨着。不另开槽位：
+  // 旧 bundle 不认新槽位，会把占位符原样漏进提示词；跟着现有槽位走，旧 bundle 只是不渲染。
   out = fillSlot(out, AMSG_SLOT_SCENE, renderFireSceneBlock(pack.scene, nowMs, tz, {
     includeClock: extras?.includeClock !== false,
-  }));
+  }) + (pack.appLocks ? buildAppLockStatus(pack.appLocks, nowMs) : ''));
   // 实时世界那一段是独立的一整块，前导空行在这里补：拉到东西才隔开成段，
   // 没拉到（或功能没开）填空串，输出跟没有这个槽位时一模一样。
   const realtimeWorld = extras?.realtimeWorldBlock?.trim();
@@ -1256,6 +1267,10 @@ export const parseFirePack = (value: string): AmsgFirePack | null => {
       typeof parsed.builtAt === 'number' &&
       Array.isArray(parsed.pendingTasks) &&
       (parsed.scene === null || typeof parsed.scene === 'object') &&
+      (parsed.appLocks === undefined || (Array.isArray(parsed.appLocks) && parsed.appLocks.every(
+        (l: unknown) => !!l && typeof (l as { label?: unknown }).label === 'string'
+          && Number.isFinite((l as { until?: unknown }).until),
+      ))) &&
       typeof parsed.selfScheduleEnabled === 'boolean'
     ) {
       return parsed as AmsgFirePack;

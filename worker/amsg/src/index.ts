@@ -34,7 +34,6 @@ import { pickStaleStoppedReplyKeys, reconcileStoppedReplies, stoppedReplyKey } f
  * 共用一个浏览器 push 订阅，worker 用别的密钥对签推送会 403。
  */
 
-import { DurableObject } from 'cloudflare:workers';
 import {
   createSingleUserCloudflareWorker,
   createWebCryptoWebPush,
@@ -46,6 +45,14 @@ import {
 } from '@rei-standard/amsg-server/cloudflare';
 import { readAssistantMessage, readAssistantThinking, splitInlineThinking } from '../../../utils/assistantThinking';
 import { settleReproduction, traceDiagnosticTransport, writeDiagnosticStage } from './reproduction';
+import { settleCloudGenFire } from './cloudGenFire';
+import {
+  CLOUD_GEN_KIND,
+  CLOUD_GEN_NAMESPACE,
+  CLOUD_GEN_PURPOSE_META_KEY,
+  CLOUD_GEN_TTL_DAYS,
+  cloudGenSerializeKey,
+} from '../../../utils/amsgCloudGenJob';
 import { DIAGNOSTIC_NAMESPACE, DIAGNOSTIC_RETENTION_DAYS, diagnosticRunId } from '../../../utils/amsgReproduction';
 import { AMSG_BUNDLE_VERSION } from '../../../utils/amsgBundleVersion';
 // 「上一次推送被判订阅失效」的形状，跟前端体检共用一个类型定义（那份是零依赖纯叶子；
@@ -91,6 +98,7 @@ import {
   packStateValue,
   type AmsgFirePack,
 } from '../../../utils/amsgFirePack';
+import { CHAT_BLOB_NAMESPACE, CHAT_BLOB_POOL_STORED_BYTES, CHAT_BLOB_TTL_DAYS, collectChatBlobKeys, inlineChatBlobs } from '../../../utils/amsgChatBlobs';
 import {
   AMSG_DAILY_SENDS_KEY,
   AMSG_LIMITS_KEY,
@@ -134,6 +142,7 @@ import {
   resolveFireTargetTask,
   buildTaskInstruction,
   AMSG_AWAY_DELAY_META,
+  AMSG_AWAY_QUIET_META,
   AMSG_AWAY_MESSAGE_META,
   AMSG_DATE_LEAVE_META,
   AMSG_DATE_LEAVE_DELAY_META,
@@ -156,6 +165,7 @@ import {
 import { buildRealtimeWorldBlock, buildUserHolidayBlock } from './realtimeWorld';
 import { insertUserHolidayInProfile } from '../../../utils/userHolidays';
 import { buildAwayFireInstruction } from '../../../utils/awayMessagePrompt';
+import { awayQuietHoursEndAt, readAwayQuietHours } from '../../../utils/awayMessageCore';
 import { renderWorldbookRolls } from '../../../utils/worldbook';
 import { authorizeSelfUpdate, handleSelfUpdate, resolveScriptName } from './selfUpdate';
 import {
@@ -228,7 +238,6 @@ import {
   INSTANT_TOTAL_TIMEOUT_MS,
   isInstantChatTask,
   NOTIFICATION_SILENT_WHEN_VISIBLE,
-  type InstantTickNamespace,
 } from './instantChat';
 import { buildScheduleChangeResult } from '../../../utils/amsgScheduleResult';
 import { TICK_STALL_MS } from '../../../utils/amsgTickReport';
@@ -259,10 +268,11 @@ interface Env extends NativeFcmEnv {
   /** 可选：成品包换个地方取（自己维护成品包的 fork、或拿测试 Worker 试新代码）。见 selfUpdate.resolveBundleUrl。 */
   AMSG_BUNDLE_URL?: string;
   /**
-   * 即时对话的起跳器（Durable Object）。类型上可选是因为老版本 Worker 上真的没有它，
-   * 那种情况由 /instant-chat 明确报「需要更新 Worker」，见 instantChat.kickInstantTick。
+   * instant 任务的起跳器（Durable Object namespace，类是上游的 InstantTick，见文件末尾
+   * InstantTickDO）。类型上可选是因为老版本 Worker 上真的没有它：上游 schedule-message
+   * 这时回 dispatch: 'not_configured'，/instant-chat 据此明确报「需要更新 Worker」。
    */
-  INSTANT_TICK?: InstantTickNamespace;
+  INSTANT_TICK?: unknown;
   /**
    * 救援口令。设了（且够长）就开启 /rescue：凭它把云端数据解密导出，给本地数据被清空、
    * 没有备份的人临时取数据用。开着期间会留痕、推送提醒、暂停 cron 投递。见 ./rescue。
@@ -326,7 +336,11 @@ interface FireCtx {
   resolveLlmCredential?: (
     credId: string,
   ) => Promise<{ apiUrl: string; apiKey: string; primaryModel: string } | null>;
-  readState: (namespace: string, options?: { key: string }) => Promise<Array<{ key: string; value: string }>>;
+  /**
+   * `keys`：一次取回一组 key（只返回存在的那些），查询次数是常数。到点读聊天图片用它（分批，
+   * 见 onBeforeFire）——免费套餐每次调用最多 50 次 D1 查询，逐段 `key` 读十几段就会撞上限。
+   */
+  readState: (namespace: string, options?: { key?: string; keys?: string[] }) => Promise<Array<{ key: string; value: string }>>;
   /** 与每轮 sessionCtx 上那个是同一套写口（到点跳过时用它留一句原因）。 */
   writeState?: WriteState;
   /** 与每轮 sessionCtx 上那个是同一个出口（到点跳过时用它把「这次没发」送回客户端）。 */
@@ -621,6 +635,9 @@ const REPLY_IN_FLIGHT_DEFER_MS = 45_000;
 const AWAY_DUE_TOLERANCE_MS = 60_000;
 /** 上游 defer 的上限是 24 小时。 */
 const AWAY_MAX_DEFER_MS = 24 * 60 * 60_000;
+// 离开后消息和见面离开提醒的推迟都带 reschedule：发送时刻跟着人什么时候走开而定，推迟就是改期。
+// 不带的话上游把推迟当成晚到，唤醒时刻离原定时刻超过 60 分钟（STALE_AFTER_MS）就按过期作废，
+// 一场见面开一个多小时，走开后就收不到提醒。
 // 见面离开提醒的等待时长最短 1 分钟，人还在见面里时剩余时间可能只有十几秒，容差要比上面小得多。
 const DATE_LEAVE_DUE_TOLERANCE_MS = 5_000;
 
@@ -1151,6 +1168,12 @@ export const amsgFireSettled = async (
     task?: { retry_count?: unknown } | null;
     /** 这一跳抛出的错误（status 'failed' 时才有）。 */
     error?: unknown;
+    /** skipped 时是谁判的（before-fire / skip-push）。 */
+    skipReason?: string | null;
+    /** 任务解密后的 metadata（上游透传）；fire 在 onBeforeFire 里就失败时也靠它认出任务。 */
+    metadata?: Record<string, unknown> | null;
+    /** 最后一轮 LLM 响应的 usage 原样（没跑到 LLM 为 null）。 */
+    usage?: unknown;
     /** 上游调度器的重试决定；非失败结局为 null，收尾只读取、不修改这个决定。 */
     willRetry?: boolean | null;
     /**
@@ -1170,6 +1193,8 @@ export const amsgFireSettled = async (
   },
 ): Promise<void> => {
   if (await settleReproduction(info)) return;
+  // 代跑任务：删输入、没送出成功结果的补一条失败结果（见 cloudGenFire.ts）。
+  if (await settleCloudGenFire(info)) return;
   const stash = getFireStash(info.scratch);
   if (!stash) return;   // onBeforeFire 没走到挂 stash 那步（比如取 fire_pack 就失败了）
 
@@ -2201,6 +2226,30 @@ export const amsgHooks = {
       throw fail('即时对话任务的 fire_pack 里没有 chat 段（云端状态没跟上）');
     }
 
+    // 即时对话的图片按哈希分段另存（docs/amsg2-chat-blobs.md），这里读回、填进本次发给模型的
+    // 那串消息。填好的只放在这个局部变量里：pack 要挂进 stash，自排任务另存的输入、回写的共享
+    // fire_pack 都从 pack 出，那几处必须保持令牌形态，不能把几 MB 的图写回云端。
+    let instantChatMessages = pack.chat?.messages ?? [];
+    const chatBlobKeys = instant ? collectChatBlobKeys(instantChatMessages) : [];
+    if (chatBlobKeys.length > 0) {
+      // 分批读：D1 单次查询结果最多 50 MB，库里是十六进制密文（约为原文两倍），整轮 16 MiB 一次读
+      // 会贴着上限。一批 max(4, ceil(n/8)) 段，最多 8 次调用；2 MiB 一段时一批 4 段约 8 MiB 原文、
+      // 17 MB 密文（段数多到单批变大时，单批也大不过整轮的 16 MiB，约 34 MB 密文）。上游一次
+      // readState({ keys }) 只查两次 D1：根行一次、分块切片一次，各自的多条语句都放进同一次
+      // batch()、按一次计。最坏 8 × 2 = 16 次，离免费套餐每次调用 50 次的上限还远。
+      const batchSize = Math.max(4, Math.ceil(chatBlobKeys.length / 8));
+      const blobs = new Map<string, string>();
+      for (let start = 0; start < chatBlobKeys.length; start += batchSize) {
+        const blobRows = await ctx.readState(CHAT_BLOB_NAMESPACE, { keys: chatBlobKeys.slice(start, start + batchSize) });
+        for (const row of blobRows) if (typeof row.value === 'string') blobs.set(row.key, row.value);
+      }
+      const missingBlobs = chatBlobKeys.filter((key) => !blobs.has(key));
+      if (missingBlobs.length > 0) {
+        throw fail('这一轮带的图片在云端已经不存在了（超过保留期被清理），重发一次即可', { missingBlobs: missingBlobs.length });
+      }
+      instantChatMessages = inlineChatBlobs(instantChatMessages, blobs);
+    }
+
     // 定时轮撞上占位模板：角色 2.0 关着且无任务时，即时对话上传的轻量包把 template 填成
     // 占位串（AMSG2_INSTANT_STUB_TEMPLATE）；欠着即时回复期间用户新排了定时任务、真模板
     // 的补传又被挡到销账之后时，任务可能先到点——照渲就是把那句占位自白当系统提示词发出去。
@@ -2258,7 +2307,7 @@ export const amsgHooks = {
     }
 
     // 见面离开提醒：按「见面中」租约最后一次续上的时刻算该什么时候发。人还在见面里（或刚走开）
-    // 就推迟到「最后一次见到人 + 等待时长」，不消费任务、不占重试、不留痕。租约行被私聊那边
+    // 就改期到「最后一次见到人 + 等待时长」，不消费任务、不占重试、不留痕。租约行被私聊那边
     // 盖成了聊天场景，说明走开之后已经在私聊里开过口，这次离开就结束了：按取消处理，不留回执
     // （客户端开口时会先取消它，这里兜住取消没发出去的情况）。
     if (!instant && dateLeave && presence?.charId === charId) {
@@ -2270,12 +2319,12 @@ export const amsgHooks = {
       const waitMs = Number.isFinite(dueAt) ? dueAt - ctx.now.getTime() : 0;
       if (waitMs > DATE_LEAVE_DUE_TOLERANCE_MS) {
         console.log('[amsg:defer]', { taskId: ctx.task.id, reason: 'date-leave-not-due', dueAt });
-        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS) } } as const;
+        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } } as const;
       }
     }
 
     // 离开后消息按「最近一次在场互动 + 等待时长」触发。客户端只在排期差得多时才去改期，
-    // 差的那点在这里补：等待时长内有过聊天、见面或通话（含此刻正在见面），就推迟到该来的时候，
+    // 差的那点在这里补：等待时长内有过聊天、见面或通话（含此刻正在见面），就改期到该来的时候，
     // 不消费任务、不占重试。
     if (!instant && away) {
       const delayMs = Number(taskMeta[AMSG_AWAY_DELAY_META]) * 60_000;
@@ -2283,7 +2332,17 @@ export const amsgHooks = {
       const waitMs = dueAt == null ? 0 : dueAt - ctx.now.getTime();
       if (waitMs > AWAY_DUE_TOLERANCE_MS) {
         console.log('[amsg:defer]', { taskId: ctx.task.id, reason: 'away-not-due', dueAt });
-        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS) } } as const;
+        return { defer: { afterMs: Math.min(waitMs, AWAY_MAX_DEFER_MS), reschedule: true } } as const;
+      }
+      // 到点落在用户设的勿扰时段里（按用户或角色时区，用户选）：推迟到勿扰结束，连发上限、每日上限都到那时再算。
+      const quietEndAt = awayQuietHoursEndAt(
+        ctx.now.getTime(),
+        readAwayQuietHours(taskMeta[AMSG_AWAY_QUIET_META]),
+        { userTzId: pack.userTzId, charTzId: pack.tzId },
+      );
+      if (quietEndAt != null) {
+        console.log('[amsg:defer]', { taskId: ctx.task.id, reason: 'away-quiet-hours', dueAt: quietEndAt });
+        return { defer: { afterMs: Math.min(quietEndAt - ctx.now.getTime(), AWAY_MAX_DEFER_MS), reschedule: true } } as const;
       }
     }
 
@@ -2700,7 +2759,7 @@ export const amsgHooks = {
           taskListBlock, mcpBlock, scheduleBlock, replyScopeBlock,
         ],
       });
-      const chatMessages = pack.chat!.messages;
+      const chatMessages = instantChatMessages;
       // 时效块（排程清单/额度/时钟等）插在本地「实时状态」段前面，与本地路径同位；
       // 旧前端没给下标或下标越界时追加到末尾。
       const insertAt = pack.chat!.timelyInsertAt;
@@ -2791,12 +2850,15 @@ export const amsgHooks = {
         tzId: pack.tzId,
       })
       : taskMeta.amsgTaskInstruction as string;
-    // 世界书概率条目每次到点现抽（与本地每轮都抽一致）；旧包没有 worldbookRolls 时模板原样。
+    // 世界书概率条目每次到点现抽（与本地每轮都抽一致）；只在部分主动消息类型生效的条目，
+    // 不是这一类就整块去掉（不耗随机数）。旧包没有 worldbookRolls 时模板原样。
     // 已经随之前某次 fire 发出去的回执整块去掉（客户端还没上线重新打包时也不再提）。
     const noticeTemplate = renderSentNotices(pack.template, stash.sentNoticeIds ?? []);
     const rolledPack = {
       ...pack,
-      template: Array.isArray(pack.worldbookRolls) ? renderWorldbookRolls(noticeTemplate, pack.worldbookRolls) : noticeTemplate,
+      template: Array.isArray(pack.worldbookRolls)
+        ? renderWorldbookRolls(noticeTemplate, pack.worldbookRolls, undefined, proactiveKindOf(stash))
+        : noticeTemplate,
     };
     const prompt = insertUserHolidayInProfile(renderFirePack(rolledPack, ctx.now.getTime(), taskInstruction, {
       maxUnansweredSends,
@@ -3471,7 +3533,19 @@ export const buildWorkerConfig = (env: Env) => {
     // 命名空间下超过天数没更新的条目清掉。角色状态那个命名空间（amsg:char:<id>，
     // 装 fire_pack / tool_pack）不配 TTL——那些是要长期留着的，配了就等于定时把
     // 角色的云端状态抹掉。判据是行本来就有的 updated_at 列，不加列、不动表结构。
-    clientStateTtl: { [INSTANT_INPUT_NAMESPACE]: INSTANT_INPUT_TTL_DAYS, [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS, [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS },
+    clientStateTtl: {
+      [INSTANT_INPUT_NAMESPACE]: INSTANT_INPUT_TTL_DAYS,
+      // 聊天图片按最后一次被引用算：每轮对话受理时会给超过一天没动的图续期（见 instantChat.ts 的查缺）。
+      [CHAT_BLOB_NAMESPACE]: CHAT_BLOB_TTL_DAYS,
+      [AMSG_JOB_NAMESPACE]: AMSG_JOB_TTL_DAYS,
+      [CLOUD_GEN_NAMESPACE]: CLOUD_GEN_TTL_DAYS,
+      [DIAGNOSTIC_NAMESPACE]: DIAGNOSTIC_RETENTION_DAYS,
+    },
+    // 聊天图片的总量上限：保留期按时间清，这一条按空间兜底，库不会被图片写满。写入图片后超了
+    // 就从最久没被引用的开始清（判据同样是 updated_at），被清的图下次用到时前端会补传。
+    clientStateQuota: {
+      [CHAT_BLOB_NAMESPACE]: { maxStoredBytes: CHAT_BLOB_POOL_STORED_BYTES },
+    },
     cloudData: { resolveOwner: resolveSullyCloudOwnership },
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +
     // executeToolCalls 服务端工具循环）；总超时用库默认 240s，轮数由 onBeforeFire 按
@@ -3479,9 +3553,12 @@ export const buildWorkerConfig = (env: Env) => {
     hooks: amsgHooks,
     leaseHeartbeatMs: 1000,
     // 用户主动触发的即时对话：生成失败本轮就结束，由用户决定是否重发。
+    // 代跑同理：失败结果当场送回客户端，由用户或下次触发重来，不靠 cron 捞重试。
     // 策略由上游在 onBeforeFire 前解析，读取上下文失败也覆盖；整批入箱后仍可补推原文。
-    maxGenerationRetries: (task: { metadata?: Record<string, unknown> | null }) =>
-      isInstantChatTask(task.metadata) || readTaskKind(task.metadata) === 'diagnostic' ? 0 : undefined,
+    maxGenerationRetries: (task: { metadata?: Record<string, unknown> | null }) => {
+      const kind = readTaskKind(task.metadata);
+      return isInstantChatTask(task.metadata) || kind === 'diagnostic' || kind === CLOUD_GEN_KIND ? 0 : undefined;
+    },
     // 取消通过租约心跳通知执行中的 Worker；1 秒检测一次，TTL 仍由上游管理。
     // 收尾回执 + 过期跳过回执（config 级 hook）。
     // onFireSettled: 无论这次 fire 是发出去了、跳过了还是抛错了都会调一次，self_log
@@ -3512,6 +3589,8 @@ export const amsgSerializeKey = (task: { metadata?: Record<string, unknown> | nu
   const charId = typeof task.metadata?.charId === 'string' ? task.metadata.charId : null;
   if (!charId) return null;
   const kind = readTaskKind(task.metadata);
+  // 代跑再按用途分组：一次人格模拟不该挡住同一角色的日程。
+  if (kind === CLOUD_GEN_KIND) return cloudGenSerializeKey(charId, String(task.metadata?.[CLOUD_GEN_PURPOSE_META_KEY] ?? ''));
   return kind ? `${charId}#${kind}` : charId;
 };
 
@@ -3886,9 +3965,6 @@ const judgeTick = (storage: Awaited<ReturnType<typeof inspectStorage>>) => {
   return 'stalled';
 };
 
-/** DO 存「这个实例负责哪条任务」用的 storage 键。 */
-const INSTANT_TICK_UUID_KEY = 'taskUuid';
-
 const upstream = createSingleUserCloudflareWorker(buildWorkerConfig, {
   /**
    * cron 那条路上没有调用方能看到错误响应——上游把异常 catch 掉之后，整轮就这么无声
@@ -3901,6 +3977,8 @@ const upstream = createSingleUserCloudflareWorker(buildWorkerConfig, {
     const where = path ? `${stage} ${path}` : stage;
     console.error(`[amsg:upstream-error] ${where} → ${cause.name}: ${cause.message}`);
   },
+  // 沿用部署里已有的 binding 名（上游默认叫 AMSG_INSTANT_TICK），理由见下方 InstantTickDO。
+  instantTickBinding: 'INSTANT_TICK',
 });
 
 /**
@@ -3927,55 +4005,19 @@ const inspectSchema = async (env: Env): Promise<{ schema: SchemaProbe; error: Am
 };
 
 /**
- * 即时对话的起跳器：把「立刻跑这一条」搬进 Durable Object 的 alarm 里。
+ * `messageType: 'instant'` 任务（即时对话、后台任务）的起跳器，类本身是上游的 InstantTick。
  *
- * 为什么非得是 DO：客户端发完就走（切后台、锁屏、杀进程都行），所以这一跳不能挂在
- * 那个已经回了 202 的 HTTP 请求上——`ctx.waitUntil` 只给 30 秒，一轮带工具循环的生成
- * 必被砍在半路。Cloudflare 上能「不依赖客户端连接 + 长墙钟」的入口只有三个：
- * Cron Trigger、Queue consumer、DO alarm，都是 15 分钟。这里选 DO 是因为它不用预建
- * 任何资源（namespace 随 Worker 上传自动创建），一键部署那条路一个额外 API 调用都不用加。
+ * 上游 schedule-message 落库后自己叫醒它（env 里有 INSTANT_TICK 才叫），生成跑在它的
+ * alarm 里：独立 invocation、15 分钟墙钟，跟已经回了 202 的请求无关，`ctx.waitUntil`
+ * 那 30 秒限不到它。一条任务一个实例（实例名 = 任务 uuid），几条同时来互不排队；跟 cron
+ * 抢同一份租约，只发一次。cron 仍是定时任务的投递通道，也是起跳没成时的兜底。
  *
- * **一条任务一个实例**（实例名 = 任务 uuid），所以几条聊天同时在跑互不排队。
- * 每个实例只碰自己那一条（`upstream.runTask(uuid)`），不会去扫别人的任务。
- *
- * cron 仍然留着：它是所有定时任务的正常投递通道，同时也是这一跳万一没跑成时的兜底。
+ * 导出名必须一直是 InstantTickDO：用户的自动更新第一次跑的是旧代码，它带着已有的
+ * `INSTANT_TICK → InstantTickDO` 绑定上传新 bundle，这个类名一消失上传就失败，自动更新整体卡死。
+ * 上线那一刻还没跑完的旧实例把 uuid 存在 `taskUuid` 键下，上游读的是 `uuid`：那几条醒来
+ * 认不出任务，留给 cron 接手。
  */
-export class InstantTickDO extends DurableObject<Env> {
-  /**
-   * 叫醒：记下要跑哪条、设一个立刻到期的 alarm，然后马上返回——调用方还等着回 202。
-   *
-   * 已经挂着 alarm 就只覆盖 uuid 不重设时间：同一个实例只服务同一条任务，重复叫醒
-   * （客户端重发）应该合并成一次，而不是排成两次生成。
-   */
-  async kick(uuid: string): Promise<void> {
-    await this.ctx.storage.put(INSTANT_TICK_UUID_KEY, uuid);
-    if ((await this.ctx.storage.getAlarm()) !== null) return;
-    await this.ctx.storage.setAlarm(Date.now());
-  }
-
-  /** 独立 invocation，15 分钟墙钟。跑挂了不重设 alarm——下一分钟的 cron 会接着捡。 */
-  async alarm(): Promise<void> {
-    const uuid = await this.ctx.storage.get<string>(INSTANT_TICK_UUID_KEY);
-    if (!uuid) {
-      console.error('[amsg:instant-tick] alarm 醒了却不知道要跑哪条，跳过（等 cron 兜底）');
-      return;
-    }
-    const report = inspectWorkerEnv(this.env);
-    if (!report.ok) {
-      console.error(`[amsg:instant-tick] 整轮跳过：${report.message}`);
-      return;
-    }
-    // 跑完就把 uuid 清掉：这个实例的活儿到此为止，留着只会让下一次 kick 分不清新旧。
-    // 放在 runTask 之前清是不行的——中途被回收就查不出这条到底跑没跑。
-    const result = await upstream.runTask(uuid, this.env);
-    await this.ctx.storage.delete(INSTANT_TICK_UUID_KEY);
-    if (!result.ran) {
-      // 一次性任务发完即删，所以 not_found 多半是「cron 抢先跑掉了」，属正常。
-      // 其余几种（未到期、退避窗口里、配置不全）留一行，排障时能看出是哪种。
-      console.warn(`[amsg:instant-tick] ${uuid} 没跑：${result.reason}`);
-    }
-  }
-}
+export const InstantTickDO = upstream.InstantTick;
 
 /**
  * 版本号只有上游的 capabilities 才给，转手问它一次；问不到不算错，报 null。
@@ -4011,7 +4053,7 @@ const readServerVersion = async (request: Request, env: Env) => {
  */
 // fetch 收第三个参数 ctx 只为 /self-update/check 一条路：它回 202 之后在 waitUntil 里把检查跑完
 // （几秒的事，30 秒上限够用；被掐了下一轮 cron 会再来）。别的路由都不用 ctx——
-// /instant-chat 回完 202 之后的那一跳跑在 InstantTickDO 的 alarm 里，不占这个请求的
+// instant 任务回完 202 之后的那一跳跑在 InstantTickDO 的 alarm 里，不占这个请求的
 // 生命周期（waitUntil 只有 30 秒，见 InstantTickDO 的注释）。scheduled 只收 (event, env)。
 export default {
   async fetch(request: Request, env: Env, ctx?: { waitUntil(promise: Promise<unknown>): void }): Promise<Response> {
@@ -4058,6 +4100,13 @@ export default {
           // 正常，而门牌永远不更新。报的是**这份代码有没有**，不是版本号：自更新永远由
           // 旧代码执行，版本号对上了不代表新逻辑真的在跑。
           backgroundJobs: true,
+          // 这份代码的 `messageType: 'instant'` 落库即回 202、生成在起跳器里跑（上游 4.0.0-next.3 起）。
+          // 老 bundle 没有这个字段：它的上游在请求里当场把 instant 任务跑完，前端据此不往那里发
+          // instant 任务（即时对话、后台任务都是）。报的同样是这份代码有没有，不是版本号。
+          instantBackground: true,
+          // 这份代码认不认识代跑任务（amsgKind: 'cloud-gen'，见 cloudGenFire.ts）。前端据此决定
+          // 日程、人格模拟、梦境能不能交云端生成；报的是这份代码有没有，不是版本号。
+          cloudGen: true,
           thirdPartyPush: true,
           diagnosticReproduction: 1,
           workerVersion: AMSG_BUNDLE_VERSION,
@@ -4317,10 +4366,20 @@ export default {
           data: { sent: true },
         });
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const rawMessage = error instanceof Error ? error.message : String(error);
+        const htmlIdx = rawMessage.search(/<!doctype\s+html|<html\b/i);
+        let message = rawMessage;
+        if (htmlIdx >= 0) {
+          const head = rawMessage.slice(0, htmlIdx).replace(/[\s—:-]+$/, '').trim();
+          const htmlPart = rawMessage.slice(htmlIdx);
+          const titleMatch = htmlPart.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+          const title = titleMatch?.[1]?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+          const summary = title ? `HTML 错误页 (${title.slice(0, 80)})` : 'HTML 错误页';
+          message = [head, summary].filter(Boolean).join(' — ');
+        }
         return jsonWithCors(502, {
           success: false,
-          error: { code: 'TEST_PUSH_FAILED', message },
+          error: { code: 'TEST_PUSH_FAILED', message: message.slice(0, 280) },
         });
       }
     }

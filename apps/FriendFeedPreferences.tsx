@@ -1,9 +1,11 @@
 import React, {useEffect, useState} from 'react';
+import {CaretDown} from '@phosphor-icons/react';
 import type {CharacterGroup, CharacterProfile} from '../types';
 import FriendFeedAccounts from './FriendFeedAccounts';
 import {FriendFeedTikHubSettings} from './FriendFeedTikHub';
 import {defaultFriendFeedSettings, DEFAULT_FRIEND_FEED_PROMPT, DEFAULT_FRIEND_NPC_PROMPT, type FriendFeedSettings} from '../utils/friendFeedSettings';
 import type {PreferenceSection} from './FriendFeedSettingsMenu';
+import {IS_IOS_PACKAGE} from '../utils/iosPackage';
 
 export default function FriendFeedPreferences({value, onChange, disabled, embedded = false, characters = [], groups = [], section}: {
     value: FriendFeedSettings; onChange: (next: FriendFeedSettings) => void; disabled: boolean; embedded?: boolean; characters?: CharacterProfile[]; groups?: CharacterGroup[]; section: PreferenceSection;
@@ -16,11 +18,11 @@ export default function FriendFeedPreferences({value, onChange, disabled, embedd
         {embedded ? <p className="friend-feed-home-theme">小屋手机使用森间手记。其他主题可在桌面哔哔中切换。</p> : <fieldset className="friend-feed-theme-options" disabled={disabled}><legend>界面主题</legend>
             <div>{([
                 ['island', '森间手记', '奶油纸与薄荷绿'],
-                ['moments', '微信朋友圈', '熟悉的头像与留言'],
-                ['insta', 'Ins 风格', '黑白界面，日常特写'],
+                ['moments', IS_IOS_PACKAGE ? '白底留言' : '微信朋友圈', '熟悉的头像与留言'],
+                ['insta', IS_IOS_PACKAGE ? '黑白特写' : 'Ins 风格', '黑白界面，日常特写'],
                 ['journal', '蓝墨杂志', '钴蓝刊头与黑字短讯'],
-                ['weibo', '微博风格', '暖橙导航，熟悉的新鲜事'],
-                ['twitter', '推特风格', '蓝白时间线，轻快短动态'],
+                ['weibo', IS_IOS_PACKAGE ? '暖橙新鲜事' : '微博风格', '暖橙导航，熟悉的新鲜事'],
+                ['twitter', IS_IOS_PACKAGE ? '蓝白时间线' : '推特风格', '蓝白时间线，轻快短动态'],
             ] as const).map(([theme, label, hint]) => <label key={theme} data-sample={theme}>
                 <input type="radio" name="feed-theme" value={theme} checked={value.theme === theme} onChange={() => change({theme})}/>
                 <span className="friend-feed-theme-sample" aria-hidden="true"><i className="sample-cover"/><i className="sample-face"/><i className="sample-copy"/><i className="sample-note"/></span>
@@ -60,7 +62,8 @@ export default function FriendFeedPreferences({value, onChange, disabled, embedd
         <label className="ff-setting-field">哔哔提示词<textarea value={value.interactionPrompt} disabled={disabled} rows={5} maxLength={3000}
             placeholder={DEFAULT_FRIEND_FEED_PROMPT} onChange={e => change({interactionPrompt: e.target.value})}/></label>
         <p className="friend-feed-settings-hint">控制发动态和评论的语气、互动偏好。所有角色共用这份风格提示词，也可规定首页的话题与内容偏好。留空使用默认风格。保存后从下一次生成起生效。</p>
-        <details className="ff-npc-prompt"><summary>路人提示词</summary>
+        <details className="ff-disclosure ff-npc-prompt"><summary><span>路人提示词</span><CaretDown size={16} aria-hidden="true"/></summary>
+            <div className="ff-disclosure-body">
             <p className="friend-feed-settings-hint">专门控制网友的口吻、长短和参与方式。可以只发个表情，也可以认真聊几句。留空使用默认提示词。</p>
             <label className="ff-setting-field">路人怎么说话<textarea value={value.npcPrompt} disabled={disabled} rows={9} maxLength={3000} placeholder={DEFAULT_FRIEND_NPC_PROMPT} onChange={e=>change({npcPrompt:e.target.value})}/></label>
             {confirmingAction === 'npcPrompt' ? (
@@ -71,6 +74,7 @@ export default function FriendFeedPreferences({value, onChange, disabled, embedd
             ) : (
                 <button type="button" className="ff-setting-link" disabled={disabled} onClick={()=>setConfirmingAction('npcPrompt')}>恢复默认路人口吻</button>
             )}
+            </div>
         </details>
         </section>}
         {section === 'content' && <section className="ff-preferences-section" aria-label="真实内容权限">

@@ -6,7 +6,8 @@ import { isMonthlyRecallEnabled } from './monthlyRecall';
 import { isAnthropicEndpoint } from './llmEndpoint';
 import { registerScheduledToolEnv, resolveScheduledLlmParams } from './dialogueLlmParams';
 import { resolveCharacterUser } from './userPersona';
-import { collectDeferredWorldbookRolls, deferWorldbookRolls, hasWorldbookRollMarker } from './worldbook';
+import type { AmsgProactiveKind } from './amsgFireSkipResult';
+import { collectDeferredWorldbookRolls, deferWorldbookRolls, filterWorldbooksForProactive, hasWorldbookRollMarker } from './worldbook';
 import { ackStoppedReplyReceipts, stoppedReplyStateEntries } from './amsgStoppedReplyClient';
 import { loadCharacterContextMessages } from './chatContextRange';
 import { expandHomeContextHistory } from './homeContextSegments';
@@ -49,7 +50,7 @@ import { recordRescueFromConfigCheck } from './amsgRescueAlert';
 import { describeD1LimitCode } from './amsgD1Limits';
 import { explainCfTokenRejection, parseAmsgBundleChannel, parseAmsgSelfUpdateState, type AmsgBundleChannel, type AmsgSelfUpdateReport } from './amsgSelfUpdateState';
 import { RELEASE_CHANNEL } from './releaseChannel';
-import { AMSG_AWAY_DELAY_META, AMSG_AWAY_MESSAGE_META, AMSG_DATE_LEAVE_META, AMSG_DATE_LEAVE_DELAY_META, buildAwayTaskInstruction, buildDateLeaveInstruction, buildTaskInstruction, resolveSendAtMs } from './amsgFireSchedule';
+import { AMSG_AWAY_DELAY_META, AMSG_AWAY_MESSAGE_META, AMSG_AWAY_QUIET_META, AMSG_DATE_LEAVE_META, AMSG_DATE_LEAVE_DELAY_META, buildAwayTaskInstruction, buildDateLeaveInstruction, buildTaskInstruction, resolveSendAtMs } from './amsgFireSchedule';
 import {
   getPendingTasks, isAmsg2EnabledForChar,
   parseRemoteTaskLastError, RemoteTaskLastError, type RemoteTaskProjection,
@@ -95,8 +96,14 @@ import {
 import { observeRemoteStateUpdatedAt, stampStateUpdatedAt } from './amsgStateClock';
 import { cleanApiMessages, flattenContentPartsToText } from './promptMessageCleanup';
 import { buildAmsg2NoticesText } from './amsg2TaskContext';
+import { getAppLockPromptContext } from './appLockPromptContext';
 import { readAwayAnchorInfo } from './awayMessagePrompt';
 import { resolveBlobRefsDeep } from './blobRef';
+import {
+  CHAT_ASSEMBLED_BUDGET_BYTES,
+  CHAT_BLOB_NAMESPACE,
+  externalizeChatBlobs,
+} from './amsgChatBlobs';
 import {
   AMSG_FIRE_PACK_KEY,
   FIRE_PACK_VERSION,
@@ -166,6 +173,7 @@ import {
   type SubscribeFailureKind,
 } from './pushSubscribeShared';
 import { isUnifiedPushPlatform } from './unifiedPushPlugin';
+import { ensureIosNativeSubscription, getIosNativePushStatus, isIosNativePushPlatform } from './iosNativePush';
 import {
   buildThirdPartyClickUrl,
   buildThirdPartyPushEndpoint,
@@ -187,7 +195,7 @@ export interface ActiveMsg2PushStatus {
   hasSubscription: boolean;
   vapidConfigured: boolean;
   detail?: string;
-  transport?: 'web-push' | 'unified-push' | 'third-party';
+  transport?: 'web-push' | 'unified-push' | 'third-party' | 'apns';
   distributor?: string | null;
   needsDistributor?: boolean;
   thirdPartyProvider?: ThirdPartyPushProvider;
@@ -292,6 +300,8 @@ export const toRemoteAvatarUrl = (avatar: string | undefined | null): string | u
 export type { AmsgFailKind } from './amsgDiagnostics';
 
 const FAIL_KIND_PROP = '__amsgFailKind';
+/** fetchWithAuthRaw 拿到了响应、却读不出 JSON 时，把 HTTP 状态挂在抛出的错误上。 */
+const HTTP_STATUS_PROP = '__amsgHttpStatus';
 
 /** 给错误挂一个失败代号，原样抛回去（不改 message、不改类型）。 */
 const withFailKind = <T extends Error>(error: T, kind: AmsgFailKind): T => {
@@ -321,15 +331,42 @@ export interface AmsgWorkerEnvReport {
 }
 
 /**
+ * 「连接并验证」每一跳最多等多久（毫秒）。网络差时 TCP 能干等一两分钟，几跳串起来
+ * 用户就被按在「处理中」里出不来。init-tenant 给得最宽：新库第一次建表、D1 冷启动都慢。
+ */
+const CONNECT_STEP_TIMEOUT_MS = { configCheck: 10_000, initTenant: 30_000, handshake: 15_000, tail: 15_000 } as const;
+
+/** 外部取消和本跳超时谁先到都掐断；超时的原因是 TimeoutError，会被翻成「等太久」那句。 */
+const stepSignal = (outer: AbortSignal | undefined, timeoutMs: number): AbortSignal => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException('connect step timed out', 'TimeoutError')), timeoutMs);
+  const forward = () => controller.abort(outer?.reason);
+  if (outer?.aborted) forward(); else outer?.addEventListener('abort', forward, { once: true });
+  controller.signal.addEventListener('abort', () => { clearTimeout(timer); outer?.removeEventListener('abort', forward); }, { once: true });
+  return controller.signal;
+};
+
+/** 给收不了 signal 的 Promise 加个出口：signal 先到就以它的原因 reject，原 Promise 自己跑完。 */
+const untilAborted = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> => new Promise<T>((resolve, reject) => {
+  if (signal.aborted) { reject(signal.reason); return; }
+  const onAbort = () => reject(signal.reason);
+  signal.addEventListener('abort', onAbort, { once: true });
+  work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+});
+
+const isAbortLike = (error: unknown): boolean =>
+  (error as { name?: string } | null)?.name === 'AbortError' || (error as { name?: string } | null)?.name === 'TimeoutError';
+
+/**
  * 问 worker 自己配齐了没。
  *
  * 拿不到结论一律返回 null，不抛：这个端点是后加的，旧 worker 会回 404；而网络本身
  * 不通的话，紧接着的 init-tenant 会用它自己那套分类报出来，在这儿抢先报一遍只会让
  * 用户同时看到两条口径不同的错误。
  */
-const inspectWorkerConfig = async (config: ActiveMsg2GlobalConfig): Promise<AmsgWorkerEnvReport | null> => {
+const inspectWorkerConfig = async (config: ActiveMsg2GlobalConfig, signal?: AbortSignal): Promise<AmsgWorkerEnvReport | null> => {
   try {
-    const { status, body } = await fetchWithAuthRaw('config-check', config, { method: 'GET' }, '配置自检');
+    const { status, body } = await fetchWithAuthRaw('config-check', config, { method: 'GET', signal }, '配置自检');
     if (status !== 200 || !body?.success) return null;
     recordRescueFromConfigCheck(body, config.workerUrl);
     // 只认形状对得上的回执。没有这个端点的 worker 回什么的都有（404 只是其中一种），
@@ -360,7 +397,7 @@ export const fetchWorkerDiagnostics = async (): Promise<AmsgDiagnosticsProbe> =>
   try {
     config = await ensureWorkerReady();
   } catch (error: any) {
-    return { reachable: false, reason: error?.message || '还没填 Worker 地址。' };
+    return { reachable: false, reason: error?.message || '还没填 Worker 地址。', failureKind: readAmsgFailKind(error) };
   }
 
   try {
@@ -375,17 +412,22 @@ export const fetchWorkerDiagnostics = async (): Promise<AmsgDiagnosticsProbe> =>
     // 401/403 是真配错了（共享密钥两边对不上），不是「版本旧」——标成 unsupported
     // 会让人跑去点更新，而更新一遍照样进不来。
     if (status === 401 || status === 403) {
-      return { reachable: false, reason: `Worker 拒绝了这次请求（HTTP ${status}），多半是共享密钥两边对不上。` };
+      return {
+        reachable: false,
+        reason: `Worker 拒绝了这次请求（HTTP ${status}），多半是共享密钥两边对不上。`,
+        failureKind: '鉴权失败',
+      };
     }
     // 200 但形状对不上，跟 404 一样都是「这台 worker 上没有这个端点」。
     return {
       reachable: false,
       unsupported: true,
       reason: 'Worker 上跑的代码还没有体检端点。点一下上面的「更新 Worker」，之后再来看。',
+      failureKind: '端点不存在',
     };
   } catch (error: any) {
     // fetchWithAuthRaw 抛出来的已经是人话了（见 amsgDiagnostics 的 describeAmsgFetchFailure）。
-    return { reachable: false, reason: error?.message || '连不上 Worker。' };
+    return { reachable: false, reason: error?.message || '连不上 Worker。', failureKind: readAmsgFailKind(error) };
   }
 };
 
@@ -496,9 +538,16 @@ const resolveInitFailKind = (status: number): AmsgFailKind => {
 let lastKnownWorkerUrl = '';
 
 const normalizeActiveMsgApiError = (error: unknown, phase: string, workerUrl?: string | null) => {
+  // 内层（如 fetchWithAuthRaw）已经翻过人话并挂好失败代号时直接透传：再跑一遍会把中文提示当未知错误套娃，
+  // 还会因为 message 不再含原始英文特征（如 Failed to fetch）而把「网络失败」冲成「其他」。
+  if (error instanceof Error && typeof (error as unknown as Record<string, unknown>)[FAIL_KIND_PROP] === 'string') {
+    return error;
+  }
   const described = describeAmsgFetchFailure(error, phase, workerUrl || lastKnownWorkerUrl);
   // 尽量沿用原来那个异常对象（调用方可能还看它别的字段），只把给人看的那句话换掉。
-  const normalized = error instanceof Error ? error : new Error(described.message);
+  // DOMException（超时 / 取消）的 message 是只读的，硬改会在严格模式下抛 TypeError，把「等太久」吞成一句看不懂的报错。
+  const normalized = error instanceof Error && !(typeof DOMException !== 'undefined' && error instanceof DOMException)
+    ? error : new Error(described.message);
   normalized.message = described.message;
   return withFailKind(normalized, described.kind);
 };
@@ -529,7 +578,7 @@ const ensureWorkerReady = async (options?: { allowWhenDisabled?: boolean }) => {
  * 「这台 worker 认不认识后台任务」的探测结果（见 probeBackgroundJobSupport）。
  * 只在内存里存，换 workerUrl 自然作废——用户中途换后端时不该拿旧结论当数。
  */
-let backgroundJobProbe: { workerUrl: string; supported: boolean; at: number } | null = null;
+let backgroundJobProbe: { workerUrl: string; supported: boolean; cloudGen: boolean; at: number } | null = null;
 
 /**
  * 存量答案是「不支持」时，最多隔这么久就再问一遍。
@@ -565,6 +614,9 @@ export const forgetBackgroundJobProbe = (): void => { backgroundJobProbe = null;
  * 退回本地就是拿同一份快照再烧一次 API、两份结果先后落地互相盖。
  */
 export type BackgroundJobProbeOutcome = 'supported' | 'unsupported' | 'unknown';
+
+/** `messageType: 'instant'` 落库后上游叫没叫醒起跳器（schedule-message 202 的 data.dispatch）。 */
+export type AmsgInstantDispatch = 'kicked' | 'not_configured' | 'kick_failed';
 
 const BACKGROUND_JOB_MAYBE_CREATED_PROP = '__amsgBackgroundJobMaybeCreated';
 
@@ -650,20 +702,31 @@ const resolveTaskLlmParamUpdates = (char: CharacterProfile, api: APIConfig): Rec
 const WORLDBOOK_ROLLS_MIN_BUNDLE = '2026-11-23';
 
 /**
- * 那台 Worker 认不认模板里的到点标记（世界书概率条目 {{AMSG_WB_IF}}、回执块 {{AMSG_NOTICES}}）。
- * 版本读 /config-check 体检记下的那份（rememberWorkerBundleVersion），而且只认记给当前这个
- * Worker 地址的：换过地址之后旧的那份不算数，等下一次体检；没探过或读不出来都按不认处理。
+ * Worker 认即时对话图片外置（state 里的 chatBlobKeys、受理时查缺、到点填回）的最低 bundle 版本。
+ * 这是图片外置唯一的版本歪斜处理：不够就整条走老路（图片内联、2 MiB），别处不再判。
+ * 门槛是第一版认「大图切段、令牌带多个哈希」的 bundle：发给不认多段令牌的 Worker，令牌会被
+ * 原样交给模型。
  */
-const workerSupportsTemplateMarkers = async (): Promise<boolean> => {
+const CHAT_BLOBS_MIN_BUNDLE = '2026-12-03.3';
+
+/**
+ * 那台 Worker 的 bundle 是不是至少 minBundle。版本读 /config-check 体检记下的那份
+ * （rememberWorkerBundleVersion），而且只认记给当前这个 Worker 地址的：换过地址之后旧的
+ * 那份不算数，等下一次体检；没探过或读不出来都按不够处理。
+ */
+const workerBundleAtLeast = async (minBundle: string): Promise<boolean> => {
   try {
     const config = await ActiveMsgStore.getGlobalConfig();
     const deployed = config.workerBundleVersion;
     return typeof deployed === 'string' && !!config.workerUrl && config.anthropicMessagesWorkerUrl === config.workerUrl
-      && (compareBundleVersions(deployed, WORLDBOOK_ROLLS_MIN_BUNDLE) ?? -1) >= 0;
+      && (compareBundleVersions(deployed, minBundle) ?? -1) >= 0;
   } catch {
     return false;
   }
 };
+
+/** 那台 Worker 认不认模板里的到点标记（世界书概率条目 {{AMSG_WB_IF}}、回执块 {{AMSG_NOTICES}}）。 */
+const workerSupportsTemplateMarkers = (): Promise<boolean> => workerBundleAtLeast(WORLDBOOK_ROLLS_MIN_BUNDLE);
 
 // 定时类到点的工具环境（思考门用，见 dialogueLlmParams.resolveScheduledLlmParams）：读的是
 // 浏览器里的 MCP 设置，那份文件进了 worker bundle、不能自己读，在这里注册进去。
@@ -1137,6 +1200,11 @@ export const buildFirePack = async (
      * （runLocalProactiveTurn）直接拿模板渲染，没有 worker 替它处理标记。缺省按本地处理。
      */
     forCloud?: boolean;
+    /**
+     * 本地当场生成（runLocalProactiveTurn）时这一次的主动消息类型：世界书只留这一类生效的条目，
+     * 与 worker 到点按类型去掉标记块的结果逐字一致。云端包不传（类型到点才知道）。
+     */
+    proactiveKind?: AmsgProactiveKind;
   },
 ): Promise<AmsgFirePack> => {
   const templateStub = opts?.templateStub === true;
@@ -1145,10 +1213,13 @@ export const buildFirePack = async (
   // 概率条目这一次不抽签、到点由 worker 现抽（与本地每轮都抽一致，见 worldbook 的 deferWorldbookRolls）。
   // 旧 Worker 不认那套标记，会把它原样漏进提示词，所以只在 bundle 版本放行时才推迟。
   const markersOk = opts?.forCloud === true && !templateStub && await workerSupportsTemplateMarkers();
-  const deferRolls = markersOk;
+  // 世界书生效场景：四类主动消息都不生效的条目一律不进包；只在部分类型生效的，能出标记时
+  // 跟概率条目一起推迟到点判（worldbookRolls 带 proactiveKinds），旧 Worker 出不了标记就整条带上
+  // （宁可多带不漏）。本地已知类型时直接按那一类挑。
+  const sceneBooks = char.mountedWorldbooks && filterWorldbooksForProactive(char.mountedWorldbooks, opts?.proactiveKind);
   char = {
     ...char, memoryPalaceInjection: '', roomPlatesInjection: '',
-    ...(deferRolls ? { mountedWorldbooks: deferWorldbookRolls(char.mountedWorldbooks) } : {}),
+    mountedWorldbooks: sceneBooks && markersOk ? deferWorldbookRolls(sceneBooks) : sceneBooks,
   };
   const [{ lastUserMessageAt, lastAwayAnchorAt, awayAnchor }, recentMessages, library, schedule, expiredNotices] = await Promise.all([
     buildTimeGapHint(char.id),
@@ -1231,6 +1302,11 @@ export const buildFirePack = async (
         songPool: buildSongPool(char).map((s) => ({ id: s.id, name: s.name, artists: s.artists })),
       }
     : null;
+  // 应用内锁：教学是稳定内容，烤进模板；锁只存显示名和到期时刻，剩余时长由 worker 到点渲染
+  // （见 AmsgFirePack.appLocks）。素材与本地私聊取自同一处。
+  const appLock = templateStub ? null : getAppLockPromptContext(char, Date.now());
+  const appLockTeaching = appLock?.teaching ?? '';
+  const appLocks: AmsgFirePack['appLocks'] = appLock?.locks ?? undefined;
   const legacyHint = buildLegacyStyleProactiveHint(userProfile.name || '对方', timeAware);
   // 前台每轮都注入的时差说明（「你身处 X 时区……对方可能在不同时区」）。它是静态文案、
   // 不随时间变，所以打包时就烤进模板；到点由 AMSG_SLOT_USER_CLOCK 补上「对方那边现在
@@ -1318,7 +1394,7 @@ export const buildFirePack = async (
     ...(recallHint ? [recallHint] : []),
     '',
     '【角色系统设定】',
-    systemPrompt + outputStyle.prompt,
+    systemPrompt + appLockTeaching + outputStyle.prompt,
     `（注意：上面角色设定里的情绪、印象等状态是最近一次聊天时的快照。${timeAware ? '此刻的时间、你正在做什么' : '你此刻正在做什么'}，以下方「当前时刻补充」为准。）`,
     '',
     '【最近对话上下文】',
@@ -1326,7 +1402,7 @@ export const buildFirePack = async (
     // 输出跟没这个槽位一模一样；有内容时那段自带前导空行，见 renderSelfLogBlock。
     `${recentTranscript || '（暂时没有最近聊天记录）'}${AMSG_SLOT_SELF_LOG}`,
     '',
-    renderSmartContextGuidance(recallTrace, true),
+    renderSmartContextGuidance(recallTrace, true, char.name),
     // 「此刻在做什么」紧跟当前时间：日程时段本来就要对着钟读，挨在一起才对得上。
     // 没日程的角色 worker 填空串，这一行连带消失（那段自带前导空行，见 renderFireSceneBlock）。
     // 时区那两行也挨着钟：静态说明打包时就烤好，「对方那边现在几点」由 worker 到点现算——
@@ -1385,6 +1461,7 @@ export const buildFirePack = async (
     // 「此刻在做什么」也带原始素材：整天的作息表 + 歌单抽样池，worker 到点按 tzId
     // 挑当前时段。烤成文字的话，凌晨三点触发时角色会说「我在健身房呢」。
     scene,
+    ...(appLocks ? { appLocks } : {}),
     awayAnchor,
     // 与 buildCoreContext 写进「互动对象」段的是同一份（角色专属用户资料优先）。
     userBioLength: (resolveCharacterUser(userProfile, char).bio || '无').length,
@@ -1436,7 +1513,9 @@ const AMSG2_PLACEHOLDER_PROMPT =
   'AMSG2_PLACEHOLDER_PROMPT（正式 prompt 到点由 worker onBeforeFire 下发；看到这条说明 fire hooks 未生效）';
 
 /**
- * fire_pack 里 `chat.messages` 的体积上限（对 `JSON.stringify(messages)` 按 UTF-8 字节算）。
+ * fire_pack 这一条 client_state 里 chat 段的体积上限（对 `JSON.stringify(messages)` 按 UTF-8 字节算）。
+ * 图片外置之后（见 utils/amsgChatBlobs.ts）这里量的是只剩文字和图片令牌的那一份；Worker 还不认
+ * 外置的老路上，图片内联在里面，量的是带图的整串。
  *
  * 上限是这么推出来的：
  *   1. 上游按**条目**卡体积：PUT /client-state 的 validateEntry 拿
@@ -1451,6 +1530,8 @@ const AMSG2_PLACEHOLDER_PROMPT =
  *      AES-GCM + base64（涨三分之一）；而这么大的 body 走手机上行，往往在服务端
  *      来得及判它超没超之前就先被上行超时掐掉了。
  * → 2 MiB。
+ *
+ * 图片外置之后，带图的整串另有一道「拼装后总量」的闸（CHAT_ASSEMBLED_BUDGET_BYTES）。
  */
 const CHAT_CONTENT_BUDGET_BYTES = 2 * 1024 * 1024;
 
@@ -1496,16 +1577,15 @@ export const resolveChatMessagesForUpload = async (
 };
 
 /**
- * 本地那串 fullMessages → fire_pack 的 `chat.messages`。
+ * 本地那串 fullMessages → fire_pack 的 `chat.messages`（图片仍内联，体积按 budgetBytes 算）。
  *
  * **原样搬运**：带图片的消息本地是结构化的（`[{type:'text'},{type:'image_url'}]`，
  * 图片是 base64 data URL），这里一个字都不动地带上云——即时对话的整个前提就是
  * 「云端跑出来的回复和本地跑出来的一模一样」，模型看不看得见图片是这里面差别最大的一项。
  *
- * 唯一的例外是体积：一条 client_state 有硬上限（见 CHAT_CONTENT_BUDGET_BYTES）。
- * 超了就**从最老的消息开始**丢图片本体（换成它自己的文字段，也就是以前那种拍平结果），
- * 一条一条丢到进预算为止。最新那条用户消息的图片永远不丢——用户刚发的这张图正是
- * 这一轮要聊的东西，把它丢了等于答非所问，而用户完全看不出来。
+ * 唯一的例外是体积。超了就**从最老的消息开始**丢图片本体（换成它自己的文字段，也就是
+ * 以前那种拍平结果），一条一条丢到进预算为止。最新那条用户消息的图片永远不丢——用户刚发的
+ * 这张图正是这一轮要聊的东西，把它丢了等于答非所问，而用户完全看不出来。
  *
  * 丢到只剩最新那条还是超预算 → 抛错，走「即时对话发送失败」那条明路，绝不悄悄把
  * 当前这轮截断。报错分两种：删掉最新那张图能救回来的，指向图片；纯文本本身就超限的
@@ -1513,7 +1593,10 @@ export const resolveChatMessagesForUpload = async (
  */
 export const toFirePackChatMessages = (
   messages: Array<{ role: string; content: unknown }>,
+  options: { budgetBytes?: number } = {},
 ): Array<{ role: string; content: AmsgFirePackChatContent }> => {
+  const budgetBytes = options.budgetBytes ?? CHAT_CONTENT_BUDGET_BYTES;
+  const mb = formatMegabytes;
   const result: Array<{ role: string; content: AmsgFirePackChatContent }> = messages.map((message) => {
     if (typeof message.content === 'string') return { role: message.role, content: message.content };
     // 结构化分段整段原样带走（分段内部长什么样是 chat API 的方言，这里不解释也不改写）。
@@ -1523,6 +1606,15 @@ export const toFirePackChatMessages = (
     return { role: message.role, content: String(message.content ?? '') };
   });
 
+  // 最新那条用户消息 = 用户刚发出去、正在等回复的这一条。它的图片是这一轮的题面。
+  let protectedIdx = -1;
+  for (let i = result.length - 1; i >= 0; i -= 1) {
+    if (result[i].role === 'user') { protectedIdx = i; break; }
+  }
+  const flattenAt = (i: number) => {
+    result[i] = { role: result[i].role, content: flattenContentPartsToText(result[i].content as unknown[]) };
+  };
+
   // 体积账做增量：全量 stringify 只做这一次。整串 JSON 是「[ 条目,条目,… ]」，
   // 换掉第 i 条时分隔符一个字节都不动，总字节的变化就恰好是这条自身序列化字节的差。
   // 把全量 stringify 放进下面循环的条件里的话，每压平一条都要翻搅一遍整串
@@ -1530,26 +1622,19 @@ export const toFirePackChatMessages = (
   const entryBytes = (entry: { role: string; content: AmsgFirePackChatContent }) =>
     utf8ByteLength(JSON.stringify(entry));
   let totalBytes = utf8ByteLength(JSON.stringify(result));
-  if (totalBytes <= CHAT_CONTENT_BUDGET_BYTES) return result;
-
-  // 最新那条用户消息 = 用户刚发出去、正在等回复的这一条。它的图片是这一轮的题面。
-  let protectedIdx = -1;
-  for (let i = result.length - 1; i >= 0; i -= 1) {
-    if (result[i].role === 'user') { protectedIdx = i; break; }
-  }
+  if (totalBytes <= budgetBytes) return result;
 
   // 从最老的开始丢：越老的图片对这一轮越不重要，而正文那句「用户发来一张图片」还在，
   // 模型至少知道当时发生过这件事。
-  for (let i = 0; i < result.length && totalBytes > CHAT_CONTENT_BUDGET_BYTES; i += 1) {
+  for (let i = 0; i < result.length && totalBytes > budgetBytes; i += 1) {
     if (i === protectedIdx || !hasNonTextPart(result[i].content)) continue;
     const bytesBefore = entryBytes(result[i]);
-    result[i] = { role: result[i].role, content: flattenContentPartsToText(result[i].content as unknown[]) };
+    flattenAt(i);
     totalBytes -= bytesBefore - entryBytes(result[i]);
     console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 即时对话这轮体积超标，第 ${i + 1} 条消息的图片本体没带上云（文字段保留）`);
   }
 
-  if (totalBytes > CHAT_CONTENT_BUDGET_BYTES) {
-    const mb = formatMegabytes;
+  if (totalBytes > budgetBytes) {
     // 走到这里，能拍的图全拍平了，还带着图的只可能是受保护的最新那条用户消息。
     // 报错前先算一笔账：把它的图也拍掉能不能进预算。能 → 罪魁确实是这张图，让用户
     // 删图/换小图是条真出路；不能 → 超限的是纯文本本身（长角色卡 + 世界书 + 近史），
@@ -1561,18 +1646,41 @@ export const toFirePackChatMessages = (
           content: flattenContentPartsToText(protectedEntry.content as unknown[]),
         })
       : 0;
-    if (totalBytes - protectedImageBytes <= CHAT_CONTENT_BUDGET_BYTES) {
+    if (totalBytes - protectedImageBytes <= budgetBytes) {
       throw new Error(
-        `即时对话发不出去：这一轮要带的图片太大（约 ${mb(totalBytes)} MB，上限 ${mb(CHAT_CONTENT_BUDGET_BYTES)} MB）。`
+        `即时对话发不出去：这一轮要带的图片太大（约 ${mb(totalBytes)} MB，上限 ${mb(budgetBytes)} MB）。`
         + '删掉图片、或者换一张小一点的再发。',
       );
     }
-    throw new Error(
-      `即时对话发不出去：这一轮上下文太大（约 ${mb(totalBytes)} MB，即时对话单轮上限 ${mb(CHAT_CONTENT_BUDGET_BYTES)} MB）。`
-      + '精简一下上下文（比如角色设定、世界书或携带的历史条数），或先关掉即时对话走本地生成。',
-    );
+    throw contextTooLargeError(totalBytes, budgetBytes);
   }
   return result;
+};
+
+const contextTooLargeError = (bytes: number, budgetBytes: number) => new Error(
+  `即时对话发不出去：这一轮上下文太大（约 ${formatMegabytes(bytes)} MB，即时对话单轮上限 ${formatMegabytes(budgetBytes)} MB）。`
+  + '精简一下上下文（比如角色设定、世界书或携带的历史条数），或先关掉即时对话走本地生成。',
+);
+
+/**
+ * 即时对话这一轮的 chat 段：Worker 认图片外置时，图片换成令牌、本体另交（见 utils/amsgChatBlobs.ts），
+ * 返回带令牌的消息和「哈希 → 图片原串」；不认时走老路，图片内联、按 2 MiB 算。
+ *
+ * 外置时有两道闸，各管一件事：带图的整串 ≤ CHAT_ASSEMBLED_BUDGET_BYTES（云端到点要把图填回去），
+ * 换成令牌之后的 chat 段 ≤ CHAT_CONTENT_BUDGET_BYTES（它跟着 fire_pack 一起进那一条 client_state）。
+ * 大图在外置时切成几段分别存，单张不另设上限。
+ */
+export const packInstantChatMessages = async (
+  messages: Array<{ role: string; content: unknown }>,
+  chatBlobsReady: boolean,
+): Promise<{ messages: Array<{ role: string; content: AmsgFirePackChatContent }>; blobs: Map<string, string> }> => {
+  if (!chatBlobsReady) return { messages: toFirePackChatMessages(messages), blobs: new Map() };
+  const assembled = toFirePackChatMessages(messages, { budgetBytes: CHAT_ASSEMBLED_BUDGET_BYTES });
+  const externalized = await externalizeChatBlobs(assembled);
+  // 令牌只有几十字节，这里还超就只能是文字本身太多，没有图可删。
+  const entryBytes = utf8ByteLength(JSON.stringify(externalized.messages));
+  if (entryBytes > CHAT_CONTENT_BUDGET_BYTES) throw contextTooLargeError(entryBytes, CHAT_CONTENT_BUDGET_BYTES);
+  return externalized;
 };
 
 /**
@@ -1702,8 +1810,12 @@ export const formatAmsgServerError = (responseOrError: unknown, fallbackMessage:
 /** POST /instant-chat 的失败原因（包装层的错误码 → 一句能照着做的话）。 */
 export const describeInstantChatFailure = (status: number, body: any): string => {
   const code = body?.error?.code;
-  const outerMessage = typeof body?.error?.message === 'string' ? body.error.message.trim() : '';
-  const outerDetails = formatAmsgErrorDetails(body?.error?.details, body?.error);
+  // 兼容 Deno 反代门面返回的字符串 `{ error: '...', detail: '...' }` 与标准对象 `{ error: { code, message } }`
+  const outerMessage = typeof body?.error === 'string'
+    ? body.error.trim()
+    : (typeof body?.error?.message === 'string' ? body.error.message.trim() : '');
+  const topLevelDetail = typeof body?.detail === 'string' ? body.detail.trim() : '';
+  const outerDetails = formatAmsgErrorDetails(body?.error?.details, typeof body?.error === 'object' ? body?.error : undefined) || topLevelDetail;
   const outerHead = outerDetails && !outerMessage.includes(outerDetails)
     ? (outerMessage ? `${outerMessage}（${outerDetails}）` : outerDetails)
     : outerMessage;
@@ -1766,6 +1878,10 @@ export const describeInstantChatFailure = (status: number, body: any): string =>
   }
   // 走到这里说明连自愈那一轮（读回云端时间戳对齐再发一次）都没盖上去：要么云端状态
   // 读不回来，要么真的有另一台设备/另一个标签页在同时写同一个角色。
+  // 补传过一轮，云端还说缺：多半是补传那几张又被清掉了（另一台设备点了清空云端数据之类）。
+  if (code === 'CHAT_BLOBS_MISSING') {
+    return '即时对话没发出去：图片补传之后云端仍然说缺图，重发一次试试。';
+  }
   if (code === 'INSTANT_CHAT_STATE_STALE') {
     return '即时对话没发出去：云端那份状态比这台设备的新，对齐之后重发也没能盖上去。'
       + '另一台设备或另一个标签页开着同一个角色的话，先关掉再发；只有这一台的话，'
@@ -1848,6 +1964,107 @@ export const putClientStateOrThrow = async (
   }
 
   throw normalizeActiveMsgApiError(lastError, phase);
+};
+
+/**
+ * 补传一段图片拿到 503 后，等多久再传这一段（最多再试这么多次）。
+ *
+ * 免费套餐的 CPU 上限是一份会被用尽、慢慢恢复的短时额度：耗光之后哪怕很轻的请求也会被平台
+ * 直接掐掉，回 503 和一张 HTML 错误页。补传一段（最多 2 MiB）实测 60～270 ms，一轮以内碰不到
+ * 这条线，这里兜的是额度已经被耗掉的时候：立刻重试只会接着被掐，所以要等额度回来一些再传；已经
+ * 传上去的那几段不用重传。
+ */
+const CHAT_BLOB_BUSY_BACKOFF_MS = [10_000, 30_000, 60_000];
+
+/** 等 ms 毫秒，中止信号一到立刻抛出。 */
+const waitUnlessAborted = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal?.aborted) { reject(signal.reason); return; }
+  const onAbort = () => { clearTimeout(timer); reject(signal!.reason); };
+  const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+  signal?.addEventListener('abort', onAbort, { once: true });
+});
+
+/**
+ * 补传一段图片：一个加密的 PUT /client-state。
+ *
+ * 不走 SDK 的 putClientState：平台回 HTML 错误页时它只会抛 JSON 解析错误，状态码丢了，分不出
+ * 503（额度用尽，要等）和别的失败，最后报给用户的还是一句「拿到了一个网页」。
+ * 503 按 CHAT_BLOB_BUSY_BACKOFF_MS 等着重试；其余失败沿用 putClientStateOrThrow 的做法
+ * （CLIENT_STATE_BACKOFF_MS 快速重试、被点名拒掉直接报原因、条件写跳过算成功），两种重试各算各的次数。
+ */
+const uploadChatBlob = async (
+  config: ActiveMsg2GlobalConfig,
+  client: ReiClient,
+  key: string,
+  value: string,
+  signal?: AbortSignal,
+): Promise<void> => {
+  const phase = '即时对话补传图片';
+  let busyRetries = 0;
+  let attempts = 0;
+  let lastError: unknown;
+  for (;;) {
+    signal?.throwIfAborted();
+    let status: number | undefined;
+    let body: any;
+    try {
+      const encrypted = await encryptPayload(client, {
+        entries: [{ namespace: CHAT_BLOB_NAMESPACE, key, value, updatedAt: Date.now() }],
+      });
+      ({ status, body } = await fetchWithAuthRaw('client-state', config, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-Payload-Encrypted': 'true', 'X-Encryption-Version': '1' },
+        body: JSON.stringify(encrypted),
+      }, phase));
+    } catch (error) {
+      status = (error as Record<string, unknown> | null)?.[HTTP_STATUS_PROP] as number | undefined;
+      lastError = error;
+    }
+    if (status === 503) {
+      if (busyRetries >= CHAT_BLOB_BUSY_BACKOFF_MS.length) {
+        throw new Error('即时对话没发出去：云端这会儿处理不过来（免费套餐的计算额度暂时用完了），过一会儿再发一次。');
+      }
+      await waitUnlessAborted(CHAT_BLOB_BUSY_BACKOFF_MS[busyRetries++], signal);
+      continue;
+    }
+    if (status !== undefined && status < 300 && body?.success) {
+      const rejected = body.data?.rejected as Array<{ key: string; message?: string }> | undefined;
+      if (rejected?.length) {
+        throw new Error(
+          `${phase}被 Worker 拒绝：${rejected.map((r) => `${r.key}(${formatAmsgErrorObject(r) || 'rejected'})`).join('、')}。`,
+        );
+      }
+      return;
+    }
+    if (body !== undefined) lastError = new Error(formatAmsgServerError(body, `${phase}失败。`));
+    attempts += 1;
+    if (attempts >= CLIENT_STATE_BACKOFF_MS.length) throw normalizeActiveMsgApiError(lastError, phase);
+    await delay(CLIENT_STATE_BACKOFF_MS[attempts]);
+  }
+};
+
+/**
+ * 即时对话补传云端缺的图片：一段一个请求、顺序传，每段之间都看一眼中止信号。
+ * 一段就是一条 client_state（内容寻址，key 是哈希；大图切成几段，见 utils/amsgChatBlobs.ts）；
+ * 一段失败时，前面传上去的已经在云端了，下一次重发云端不会再要它们。
+ */
+const uploadMissingChatBlobs = async (
+  config: ActiveMsg2GlobalConfig,
+  client: ReiClient,
+  blobs: ReadonlyMap<string, string>,
+  missing: unknown,
+  signal?: AbortSignal,
+): Promise<void> => {
+  const keys = Array.isArray(missing) ? missing.filter((key): key is string => typeof key === 'string') : [];
+  const unknown = keys.filter((key) => !blobs.has(key));
+  if (keys.length === 0 || unknown.length > 0) {
+    throw new Error('即时对话没发出去：云端要补传的图片跟这一轮带的对不上，重发一次试试。');
+  }
+  for (const key of keys) {
+    signal?.throwIfAborted();
+    await uploadChatBlob(config, client, key, blobs.get(key)!, signal);
+  }
+  signal?.throwIfAborted();
 };
 
 /**
@@ -2200,6 +2417,16 @@ const subscribeOrThrow = async (
   throw withFailKind(new Error(message), failure ? SUBSCRIBE_FAIL_KIND[failure.kind] : '订阅失败');
 };
 
+/** iOS 安装包的系统推送订阅（APNs），失败按同一张表挂代号。fresh 见 ensureIosNativeSubscription。 */
+const ensureIosNativeOrThrow = async (fresh = false) => {
+  try {
+    return await ensureIosNativeSubscription({ fresh });
+  } catch (error) {
+    const kind = (error as { kind?: SubscribeFailureKind } | null)?.kind;
+    throw withFailKind(error instanceof Error ? error : new Error(String(error)), kind ? SUBSCRIBE_FAIL_KIND[kind] : '订阅失败');
+  }
+};
+
 /**
  * 登记推送订阅。Worker 拒收（400/500 信封）时 amsg-client 只把信封还回来、不抛，
  * 这里转成异常：登记没成功却当成功，重置按钮会先删旧订阅再静默失败，用户从此收不到推送。
@@ -2316,16 +2543,20 @@ const fetchWithAuthRaw = async (
   const { body, gzipped } = await maybeGzipRequestBody(init.body);
   if (gzipped) headers.set('Content-Encoding', 'gzip');
 
+  let status: number | undefined;
   try {
     const response = await fetch(`${resolveWorkerFetchBase(config.workerUrl, config.useRelay, config.relayToken)}/${path}`, {
       ...init,
       headers,
       body,
     });
-
-    return { status: response.status, body: await safeResponseJson(response) };
+    status = response.status;
+    return { status, body: await safeResponseJson(response) };
   } catch (error) {
-    throw normalizeActiveMsgApiError(error, phase, config.workerUrl);
+    const normalized = normalizeActiveMsgApiError(error, phase, config.workerUrl);
+    // 响应体读不成 JSON 时（平台回的 HTML 错误页）状态码只剩这一处还知道，挂在错误上交给要分辨它的调用方。
+    if (status !== undefined) (normalized as unknown as Record<string, unknown>)[HTTP_STATUS_PROP] = status;
+    throw normalized;
   }
 };
 
@@ -2369,9 +2600,9 @@ const decryptPayload = async (client: ReiClient, payload: { iv: string; authTag:
  * 而他的本地直连根本不通，只看得到一条读不懂的网络报错，开关还写着「已开启」。
  */
 export type InstantChatProbeOutcome =
-  /** 200 + instantTick:true —— 跑得动 */
+  /** 200 + instantTick:true + instantBackground:true —— 跑得动 */
   | 'supported'
-  /** 200 但没有 instantTick —— 明确跑不动（老 bundle，或代码新了绑定没接上） */
+  /** 200 但缺其中一样 —— 明确跑不动（老 bundle，或代码新了绑定没接上） */
   | 'unsupported'
   /** 压根没问到（网络异常、超时、401、5xx、网关页）—— 这不是答案，不能拿来判死刑 */
   | 'unknown';
@@ -2525,6 +2756,31 @@ export const ActiveMsgClient = {
             : `第三方推送：${providerMeta.shortLabel}`,
       };
     }
+    if (isIosNativePushPlatform()) {
+      try {
+        const { permission, localEndpoint } = await getIosNativePushStatus();
+        return {
+          supported: true,
+          permission,
+          hasSubscription: Boolean(localEndpoint),
+          vapidConfigured: workerConfigured,
+          transport: 'apns',
+          localEndpoint,
+          detail: permission === 'denied'
+            ? '系统没有允许这个 App 发送通知，请到 iPhone 的「设置 → 通知」里打开。'
+            : !workerConfigured ? '请先填写 Worker 地址。' : undefined,
+        };
+      } catch (error) {
+        return {
+          supported: false,
+          permission: 'unsupported',
+          hasSubscription: false,
+          vapidConfigured: workerConfigured,
+          transport: 'apns',
+          detail: `系统推送暂时读不到状态：${(error as Error)?.message || error}`,
+        };
+      }
+    }
     if (isUnifiedPushPlatform()) {
       try {
         const { getUnifiedPushStatus } = await import('./unifiedPushPlugin');
@@ -2608,6 +2864,8 @@ export const ActiveMsgClient = {
         ...(clickUrl ? { clickUrl } : {}),
       };
     }
+
+    if (isIosNativePushPlatform()) return ensureIosNativeOrThrow();
 
     if (isUnifiedPushPlatform()) {
       const config = await ensureWorkerReady();
@@ -2744,7 +3002,8 @@ export const ActiveMsgClient = {
    */
   async resetPushSubscription(): Promise<void> {
     const globalConfig = await ensureGlobalReady();
-    if (globalConfig.pushMode === 'third-party' || isUnifiedPushPlatform()) {
+    const iosNative = globalConfig.pushMode !== 'third-party' && isIosNativePushPlatform();
+    if (globalConfig.pushMode === 'third-party' || isUnifiedPushPlatform() || iosNative) {
       const config = await ensureWorkerReady();
       const client = await initializeClient(config);
       try {
@@ -2752,7 +3011,8 @@ export const ActiveMsgClient = {
       } catch (error) {
         console.warn('[ActiveMsg] 重置推送订阅：删除 Worker 旧订阅失败，继续覆盖', error);
       }
-      const subscription = await this.ensurePushSubscription();
+      // iOS 重新向 APNs 要一次令牌：存下的那个可能已经作废（比如整机恢复到了新手机）。
+      const subscription = iosNative ? await ensureIosNativeOrThrow(true) : await this.ensurePushSubscription();
       await putPushSubscriptionOrThrow(client, subscription);
       return;
     }
@@ -2786,7 +3046,7 @@ export const ActiveMsgClient = {
    */
   async deepResetPushSubscription(): Promise<void> {
     const globalConfig = await ensureGlobalReady();
-    if (globalConfig.pushMode === 'third-party' || isUnifiedPushPlatform()) {
+    if (globalConfig.pushMode === 'third-party' || isUnifiedPushPlatform() || isIosNativePushPlatform()) {
       await this.resetPushSubscription();
       return;
     }
@@ -2850,6 +3110,19 @@ export const ActiveMsgClient = {
       }
     }
 
+    if (isIosNativePushPlatform()) {
+      try {
+        // 跟网页版一样：只补登记已经开过的，不替用户开推送、也不弹权限框。
+        const { permission, localEndpoint } = await getIosNativePushStatus();
+        if (permission !== 'granted' || !localEndpoint) return 'skipped';
+        await this.registerPushSubscription();
+        return 'registered';
+      } catch (error) {
+        console.warn('[ActiveMsg] 连接后补登记 iOS 系统推送订阅失败', error);
+        return 'failed';
+      }
+    }
+
     if (isUnifiedPushPlatform()) {
       try {
         const { readUnifiedPushSubscription } = await import('./unifiedPushPlugin');
@@ -2890,7 +3163,13 @@ export const ActiveMsgClient = {
   // 单用户「连接」：先 POST /init-tenant 让 worker 在自己的 D1 里幂等建表
   // （Dashboard 粘贴部署的用户不用碰 SQL），再拿一次 user key 验证地址与鉴权都通，
   // 最后把推送订阅补登记上去（换 worker 后云端那份是空的，见 reconcilePushSubscription）。
-  async connect() {
+  /**
+   * signal：用户在界面上点「取消」时掐断。不传也有每一跳的超时（CONNECT_STEP_TIMEOUT_MS），
+   * 网络差时不会无限转圈。落盘 initializedAt 之前随时可取消、什么都不留；落盘之后的
+   * 补登记只等一小会儿，慢就留在后台跑完，连接照样算成功。
+   */
+  async connect(options?: { signal?: AbortSignal }) {
+    const signal = options?.signal;
     const config = await ensureWorkerReady({ allowWhenDisabled: true });
     const wasDisabled = !isAmsg2GloballyEnabled(config);
     const hadMasterPausedCron = readMasterPausedCron();
@@ -2898,12 +3177,14 @@ export const ActiveMsgClient = {
     // 先问 worker 配齐了没：缺 D1 绑定或 master key 的话，下面的 init-tenant 必然失败，
     // 而那一步只能按 HTTP 状态猜个大概（三种原因共用「建表失败」）。自检能直接说出
     // 缺的是哪一样、去哪儿补，用户不用再去翻 Cloudflare 的日志。
-    const report = await inspectWorkerConfig(config);
+    const report = await inspectWorkerConfig(config, stepSignal(signal, CONNECT_STEP_TIMEOUT_MS.configCheck));
+    // 自检拿不到结论会吞掉错误返回 null，用户取消也在里面，这里补一道。
+    signal?.throwIfAborted();
     if (report && !report.ok) {
       throw withFailKind(new Error(report.message), '配置缺失');
     }
 
-    const { status, body: initResponse } = await fetchWithAuthRaw('init-tenant', config, { method: 'POST' }, '初始化数据库');
+    const { status, body: initResponse } = await fetchWithAuthRaw('init-tenant', config, { method: 'POST', signal: stepSignal(signal, CONNECT_STEP_TIMEOUT_MS.initTenant) }, '初始化数据库');
     if (!initResponse?.success) {
       throw withFailKind(
         new Error(formatAmsgServerError(initResponse, '主动消息 2.0 初始化数据库失败，请确认 Worker 已绑定 D1（变量名 DB）。')),
@@ -2919,7 +3200,12 @@ export const ActiveMsgClient = {
     // 同理：那台 worker 上的 bundle 可能刚被换过（「更新 Worker」走的是同一个地址），
     // 而「认不认识后台任务」这个结论是按地址缓存的，不作废就还认着升级前那句「不支持」。
     forgetBackgroundJobProbe();
-    await initializeClient(config);
+    // get-user-key 由库发起、收不了 signal：超时或取消时不再等它，请求本身是只读的。
+    try {
+      await untilAborted(initializeClient(config), stepSignal(signal, CONNECT_STEP_TIMEOUT_MS.handshake));
+    } catch (error) {
+      throw normalizeActiveMsgApiError(error, '获取用户密钥', config.workerUrl);
+    }
     // 写回的是握手前的配置快照，两样探测结论必须剔掉：握手顺手发起的能力探测
     // （initializeClient 里那次 probeInstantChatSupport）可能已经抢先落了新结论，
     // 整份写回会把 instantChatSupported / workerBundleVersion 盖回旧值——
@@ -2944,16 +3230,27 @@ export const ActiveMsgClient = {
         throw new Error(`未能恢复云端后台定时触发（${cronRes.message}），暂未启用主动消息 2.0，请稍后重试。`);
       }
     }
+    // 落盘前最后一次看取消：过了这行，连接就算成了。
+    signal?.throwIfAborted();
     await ActiveMsgStore.saveGlobalConfig({ ...handshakeConfig, enabled: true, initializedAt: Date.now() });
     if (wasDisabled) {
       void this.probeInstantChatSupport().catch(() => {});
     }
-    // 「重新连接并验证」是用户显式的一次对表，按特性位存的能力位也当场探准，别等下次握手。
-    // 排在保存之后：上面那句写的是握手前的配置快照，探测结论放它前面会被原样盖回去。
-    await this.probeWorkerFeatures();
-    await this.reconcilePushSubscription();
-    const nativeToken = config.pushMode === 'third-party' ? '' : readNativePushToken();
-    if (nativeToken) await this.registerNativePushToken(nativeToken);
+    const tail = (async () => {
+      // 「重新连接并验证」是用户显式的一次对表，按特性位存的能力位也当场探准，别等下次握手。
+      // 排在保存之后：上面那句写的是握手前的配置快照，探测结论放它前面会被原样盖回去。
+      await this.probeWorkerFeatures();
+      await this.reconcilePushSubscription();
+      const nativeToken = config.pushMode === 'third-party' ? '' : readNativePushToken();
+      if (nativeToken) await this.registerNativePushToken(nativeToken);
+    })();
+    tail.catch(() => {});
+    try {
+      // 不再接收取消：配置已落盘，这时报「已取消」反而骗人。只防网差时一直卡在这里。
+      await untilAborted(tail, stepSignal(undefined, CONNECT_STEP_TIMEOUT_MS.tail));
+    } catch (error) {
+      if (!isAbortLike(error)) throw error;
+    }
     if (wasDisabled || hadMasterPausedCron) {
       void import('./amsgGlobalSwitch')
         .then((mod) => mod.flushAmsg2AfterReenable())
@@ -3245,7 +3542,7 @@ export const ActiveMsgClient = {
       /** 角色自己排的（工具桥传 true）。带上 metadata 标记，连发上限的到点兜底闸只拦它。 */
       selfScheduled?: boolean;
       /** 离开后消息（见 docs/away-message.md）：不占任务名额，指令换成「对方离开了这么久」那份。 */
-      away?: { delayMinutes: number };
+      away?: { delayMinutes: number; quietHours?: { start: number; end: number; zone?: 'char' } | null };
       /** 见面离开提醒（见 docs/date-leave-reminder.md）：同样不占任务名额。 */
       dateLeave?: { delayMinutes: number };
     };
@@ -3320,7 +3617,7 @@ export const ActiveMsgClient = {
         amsgExpirePolicy: resolveExpirePolicy(task.mode, task.expirePolicy),
         // 自排标记：到点兜底闸只拦带它的任务（用户面板排的不带、不受连发上限管）。
         ...(task.selfScheduled ? { amsgSelfScheduled: true } : {}),
-        ...(task.away ? { [AMSG_AWAY_MESSAGE_META]: true, [AMSG_AWAY_DELAY_META]: task.away.delayMinutes } : {}),
+        ...(task.away ? { [AMSG_AWAY_MESSAGE_META]: true, [AMSG_AWAY_DELAY_META]: task.away.delayMinutes, ...(task.away.quietHours ? { [AMSG_AWAY_QUIET_META]: task.away.quietHours } : {}) } : {}),
         ...(task.dateLeave ? { [AMSG_DATE_LEAVE_META]: true, [AMSG_DATE_LEAVE_DELAY_META]: task.dateLeave.delayMinutes } : {}),
       },
     };
@@ -3492,8 +3789,8 @@ export const ActiveMsgClient = {
     if (
       cached?.workerUrl === config.workerUrl
       // 「不支持」只当阶段性结论：worker 可能在这个会话里被别的路径换掉了
-      // （见 BACKGROUND_JOB_UNSUPPORTED_RECHECK_MS）。
-      && (cached.supported || Date.now() - cached.at < BACKGROUND_JOB_UNSUPPORTED_RECHECK_MS)
+      // （见 BACKGROUND_JOB_UNSUPPORTED_RECHECK_MS）。代跑能力同理。
+      && ((cached.supported && cached.cloudGen) || Date.now() - cached.at < BACKGROUND_JOB_UNSUPPORTED_RECHECK_MS)
     ) {
       return cached.supported ? 'supported' : 'unsupported';
     }
@@ -3505,8 +3802,9 @@ export const ActiveMsgClient = {
         console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 后台任务能力问不到（HTTP ${status}），不记缓存`);
         return 'unknown';
       }
-      const supported = body?.data?.backgroundJobs === true;
-      backgroundJobProbe = { workerUrl: config.workerUrl, supported, at: Date.now() };
+      // 后台任务以 instant 任务交上去，老 bundle 会在请求里当场跑完它，所以两样都要有。
+      const supported = body?.data?.backgroundJobs === true && body?.data?.instantBackground === true;
+      backgroundJobProbe = { workerUrl: config.workerUrl, supported, cloudGen: body?.data?.cloudGen === true, at: Date.now() };
       return supported ? 'supported' : 'unsupported';
     } catch (error) {
       console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 后台任务能力探测没发出去，不记缓存`, error);
@@ -3517,6 +3815,16 @@ export const ActiveMsgClient = {
   /** 只问「能不能交」的那一版：问不到当不能交。要区分「问不到」用上面那个。 */
   async probeBackgroundJobSupport(): Promise<boolean> {
     return (await this.probeBackgroundJobSupportDetailed()) === 'supported';
+  },
+
+  /**
+   * 这台 worker 认不认识代跑任务（`/config-check` 的 `cloudGen`，外加后台任务那两样）。
+   * 与后台任务共用同一次探测和缓存，三种结论的含义也相同。
+   */
+  async probeCloudGenSupportDetailed(): Promise<BackgroundJobProbeOutcome> {
+    const outcome = await this.probeBackgroundJobSupportDetailed();
+    if (outcome !== 'supported') return outcome;
+    return backgroundJobProbe?.cloudGen ? 'supported' : 'unsupported';
   },
 
   /**
@@ -3535,7 +3843,8 @@ export const ActiveMsgClient = {
    * 到点取不到输入的任务；这个方向的残留是无害的那一侧——没人引用的输入行会被
    * clientStateTtl 清掉。
    *
-   * @returns 远端任务 uuid
+   * @returns 远端任务 uuid，外加上游的起跳结果 dispatch（kicked = 已经开跑；not_configured /
+   *   kick_failed = 等下一跳 cron）
    */
   async scheduleBackgroundJob(params: {
     /** 业务种类，worker 按它分派 handler（见 utils/amsgTaskKinds.ts） */
@@ -3558,7 +3867,17 @@ export const ActiveMsgClient = {
      */
     temperature?: number;
     maxTokens?: number;
-  }): Promise<{ uuid: string }> {
+    /** 本地请求体里的其余字段（思考参数等），上游原样展开进请求体，核心字段优先。 */
+    extraBody?: Record<string, unknown>;
+    /** 输入放哪个命名空间；默认 `amsg:job`（代跑用自己的 `amsg:cloud-gen`）。 */
+    namespace?: string;
+    /** 客户端先定好的任务 uuid：答复丢在路上时还能凭它查状态、取消。 */
+    uuid?: string;
+    /** 额外写进任务 metadata 的字段（不许放凭据）。 */
+    metadata?: Record<string, unknown>;
+    /** 不看指纹底账、每次都覆盖云端那行凭据（用户这次实际用的那套 API）。 */
+    forceCredUpload?: boolean;
+  }): Promise<{ uuid: string; dispatch?: AmsgInstantDispatch }> {
     const assertWriteCurrent = captureCloudWriteCheck([params.charId]);
     const globalConfig = await ensureWorkerReady();
     const client = await initializeClient(globalConfig);
@@ -3570,36 +3889,37 @@ export const ActiveMsgClient = {
 
     const now = stampStateUpdatedAt();
     await putClientStateOrThrow(client, [{
-      namespace: AMSG_JOB_NAMESPACE,
+      namespace: params.namespace ?? AMSG_JOB_NAMESPACE,
       key: params.jobKey,
       owner: { type: 'character', id: params.charId, label: params.charName },
       value: await packStateValue(JSON.stringify(params.jobInput)),
       updatedAt: now,
     }], '上传后台任务输入');
 
-    await putLlmCredentialRows([params.credRow], { client });
+    await putLlmCredentialRows([params.credRow], { client, force: params.forceCredUpload });
 
     const payload: Record<string, any> = {
+      ...(params.uuid ? { uuid: params.uuid } : {}),
       contactName: params.charName,
-      messageType: 'auto',
+      // instant：落库即到期，到期时间由服务端自己盖，上游落库后马上叫醒起跳器开跑，不等
+      // cron。不带 firstSendTime——客户端算的时刻在上传输入、传凭据、加密、发请求这一路上
+      // 早就过去了。叫醒没成（dispatch 不是 kicked）时由下一跳 cron 捡，最多晚一分钟。
+      messageType: 'instant',
       // 任务清单跟远端对账时靠它把这些行挡在外面（见 amsg2Tasks 的 reconcileTasksWithRemote）。
       messageSubtype: AMSG_BACKGROUND_JOB_SUBTYPE,
-      // 立刻可跑：到期时间由服务端自己盖，下一跳 cron（最多一分钟）就会捞起来。
-      // 不能改成客户端算一个 firstSendTime——那个时刻在上传输入、传凭据、加密、
-      // 发请求这一路上早就过去了，服务端一律打回「时间必须在未来」，整条云端路
-      // 每次都退回本地跑。即时对话那条路同样只用 immediate。
-      immediate: true,
       recurrenceType: 'none',
       metadata: {
         charId: params.charId,
         charName: params.charName,
         source: 'active_msg_2',
+        ...params.metadata,
         [AMSG_TASK_KIND_KEY]: params.kind,
         [AMSG_JOB_ID_KEY]: params.jobId,
       },
       credRefs: { chat: params.credRow.credId },
       ...(typeof params.temperature === 'number' ? { temperature: params.temperature } : {}),
       ...(params.maxTokens && params.maxTokens > 0 ? { maxTokens: params.maxTokens } : {}),
+      ...(params.extraBody && Object.keys(params.extraBody).length > 0 ? { llmExtraBody: params.extraBody } : {}),
       // 服务端要求「completePrompt 或 messages」二选一。到点真正发给 LLM 的 messages 由
       // worker 的 kind handler 返回值覆盖，这条占位内容永远不参与生成。
       messages: [{ role: 'user', content: AMSG2_PLACEHOLDER_PROMPT }],
@@ -3642,7 +3962,7 @@ export const ActiveMsgClient = {
     if (!response?.success) {
       throw new Error(formatAmsgServerError(response, '后台任务创建失败。'));
     }
-    return response.data as { uuid: string };
+    return response.data as { uuid: string; dispatch?: AmsgInstantDispatch };
   },
 
   /**
@@ -3718,12 +4038,16 @@ export const ActiveMsgClient = {
     // 构建与上传。2.0 开着 / 还挂着任务（含取消失败的幽灵行）就老老实实带真模板。
     const templateStub = !isAmsg2EnabledForChar(char)
       && (char.activeMsg2Config?.tasks?.length ?? 0) === 0;
+    // 先还原图片令牌再算体积预算——反过来会让一份「看着没超」的包在云端胀成几 MB，
+    // 而 worker 那边根本解不开令牌（见 resolveChatMessagesForUpload）。
+    const packedChat = await packInstantChatMessages(
+      await resolveChatMessagesForUpload(chatMessages),
+      await workerBundleAtLeast(CHAT_BLOBS_MIN_BUNDLE),
+    );
     const firePack: AmsgFirePack = {
       ...(await buildFirePack(char, userProfile, groups, realtimeConfig, undefined, { templateStub, palaceRecall: params.palaceRecall, forCloud: true })),
-      // 先还原图片令牌再算体积预算——反过来会让一份「看着没超」的包在云端胀成几 MB，
-      // 而 worker 那边根本解不开令牌（见 resolveChatMessagesForUpload）。
       chat: {
-        messages: toFirePackChatMessages(await resolveChatMessagesForUpload(chatMessages)),
+        messages: packedChat.messages,
         builtAt: now,
         ...(params.timelyInsertAt !== undefined && params.timelyInsertAt >= 0 ? { timelyInsertAt: params.timelyInsertAt } : {}),
       },
@@ -3776,17 +4100,14 @@ export const ActiveMsgClient = {
       ...(params.uuid ? { uuid: params.uuid } : {}),
       contactName: char.name,
       ...(remoteAvatarUrl ? { avatarUrl: remoteAvatarUrl } : {}),
-      // 用 'auto' 而不是 'instant'：'instant' 在上游是「当场跑完」的行型，走不到 fire hooks，
-      // 到点拿的就不是这份 chat 段。客户端收到的 push.messageType 由 metadata.amsgMode 决定。
-      messageType: 'auto',
+      // instant：上游落库即到期、回 202 并叫醒起跳器，生成在后台跑，走的是跟定时任务同一条
+      // 投递链（fire hooks 全套），不用带 firstSendTime。客户端收到的 push.messageType
+      // 由 metadata.amsgMode 决定。
+      messageType: 'instant',
       // 上游只把它当自由文本标签原样带进推送，不据此分支；本地拿它把即时对话的行跟
       // 定时任务的行分开——不然一条失败的即时对话行会被面板对账当成排程任务补进清单。
       // 列表投影里只认这个标签，分类见 amsgTaskKinds 的 classifyTaskRow。
       messageSubtype: AMSG_INSTANT_CHAT_SUBTYPE,
-      // 落库即到期（不带 firstSendTime）：用户已经把话说完了，现在就该答。
-      // 排未来时刻的话，打包/上传的耗时都要预支提前量，慢网低端机会被
-      // 「时间必须在未来」打回，而同一轮走本地路径毫无问题。
-      immediate: true,
       // 顶替上一条还没被认领的任务（连发两条时合并成一起回）：上游在建新任务的
       // 同一事务里取消旧的，原子、无第二个请求。
       ...(params.supersedesUuid ? { supersedesUuid: params.supersedesUuid } : {}),
@@ -3844,9 +4165,12 @@ export const ActiveMsgClient = {
       ...(await buildCharStateEntries(char, firePack, stampedAt)),
       await buildToolConfigEntry(realtimeConfig, stampedAt),
     ];
+    // 本轮引用的图片哈希：包装层先拿它问云端缺哪几张，缺了就回 409，一个字都不落库。
+    const chatBlobKeys = [...packedChat.blobs.keys()];
     // 自愈那一轮只换戳、不重打包：value 里那份压好的 fire_pack 原样复用。
     const encryptStateEntries = (updatedAt: number) => encryptPayload(client, {
       entries: stateEntries.map((entry) => ({ ...entry, updatedAt })),
+      ...(chatBlobKeys.length > 0 ? { chatBlobKeys } : {}),
     });
     // 凭据行随这一轮一起交给 worker，由它在建任务前照这份覆盖——每一轮都带，不看底账。
     // 底账只记得「这台设备传过什么」，云端那行被别的入口（iOS 上 Safari 和主屏 App 各存
@@ -3866,7 +4190,7 @@ export const ActiveMsgClient = {
     params.signal?.throwIfAborted();
     if (credRows.length > 0) await putLlmCredentialRows(credRows, { client });
 
-    const postInstantChat = () => {
+    const postInstantChatOnce = () => {
       params.signal?.throwIfAborted();
       // 已发出的受理请求读完 UUID 后再取消，避免请求断开却留下不知道身份的任务。
       return fetchWithAuthRaw('instant-chat', globalConfig, {
@@ -3875,6 +4199,19 @@ export const ActiveMsgClient = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ statePayload, taskPayload: encryptedTask, ...(credPayload ? { credPayload } : {}) }),
       }, '即时对话');
+    };
+    // 云端说缺哪几张图就补哪几张，补完重发一次。有没有、缺哪张只听云端的：本机不记
+    // 「传过什么」，那本账跟云端对不上的时候（清过云端、换过 Worker、过了保留期）只会坏事。
+    // 补过一次还缺就照失败报，别在这儿来回打转。
+    let chatBlobsUploaded = false;
+    const postInstantChat = async () => {
+      let result = await postInstantChatOnce();
+      if (!chatBlobsUploaded && result.status === 409 && result.body?.error?.code === 'CHAT_BLOBS_MISSING') {
+        chatBlobsUploaded = true;
+        await uploadMissingChatBlobs(globalConfig, client, packedChat.blobs, result.body?.error?.details?.missing, params.signal);
+        result = await postInstantChatOnce();
+      }
+      return result;
     };
 
     let { status, body } = await postInstantChat();
@@ -4035,7 +4372,8 @@ export const ActiveMsgClient = {
   /**
    * 这台 worker 现在**真的跑得动**即时对话吗（即时对话的唯一版本门槛）。
    *
-   * 认的是 `GET /config-check` 里的 `instantTick`——运行时到底有没有 INSTANT_TICK 绑定。
+   * 认的是 `GET /config-check` 里的 `instantTick`——运行时到底有没有 INSTANT_TICK 绑定，
+   * 外加 `instantBackground`（这份代码在后台投递 instant 任务，老 bundle 会在请求里当场跑完）。
    * 不认 `instantChat`（那只说明代码里有这条路由）也不认版本号，因为这三样会分家：
    * 自更新由用户那台 Worker 上的**旧代码**执行，旧代码不认识 Durable Object，所以更新完
    * 第一下常常是「代码新了、版本号也对上了、绑定却没接上」，这条路只能回 503。看版本号
@@ -4084,7 +4422,10 @@ export const ActiveMsgClient = {
         // 中间设备塞回来的网关页……说明的都是「这条线路/这份配置有问题」，而不是
         // 「那台 Worker 跑不动即时对话」，一律留在 unknown。
         if (status === 200 && body?.success === true) {
-          outcome = body?.data?.instantTick === true ? 'supported' : 'unsupported';
+          // instantBackground：这份代码在后台投递 instant 任务。老 bundle 没有它，会在请求里
+          // 当场跑完即时对话的任务，这条路就不能往那里发。
+          outcome = body?.data?.instantTick === true && body?.data?.instantBackground === true
+            ? 'supported' : 'unsupported';
           await rememberWorkerBundleVersion(body, config.workerUrl);
         }
       } finally {

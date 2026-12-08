@@ -32,7 +32,8 @@ import { dialogueMaxTokens } from './characterApi';
 import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, RealtimeConfig, GroupProfile } from '../types';
 import { DB } from './db';
 import { readAssistantThinking, splitInlineThinking } from './assistantThinking';
-import { ChatParser, type FrozenMusicSong } from './chatParser';
+import { extractContractDirectives } from './contractDirective';
+import { ChatParser, type CharPlaylistAddResult, type FrozenMusicSong } from './chatParser';
 import { resolveCharTimeZone } from './timezone';
 import { NotionManager, FeishuManager, XhsNote } from './realtimeContext';
 import { enqueuePendingDiary, removePendingDiary } from './pendingDiary';
@@ -62,6 +63,11 @@ import { announceScheduleChanges, applyAssistantScheduleChanges } from './schedu
 import { isBlobRef } from './blobRef';
 import { consumeSARChatSurfaceChunk, type SARModuleSurfaceMeta } from './vrWorld/sarModuleRuntime';
 import { stripLeakedSourceTags } from './sanitize';
+import { INSTALLED_APPS } from '../constants';
+import { listLockableApps, type AppLockExecResult } from './appLock';
+import { applyAppLockDirectives } from './appLockActions';
+import { trackAppLockResults } from './appLockAnalytics';
+import { extractAppLockDirectives, formatAppLockTag, type AppLockKind } from './appLockParse';
 import {consumeFriendFeedMainReply} from './friendFeedMain';
 import {consumeHomeVisitReply} from './homeVisitReply';
 import { buildDuplicateToolMessage, buildToolResultMessage, neverRan, toolCallFingerprint, type ToolCallRecord } from './agenticToolFeedback';
@@ -174,7 +180,7 @@ export const splitSARChatSurfaceBubbles = (raw: string): string[] => {
  * 才把前缀当作“当前角色可见分类名”解析，并且仅在候选唯一时接受。
  * 这样不会误伤本来就含冒号的表情名，也不会在同名分类/同名表情间猜 URL。
  */
-const resolveEmojiForSend = (
+export const resolveEmojiForSend = (
     rawName: string,
     emojis: Emoji[],
     categories: EmojiCategory[] = [],
@@ -340,8 +346,12 @@ export type PostProcessDirective =
     | { type: 'transfer'; amount: number }
     | { type: 'transfer_accept' }
     | { type: 'transfer_return' }
+    | { type: 'contract'; fields: string }
     | { type: 'add_event'; title: string; date: string }
     | { type: 'change_schedule'; time: string; activity: string }
+    // 应用内锁：字段同 appLockParse 的 AppLockDirective，拼回标签时交给 formatAppLockTag。
+    | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
+    | { type: 'app_unlock'; kind?: AppLockKind; target?: string }
     | { type: 'schedule_message'; time: string; text: string }
     // song 是主动消息 2.0 的定时路径后补的「角色说的是哪首歌」（见 chatParser 的
     // FrozenMusicSong）；标签里只有歌单名带不动它，所以单独走 directive 字段。
@@ -394,6 +404,9 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
             case 'transfer_return':
                 parts.push('[[ACTION:TRANSFER_RETURN]]');
                 break;
+            case 'contract':
+                parts.push(`[[ACTION:CONTRACT|${d.fields}]]`);
+                break;
             case 'add_event':
                 parts.push(`[[ACTION:ADD_EVENT|${d.title}|${d.date}]]`);
                 break;
@@ -402,6 +415,12 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
                 break;
             case 'schedule_message':
                 parts.push(`[schedule_message | ${d.time} | fixed | ${d.text}]`);
+                break;
+            case 'app_lock':
+                parts.push(formatAppLockTag({ op: 'lock', kind: d.kind, target: d.target, minutes: d.minutes, note: d.note }));
+                break;
+            case 'app_unlock':
+                parts.push(formatAppLockTag({ op: 'unlock', kind: d.kind, target: d.target }));
                 break;
             case 'music_action': {
                 const tail = d.args && d.args.length > 0 ? `|${d.args.join('|')}` : '';
@@ -491,11 +510,13 @@ export interface PostProcessMusicHooks {
         charId: string,
         song: any,
         target?: any,
-    ) => Promise<{ playlistTitle: string; created: boolean } | null>;
+    ) => Promise<CharPlaylistAddResult | null>;
 }
 
 export interface PostProcessHooks {
     setMessages: (msgs: Message[]) => void;
+    /** 落库后刷新界面读哪一截消息；不给就读最近 200 条。 */
+    loadRefreshMessages?: () => Promise<Message[]>;
     addToast: (msg: string, type: 'info' | 'success' | 'error') => void;
     setRecallStatus?: (s: string) => void;
     setSearchStatus?: (s: string) => void;
@@ -708,6 +729,8 @@ export async function applyAssistantPostProcessing(
         updateTokenUsage = () => {},
         musicHooks,
     } = hooks;
+    // 每落一条气泡都要刷新界面：调用方给了读法就只读界面画得出来的那一截。
+    const readRefreshTail = () => hooks.loadRefreshMessages?.() ?? DB.getRecentMessagesByCharId(char.id, 200);
     const {
         xsecTokenCache: xsecTokenCacheRef,
         commentUserIdCache: commentUserIdCacheRef,
@@ -825,12 +848,23 @@ export async function applyAssistantPostProcessing(
     };
 
     // ─── Step 1: 初次粗洗 ───
-    rawAiContent = splitInlineThinking(rawAiContent).content;
+    // Keep sealed text out of the lead-in renderer and other action scanners across tool rounds.
+    const seenContractTags = new Set<string>();
+    let contractTags: string[] = [];
+    function detachContracts(text: string) {
+        const parsed = extractContractDirectives(text);
+        for (const {tag} of parsed.actions) {
+            if (!seenContractTags.has(tag)) contractTags.push(tag);
+            seenContractTags.add(tag);
+        }
+        return parsed.text;
+    }
+    rawAiContent = detachContracts(replayedTagPrefix + splitInlineThinking(rawAiContent).content);
     rawAiContent = await replyStep(() => consumeHomeVisitReply(char.id, rawAiContent,
         (directives || []).flatMap(d=>d.type==='home_visit_reply'?[d.action]:[])));
     rawAiContent = await replyStep(() => consumeFriendFeedMainReply(char.id, rawAiContent,
         (directives || []).flatMap(d => d.type === 'friend_feed_reply' ? [d.action] : [])));
-    let aiContent = replayedTagPrefix ? `${replayedTagPrefix}${rawAiContent}` : rawAiContent;
+    let aiContent = rawAiContent;
     aiContent = normalizeAiContent(aiContent);
     aiContent = stripDisabledMonthlyRecall(aiContent, char);
     // 先于 lead-in / 二轮渲染消费：否则控制标签会作为普通气泡短暂闪给用户看。
@@ -902,7 +936,7 @@ export async function applyAssistantPostProcessing(
                 console.warn('[emoji] 表情库里没有这个名字，落降级文本气泡', { name, charId: char.id });
                 await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: `[表情：${name}]`, metadata: takeMeta(mcdInheritMeta) } as any));
             }
-            setMessages(await replyStep(async () => DB.getRecentMessagesByCharId(char.id, 200)));
+            setMessages(await replyStep(readRefreshTail));
         };
 
         // 把 [[QUOTE: ...]] / [回复 "..."] 的引用文本解析成"被回复的那条用户消息"。
@@ -967,7 +1001,7 @@ export async function applyAssistantPostProcessing(
                         const replyData = globalMsgIndex === 0 ? aiReplyTarget : undefined;
                         await replyStep(async () => typingPause(Math.min(Math.max(chunk.length * 50, 500), 2000)));
                         await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: chunk, replyTo: replyData, metadata: takeMeta(mcdInheritMeta, chunk) } as any));
-                        setMessages(await replyStep(async () => DB.getRecentMessagesByCharId(char.id, 200)));
+                        setMessages(await replyStep(readRefreshTail));
                         globalMsgIndex++;
                     }
                 }
@@ -993,7 +1027,7 @@ export async function applyAssistantPostProcessing(
                     const replyData = globalMsgIndex === 0 ? aiReplyTarget : undefined;
                     await replyStep(async () => typingPause(Math.min(Math.max(biContent.length * 30, 400), 2000)));
                     await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: biContent, replyTo: replyData, metadata: takeMeta(mcdInheritMeta, biContent) } as any));
-                    setMessages(await replyStep(async () => DB.getRecentMessagesByCharId(char.id, 200)));
+                    setMessages(await replyStep(readRefreshTail));
                     globalMsgIndex++;
                 }
                 for (const name of inlineEmojis) await replyStep(async () => sendEmojiBubble(name));
@@ -1042,7 +1076,7 @@ export async function applyAssistantPostProcessing(
                             const cleanChunk = ChatParser.sanitize(chunk);
                             if (cleanChunk) {
                                 await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: cleanChunk, replyTo: replyData, metadata: takeMeta(mcdInheritMeta, cleanChunk) } as any));
-                                setMessages(await replyStep(async () => DB.getRecentMessagesByCharId(char.id, 200)));
+                                setMessages(await replyStep(readRefreshTail));
                                 globalMsgIndex++;
                                 chunkSaved = true;
                             }
@@ -1288,6 +1322,9 @@ export async function applyAssistantPostProcessing(
      * isLastRound 决定这一轮没话时补不补一句。
      */
     const processRoundText = async (roundThinkingChain: string | null, isLastRound: boolean): Promise<void> => {
+        // 应用锁排在这一轮所有副作用的最前面：下面的小红书卡片也带继承标记、先于正文落库，
+        // 锁排在它后面的话，卡片落库后中断，重试会当成副作用已跑完、不再重放，锁就丢了。
+        aiContent = await replyStep(async () => consumeAppLocks(aiContent));
         // 只给云端回放的空回复兜底用（见 Step 6）。
         const recallMatch = aiContent.match(/\[\[RECALL:\s*(\d{4})[-/年](\d{1,2})\]\]/);
         const searchMatch = aiContent.match(/\[\[SEARCH:\s*(.+?)\]\]/);
@@ -1514,7 +1551,7 @@ export async function applyAssistantPostProcessing(
                     // 跟正文气泡带同一个标记 (mcdInheritMeta): 主动消息重试时靠它认出"这张卡上一趟已经发过了"
                     metadata: { xhsNote: note, ...(mcdInheritMeta || {}) }
                 }));
-                setMessages(await replyStep(async () => DB.getRecentMessagesByCharId(char.id, 200)));
+                setMessages(await replyStep(readRefreshTail));
             } else {
                 // 笔记缓冲为空 / 越界 → 卡片发不出来. 云端回复靠 saveXhsSessionNotes 持久化恢复,
                 // 走到这里说明恢复也没命中 (TTL 过期 / 跨 session), 留日志便于排查, 不再静默吞掉.
@@ -1564,7 +1601,7 @@ export async function applyAssistantPostProcessing(
             if (parsedKey) sharedXhsCardKeys.add(parsedKey);
         }
         if (roundMimickedShares.length > 0) {
-            setMessages(await replyStep(async () => DB.getRecentMessagesByCharId(char.id, 200)));
+            setMessages(await replyStep(readRefreshTail));
         }
         // [[XHS_POST: 标题 | 内容 | #标签1 #标签2]]
         const xhsPostMatch = aiContent.match(/\[\[XHS_POST:\s*(.+?)\]\]/s);
@@ -1766,7 +1803,9 @@ export async function applyAssistantPostProcessing(
             (d): d is Extract<PostProcessDirective, { type: 'music_action' }> =>
                 d.type === 'music_action' && !!d.song,
         )?.song;
-        aiContent = await replyStep(async () => ChatParser.parseAndExecuteActions(aiContent, char.id, char.name, addToast, musicHooks, resolveCharTimeZone(char), messageTimestamp, mcdInheritMeta, frozenMusicSong, ctx.replyRun));
+        const actionText = contractTags.length ? contractTags.join('\n') + '\n' + aiContent : aiContent;
+        contractTags = [];
+        aiContent = await replyStep(async () => ChatParser.parseAndExecuteActions(actionText, char.id, char.name, addToast, musicHooks, resolveCharTimeZone(char), messageTimestamp, mcdInheritMeta, frozenMusicSong, ctx.replyRun));
 
         // ─── Step 4: thinking chain（这一轮的思考链挂在这一轮的第一条气泡上）───
         let pendingThinkingChain: string | null = roundThinkingChain;
@@ -1793,7 +1832,7 @@ export async function applyAssistantPostProcessing(
                             ...(mcdInheritMeta || {}),
                         }),
                     } as any));
-                    setMessages(await replyStep(async () => DB.getRecentMessagesByCharId(char.id, 200)));
+                    setMessages(await replyStep(readRefreshTail));
                     await replyStep(async () => new Promise(r => setTimeout(r, 300)));
                 } catch (e) {
                     ctx.replyRun?.check();
@@ -1824,7 +1863,7 @@ export async function applyAssistantPostProcessing(
             : toolRounds > 0 && !spokeAny)) {
             await replyStep(async () => renderAndPersist('嗯...', pendingThinkingChain));
         } else {
-            setMessages(await replyStep(async () => DB.getRecentMessagesByCharId(char.id, 200)));
+            setMessages(await replyStep(readRefreshTail));
         }
     };
 
@@ -1850,6 +1889,41 @@ export async function applyAssistantPostProcessing(
     const traceDroppedDiary = (reason: 'duplicate-limit' | 'request-failed', chars: number): void => {
         console.warn('[PostProcess] 跨轮的长日记没写完就收尾了，这篇没写成', reason);
         appendInstantTraceEntry({ ts: new Date().toISOString(), event: 'diary-carry-dropped', charId: char.id, reason, chars });
+    };
+
+    /**
+     * 应用内锁和转账、改日程一样在每一轮的副作用阶段当场执行、排在这一轮的气泡前面：主动消息重试的前提是
+     * 「留下过任何一条消息就说明副作用整段跑完了」（activeMsgRuntime.prepareInboxRetry）。
+     * 锁的是这个聊天窗口自己时，界面会立刻换成遮罩页、卸载聊天组件；生成闭包照样跑完
+     * （ReplyRun 只在用户点停止时中止），后面的气泡在遮罩页后面照常落库、计未读。
+     *
+     * 每一轮都用这句话说出口的时刻 utteranceAt 计到期，不像改日程那样后几轮改用「现在」：
+     * 锁要幂等，同一条消息重放、回连后几轮照抄同一个标签，算出的到期时刻相同，
+     * executeAppLockDirective 按 duplicate 跳过，不重新计时也不多写系统提示。
+     */
+    const consumeAppLocks = async (text: string): Promise<string> => {
+        const { cleanedText, directives: found, malformedCount } = extractAppLockDirectives(text);
+        let results: AppLockExecResult[] = [];
+        if (found.length > 0) {
+            const characters = await replyStep(async () => DB.getAllCharacters());
+            results = await replyStep(async () => applyAppLockDirectives({
+                char,
+                directives: found,
+                messageTime: utteranceAt.getTime(),
+                characters,
+                lockableApps: listLockableApps(INSTALLED_APPS),
+                metadata: mcdInheritMeta,
+            }));
+        }
+        trackAppLockResults({
+            directives: found,
+            results,
+            // 云端回复带 skipSecondPassLLM 进来（activeMsgRuntime），本地生成和本地离开后消息都不带。
+            fromCloud: !!skipSecondPassLLM,
+            // 没开应用锁的角色不会被教这套写法，它的残缺标签多半是叙述里碰巧带了「上锁」之类的词，不算丢弃。
+            malformedCount: char.appLockEnabled ? malformedCount : 0,
+        });
+        return cleanedText;
     };
 
     const loopMessages: any[] = [...fullMessages];
@@ -1925,7 +1999,7 @@ export async function applyAssistantPostProcessing(
         }
         updateTokenUsage(roundData, historyMsgCount, calls.map(c => c.function.name).join('+'));
         const roundContent = roundData.choices?.[0]?.message?.content || '';
-        aiContent = normalizeAiContent(await replyStep(async () => consumeHomeVisitReply(char.id, await consumeFriendFeedMainReply(char.id, roundContent))));
+        aiContent = normalizeAiContent(await replyStep(async () => consumeHomeVisitReply(char.id, await consumeFriendFeedMainReply(char.id, detachContracts(roundContent)))));
         // 首轮在 Step 1 剥过的，后面几轮同样要剥；历史里的占位符偶尔会被模型照抄进正文。
         aiContent = stripDisabledMonthlyRecall(aiContent, char).split(TOOL_ROUND_PLACEHOLDER).join('').trim();
         if (diaryCarry) {

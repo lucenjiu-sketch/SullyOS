@@ -2,7 +2,7 @@
 
 目标与红线见 [主动消息 2.0 总纲](./amsg2-overview.md)。
 
-设置里「主动消息 2.0 → 功能设置 → 后台地址与维护」的 Worker 地址下面有一个「大陆连接优化」开关（也就是中转连接），首次部署向导里也有。打开并填好中转令牌后，浏览器发给用户自己 Worker 的请求先到 SullyOS 的中转服务器，再由它转给 Worker。给大陆网络下连不上 Worker 的用户用。
+设置里「主动消息 2.0 → 后台管理 → 后台连接」的 Worker 地址下面有一个「大陆连接优化」开关（也就是中转连接），首次部署向导和「直接填 Worker 地址」里也有。打开并填好中转令牌后，浏览器发给用户自己 Worker 的请求先到 SullyOS 的中转服务器，再由它转给 Worker。给大陆网络下连不上 Worker 的用户用。
 
 ## 为什么需要它
 
@@ -32,7 +32,7 @@
 ## 客户端怎么接
 
 - 存盘的 `workerUrl` 始终是 Worker 本身的地址。它是客户端缓存、云端数据归属、Anthropic 能力探测等处的身份标识，换成中转地址会被当成换了一台后端。
-- 只在发请求那一步换地址：`utils/amsgRelay.ts` 的 `resolveWorkerFetchBase`。用到它的只有三处：`ReiClient` 的 `baseUrl`、`fetchWithAuthRaw`、一键部署后等 Worker 生效的那次探测。Service Worker 不直接请求 Worker，推送里带的是数据的键而不是 URL，所以不需要另接。
+- 只在发请求那一步换地址：`utils/amsgRelay.ts` 的 `resolveWorkerFetchBase`（用于 `ReiClient` 的 `baseUrl`、`fetchWithAuthRaw`、一键部署后等 Worker 生效的探测）以及一键部署专用的 `relayCfApiUrl` / `relayDeployAssetUrl`。开启大陆连接优化后，一键部署、重新部署、查找已有后台和补装更新钥匙也会优先经中转调用 Cloudflare 接口并拉取部署代码包；中转不可用或令牌失效时自动回退主代理 `/cf-api`、`/amsg-bundle` 与站点同源静态包。Service Worker 不直接请求 Worker：推送里带着消息正文、角色名和头像地址，装不下的附加内容只留一个键，由页面打开后按键向 Worker 取回，所以不需要另接。
 - 开关打开、令牌格式对、地址也能走中转，三样都满足才走中转，否则直连，界面上有提示。能走中转的地址：https、域名（不是 IP）、不带端口和路径，`workers.dev` 和自定义域名都行。
 - 令牌放在路径里而不是请求头里：自定义请求头会让浏览器先发预检请求，预检不带这个头，Worker 也不认识它。
 - 客户端缓存的键里带着实际请求地址，切换开关或换令牌后会换一条新 client。
@@ -58,18 +58,18 @@
 
 ## 只给官方渠道用
 
-二改版本里可能带着改过的主动消息逻辑，发出的流量没经过认证，在中转看来和滥用分不清。所以官方中转只给官方渠道用，判定复用首页二改提醒那套（`utils/deploymentSource.ts`：三个官方网址，加签名校验过的官方 APK）。
+二改版本里可能带着改过的主动消息逻辑，发出的流量没经过认证，在中转看来和滥用分不清。所以官方中转只给官方渠道用，判定复用首页二改提醒那套（`utils/deploymentSource.ts`：三个官方网址，加签名校验过的官方 APK 和按团队编号识别的官方 iOS 包）。
 
 - **客户端**：不是官方渠道时，「大陆连接优化」开关不能点，下面写明原因；`resolveWorkerFetchBase` 也一律直连。本地开发（localhost）判不出来源，同样不能用。
-- **中转服务**：按请求头 `Origin` 放行，名单是官方网址加 `https://localhost`（官方 APK 由 Capacitor 以这个来源加载；本地开发服务器带端口，进不来）。浏览器发出的 `Origin` 页面脚本改不了，二改版本只删客户端那道闸也过不来，会收到 403 `unofficial_client`。两边名单由 `utils/amsgRelay.test.ts` 对照。
-- 自己重签的 APK 也是 `https://localhost`，服务端分不出来，靠客户端的签名校验挡；非浏览器的脚本能伪造 `Origin`，这类归到「恶意滥用」，靠令牌追到账号再吊销。
+- **中转服务**：按请求头 `Origin` 放行，名单是官方网址加 `https://localhost`（官方 APK 由 Capacitor 以这个来源加载；本地开发服务器带端口，进不来）和 `capacitor://localhost`（iOS 安装包）。浏览器发出的 `Origin` 页面脚本改不了，二改版本只删客户端那道闸也过不来，会收到 403 `unofficial_client`。两边名单由 `utils/amsgRelay.test.ts` 对照。
+- 自己重签的 APK 也是 `https://localhost`、重签的 iOS 包也是 `capacitor://localhost`，服务端分不出来，靠客户端的签名校验和团队编号挡；非浏览器的脚本能伪造 `Origin`，这类归到「恶意滥用」，靠令牌追到账号再吊销。
 
 ## 只转发 2.0 的边界
 
 中转如果对任意目标、任意路径放行，就会变成一个公共跳板。令牌把使用者限定在群成员之内，下面几道限制再把能做的事限定在 2.0 的接口上：
 
-1. **只连得到 Cloudflare**：不按域名查 IP，固定连几个 Cloudflare 的公共 IP，握手时报目标域名。CF 托管的域名都能转；不在 CF 上的站点在握手阶段就失败。只认 `workers.dev` 挡不住什么：谁都能免费开一个。
-2. **路径白名单**：只放行 2.0 的接口（`relay.py` 里的 `PATH_ALLOWLIST`）。
+1. **用户 Worker 只连得到 Cloudflare**：通用 `/t/<令牌>/<worker 域名>/...` 路径不按域名查 IP，固定连几个 Cloudflare 的公共 IP，握手时报目标域名。CF 托管的域名都能转；不在 CF 上的站点在握手阶段就失败。只认 `workers.dev` 挡不住什么：谁都能免费开一个。
+2. **路径白名单与固定部署入口**：通用转发只放行 2.0 的接口（`relay.py` 里的 `PATH_ALLOWLIST`）。一键部署专用的 `/t/<令牌>/_cf-api` 与 `/t/<令牌>/_deploy/<文件名>` 在服务端写死目标地址（`api.cloudflare.com/client/v4` 账号级前缀与官方部署仓库的 `worker.bundle.js` / `wrangler.toml`），调用方不能传入任意域名；这两条专用入口走正常 DNS 连接池（GitHub Raw 托管在 Fastly，不在 Cloudflare IP 上），其中部署代码包在内存缓存 2 分钟，避免重复拉取。
 3. 带 `Upgrade` 头的请求一律拒绝（翻墙 Worker 最常见的走法），方法只放行 GET / POST / PUT / DELETE / OPTIONS。
 4. **按账号限流**：每个账号一个令牌桶（容量 120 次，每秒回填 2 次），每天上下行合计 1 GB。数值是先放宽的初值，有了真实用量再收紧。
 
@@ -97,7 +97,7 @@
 - `amsg-relay.friedsully.com` 在 Cloudflare 上必须是灰云（DNS only）。走橙云的话流量又绕回 Cloudflare，中转就白做了。
 - 中转机：Ubuntu 24.04，SSH 只认密钥，自动安全更新开着。商家装机时屏蔽了系统更新的定时器和服务、允许 root 用密码登录，装机后已改回。商家的 SSH 配置在 `/etc/ssh/ppflight-login.conf`，主配置第一行就引入它，比 `sshd_config.d/` 先读，要改 SSH 设置就改这份。Caddy 从官方 apt 源装（发行版自带的版本太旧）。
 - 中转服务：`/opt/amsg-relay/relay.py`，systemd 单元 `amsg-relay`（副本 [`infra/amsg-relay/amsg-relay.service`](../infra/amsg-relay/amsg-relay.service)），只听 `127.0.0.1:8787`。依赖用发行版的 `python3-aiohttp`。机器人令牌、群 ID、能领令牌的身份组 ID（逗号分隔）和「中转管理」身份组的 ID 在 `/etc/amsg-relay/env`（root 600，不进仓库），数据库在 `/var/lib/amsg-relay/relay.db`。内存约 40 MB，上限 150 MB。
-- 改了 `relay.py`：先在装了 aiohttp 的机器上跑 `python3 -m unittest test_relay.py`（中转机上就有），再 `scp` 到中转机的 `/opt/amsg-relay/`，`systemctl restart amsg-relay`。重启时命令会重新 upsert 一遍。
+- 改了 `relay.py`：先跑 `python3 -m unittest test_relay.py`（推送和 PR 时 `test-amsg-relay.yml` 会自动跑；本机没装 aiohttp 可以用 `uv run --no-project --python 3.12 --with aiohttp==3.9.1 python -m unittest test_relay.py`，版本和中转机一致），再 `scp` 到中转机的 `/opt/amsg-relay/`，`systemctl restart amsg-relay`。重启时命令会重新 upsert 一遍。
 - 两台机器的 Caddy 都开着 `admin off`，`systemctl reload caddy` 会失败（旧配置照常运行），改完 Caddyfile 要 `caddy validate` 后 `systemctl restart caddy`，所有站点会断一两秒。
 - 统计服务器的 `/etc/caddy/Caddyfile` 与仓库 `infra/Caddyfile` 每天由隐私审计 CI 比对指纹，改了一边要在同一天同步另一边并合进 master，否则 CI 会红。中转机的 Caddyfile、`relay.py` 都不在指纹清单里，审计 CI 也不连中转机，改了要手动同步仓库副本。
 - 统计服务器的 Caddyfile 里还留着一段中转站点，把 DNS 缓存还没过期、仍连到那边的客户端原样转给中转机。等没人再连那边就整段删掉，删的时候同样要当天同步 `infra/Caddyfile` 并合进 master。这段里不要写日志指令，也别在注释里写出那个字面量：`assert-privacy.sh` 靠数这一行的出现次数来判断日志有没有被打开，多一处就会误判。
@@ -114,5 +114,5 @@
 
 ## 不在范围内
 
-- 一键部署、更新 Worker 时调用 Cloudflare API 的那个代理，不经过这个中转。
-- 中转本身连不上时，报错里写的仍是 Worker 的域名，排查时先想到中转这一层。
+- Worker 装上 `CF_API_TOKEN` 之后的自更新由该 Worker 在 Cloudflare 侧直接拉包覆盖自己，不经过浏览器和中转。
+- 日常连接 Worker 时如果中转本身连不上，报错里写的仍是 Worker 的域名，排查时先想到中转这一层；一键部署阶段若中转不可用会自动回退主代理与本站内置副本。
