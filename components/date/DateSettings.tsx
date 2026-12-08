@@ -98,6 +98,20 @@ const ActionChoicesSection: React.FC<{ char: CharacterProfile }> = ({ char }) =>
     </section>;
 };
 
+const CompanionshipAnchorSection: React.FC<{ char: CharacterProfile }> = ({ char }) => {
+    const { updateCharacter } = useOS();
+    const [open, setOpen] = useState(false);
+    const enabled = char.dateStyleConfig?.companionshipAnchor !== false;
+    return <section className="date-feature">
+        <DateFeatureHeader title="陪伴空间的基础约定" description="关闭后只保留“面对面想象陪伴空间”和“按面对面共处回应”两句。"
+            open={open} onExpand={() => setOpen(value => !value)} checked={enabled}
+            onChange={checked => updateCharacter(char.id, previous => ({
+                dateStyleConfig: { ...previous.dateStyleConfig, companionshipAnchor: checked ? undefined : false },
+            }))} switchLabel="切换陪伴空间的基础约定" />
+        {open && <div className="date-feature__body">开启时发送完整的陪伴空间基础约定；关闭后只保留“这是面向真实用户的面对面想象陪伴空间。”与“场景内按面对面共处回应，不切换成远程聊天。”两句。</div>}
+    </section>;
+};
+
 const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, onExperienceChange }) => {
     const { updateCharacter, userProfile } = useOS();
     const pageRef = useRef<HTMLDivElement>(null);
@@ -272,6 +286,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                     <ObserveSettings char={char} />
                     <ActionChoicesSection char={char} />
                     <LeaveReminderSection char={char} />
+                    <CompanionshipAnchorSection char={char} />
                 </section>
 
                 <Section title="场景与写法" defaultOpen>

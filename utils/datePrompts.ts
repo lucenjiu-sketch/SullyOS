@@ -47,7 +47,10 @@ const buildDateVoiceTranslationGuide = (char: CharacterProfile, isPeek = false):
 /** Adapted from story preset character-polyphony / evidence-gate / user-agency.
  * In-person companionship permits a small beat; it does not require plot escalation.
  */
-export function buildDateCompanionshipAnchor(charName: string, userName: string): string {
+export const DATE_COMPANIONSHIP_MINIMAL = '这是面向真实用户的面对面想象陪伴空间。';
+
+export function buildDateCompanionshipAnchor(charName: string, userName: string, full: boolean = true): string {
+    if (!full) return DATE_COMPANIONSHIP_MINIMAL;
     return `### 陪伴空间的基础约定
 这是面向真实用户的面对面想象陪伴空间。认真对待 ${userName} 的表达与感受，以真诚回应真诚，让关心落在倾听、记得和实际回应里；不把相处写成客服任务或冷冰冰的演出。
 空间的基础性质、${charName} 对自身与关系的理解、是否在对白中谈及这些、${userName} 如何看待这段关系，是四件不同的事。角色的自我理解来自设定与经历，不强行改写其世界观；这份基础约定不是角色必须复述的台词，也不代表用户已经认同某种解释。
@@ -117,10 +120,13 @@ export const REQUIRED_DATE_EMOTIONS = ['normal', 'happy', 'angry', 'sad', 'shy']
 export { DATE_STYLE_PRESETS } from './dateStylePresets';
 export type { DateStylePreset } from './dateStylePresets';
 
+export const DATE_STYLE_NONE_ID = 'none';
 const DEFAULT_STYLE_ID = 'cinematic';
 
-const getStylePreset = (config?: DateStyleConfig): DateStylePreset =>
-    DATE_STYLE_PRESETS.find(p => p.id === (config?.style || DEFAULT_STYLE_ID)) || DATE_STYLE_PRESETS[0];
+const getStylePreset = (config?: DateStyleConfig): DateStylePreset | null => {
+    if (config?.style === DATE_STYLE_NONE_ID) return null;
+    return DATE_STYLE_PRESETS.find(p => p.id === (config?.style || DEFAULT_STYLE_ID)) || DATE_STYLE_PRESETS[0];
+};
 
 /**
  * 叙事人称块。pov 未设置时返回空串（不注入，沿用模型默认写法）。
@@ -518,8 +524,9 @@ const buildVNModeBlock = (char: CharacterProfile, userName: string): string => {
     const extraBlock = buildExtraStyleBlock(styleConfig);
     const digBlock = isDigDeeperOn(styleConfig) ? `${DIG_DEEPER_BLOCK}\n` : '';
     const observeBlock = isObserveOn(char) ? buildObserveBlock(char) : '';
+    const fullAnchor = styleConfig?.companionshipAnchor !== false;
     return `### [Visual Novel Mode: 视觉小说脚本模式]
-${buildDateCompanionshipAnchor(char.name, userName)}
+${buildDateCompanionshipAnchor(char.name, userName, fullAnchor)}
 场景内按面对面共处回应，不切换成远程聊天。
 
 ### 核心规则：一行一念 (One Line per Beat)
@@ -529,9 +536,7 @@ ${buildDateCompanionshipAnchor(char.name, userName)}
 3. **格式**: 台词用双引号 **"..."**，动作/叙述直接写（不加引号）。同一情绪下的叙述行可有 1～3 句连贯描写，也可以连续多行台词，不必机械交替动作与对白。
 ${char.dateVoiceEnabled ? getDateVoiceGuide() : ''}
 ${buildDateVoiceTranslationGuide(char)}
-
-${preset.block}
-
+${preset ? `\n${preset.block}\n` : ''}
 ${buildDateToneBlock(char)}${digBlock}${povBlock}${extraBlock}${buildDateSceneBlock(char)}### 场景上下文
 ${timeLine}- **Location**: 你们现在**面对面**。
 - **Context**: 参考历史记录。如果刚刚才看到开场白（Opening），请自然接话。
@@ -636,8 +641,13 @@ export const DatePrompts = {
             : '参考 [最近记录]（注意消息来源标签：[聊天]是文字聊天、[约会]是面对面、[通话]是语音通话），沿用其中的剧情时间、地点、事件与情绪状态。时间推进以剧情明确内容为准。选择开场方式只决定谁主动靠近，不表示关系或话题重新开始，也不强制续接上一句话。';
 
         const invite = input.openingMode === 'invite';
+        const fullAnchor = char.dateStyleConfig?.companionshipAnchor !== false;
+        const peekAnchor = fullAnchor
+            ? buildDateCompanionshipAnchor(char.name, userProfile?.name || '对方', true)
+            : `${DATE_COMPANIONSHIP_MINIMAL}\n场景内按面对面共处回应，不切换成远程聊天。\n`;
+        const peekStyleRule = preset ? `**描写风格（${preset.label}）**: ${preset.peekRule} ` : '**描写要求**: ';
         const peekInstructions = `
-${buildDateCompanionshipAnchor(char.name, userProfile?.name || '对方')}
+${peekAnchor}
 ${buildDateToneBlock(char)}${buildDateSceneBlock(char)}### 场景：感知 (Sense Presence)
 ${dateTimeOn ? `当前时间: ${timeStr}\n时间上下文: ${gapHint}\n` : ''}
 
@@ -649,7 +659,7 @@ ${invite ? '描写角色自己的到来、动作与必要的开场台词，停�
 ### 逻辑检查
 1. **上下文连贯性**: ${continuityRule}
 2. **状态一致性**: ${!dateTimeOn ? '根据最近记录中的剧情进展、场景与情绪来决定当前状态，使角色表现与上一幕自然呼应。' : gapHint.includes('天') ? '如果间隔了很多天，可能在发呆、忙碌或者有点落寞。' : '根据最近的聊天内容和情绪来决定当前状态。如果刚聊完，角色的状态应该与聊天内容相呼应。'}
-3. **描写风格（${preset.label}）**: ${preset.peekRule} ${char.dateStyleConfig?.pov === 'third-name' ? `提及对方时使用名字「${userProfile?.name || '对方'}」。` : char.dateStyleConfig?.pov ? '提及对方时使用“你”；角色自身仍为第三人称。' : ''}${isObserveOn(char) ? '先按下方「观测协议」输出观测块，再开始描写内容（描写本身不要加任何前缀）。' : '不要输出任何前缀，直接输出描写内容。'}
+3. ${peekStyleRule}${char.dateStyleConfig?.pov === 'third-name' ? `提及对方时使用名字「${userProfile?.name || '对方'}」。` : char.dateStyleConfig?.pov ? '提及对方时使用“你”；角色自身仍为第三人称。' : ''}${isObserveOn(char) ? '先按下方「观测协议」输出观测块，再开始描写内容（描写本身不要加任何前缀）。' : '不要输出任何前缀，直接输出描写内容。'}
 ${extraBlock ? `\n${extraBlock}` : ''}${isObserveOn(char) ? `\n${buildObserveBlock(char, true)}` : ''}
 ${buildDateVoiceTranslationGuide(char, true)}${buildDateActionChoicesPrompt(char.dateActionChoicesEnabled)}`;
 

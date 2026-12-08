@@ -904,12 +904,14 @@ export interface CompanionAvatarConfig {
 // 见面模式文风配置。由「场景布置」面板调整，datePrompts 构建 VN 提示词时读取，
 // 改动即时生效于后续生成（system prompt 每次请求重建）。
 export interface DateStyleConfig {
-  /** 写作风格预设 id，见 datePrompts.DATE_STYLE_PRESETS；缺省 = cinematic（电影感） */
+  /** 写作风格预设 id，见 datePrompts.DATE_STYLE_PRESETS；'none' = 不注入默认文风；缺省 = cinematic（电影感） */
   style?: string;
   /** 叙事人称：third-name=「B看着A」 third-you=「B看着你」 first-you=「我看着你」；缺省 = 不注入人称指令 */
   pov?: 'third-name' | 'third-you' | 'first-you';
   /** 细节深挖引导：教模型从任意输入里挖素材 + 每轮轮换聚焦线索，对冲"没话找话"式的模型八股；缺省 = 开启 */
   digDeeper?: boolean;
+  /** 陪伴空间的基础约定：缺省 = 开启完整约定；false = 只保留两句面对面空间声明 */
+  companionshipAnchor?: boolean;
   /** 当前角色所有见面共用的补充要求，原样追加进风格块。 */
   extra?: string;
   /** 互动基调独立于文风；缺省沿用人物自身。 */

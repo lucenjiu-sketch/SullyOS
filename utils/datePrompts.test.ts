@@ -689,3 +689,50 @@ describe('DatePrompts.buildPeekPayload', async () => {
         } finally { recall.mockRestore(); }
     });
 });
+
+describe('见面自定义开关：无默认文风 & 陪伴空间基础约定', () => {
+    it('写作风格选 none 时，不注入默认文风块，仍保留 VN 格式规则', async () => {
+        const char = makeChar({ dateStyleConfig: { style: 'none' } });
+        const allMsgs = [makeMsg({ role: 'assistant', content: '[normal] 门开了。' }), makeMsg({ content: '我来了。' })];
+        const session = await DatePrompts.buildSessionPayload({
+            char, userProfile: user, allMsgs, emojis: [], userText: '我来了。', variant: 'send',
+        });
+        const sys = sysOf(session.messages);
+        expect(sys).not.toContain('动作与叙述行的写法');
+        for (const preset of DATE_STYLE_PRESETS) {
+            expect(sys).not.toContain(preset.block);
+        }
+        expect(sys).toContain('核心规则：一行一念');
+        expect(sys).toContain('[emotion]');
+
+        const peek = await DatePrompts.buildPeekPayload({ char, userProfile: user, allMsgs, emojis: [] });
+        const peekText = String(lastUserOf(peek.messages).content);
+        expect(peekText).not.toContain('描写风格（');
+        for (const preset of DATE_STYLE_PRESETS) {
+            expect(peekText).not.toContain(preset.peekRule);
+        }
+        expect(peekText).toContain('**描写要求**');
+    });
+
+    it('关闭陪伴空间基础约定后，只保留两句面对面声明（正常见面与开场感知同步生效）', async () => {
+        const char = makeChar({ dateStyleConfig: { companionshipAnchor: false } });
+        const allMsgs = [makeMsg({ role: 'assistant', content: '[normal] 门开了。' }), makeMsg({ content: '我来了。' })];
+
+        const session = await DatePrompts.buildSessionPayload({
+            char, userProfile: user, allMsgs, emojis: [], userText: '我来了。', variant: 'send',
+        });
+        const sys = sysOf(session.messages);
+        expect(sys).toContain('这是面向真实用户的面对面想象陪伴空间。');
+        expect(sys).toContain('场景内按面对面共处回应，不切换成远程聊天。');
+        expect(sys).not.toContain('### 陪伴空间的基础约定');
+        expect(sys).not.toContain('不把相处写成客服任务或冷冰冰的演出');
+        expect(sys).not.toContain('不要无端跳出当前场景解释');
+
+        const peek = await DatePrompts.buildPeekPayload({ char, userProfile: user, allMsgs, emojis: [] });
+        const peekText = String(lastUserOf(peek.messages).content);
+        expect(peekText).toContain('这是面向真实用户的面对面想象陪伴空间。');
+        expect(peekText).toContain('场景内按面对面共处回应，不切换成远程聊天。');
+        expect(peekText).not.toContain('### 陪伴空间的基础约定');
+        expect(peekText).not.toContain('不把相处写成客服任务或冷冰冰的演出');
+    });
+});

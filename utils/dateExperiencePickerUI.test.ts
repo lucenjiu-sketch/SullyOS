@@ -21,8 +21,8 @@ it('入口列出全部十套文风，切换只改文风并保留当前场景与�
         expect(host.querySelector('select')).toBeNull();
         await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="选择陪伴文风"]')!.click());
         const options = Array.from(document.querySelectorAll('[role="option"]'));
-        expect(options.map(o => o.getAttribute('data-style-id'))).toEqual(DATE_STYLE_PRESETS.map(p => p.id));
-        expect(options.map(o => o.getAttribute('aria-label'))).toEqual(DATE_STYLE_PRESETS.map(p => p.title));
+        expect(options.map(o => o.getAttribute('data-style-id'))).toEqual(['none', ...DATE_STYLE_PRESETS.map(p => p.id)]);
+        expect(options.map(o => o.getAttribute('aria-label'))).toEqual(['无 · 不发送默认文风', ...DATE_STYLE_PRESETS.map(p => p.title)]);
         await act(async () => document.querySelector<HTMLButtonElement>('[data-style-id="slice_of_life"]')!.click());
         expect(onChange).toHaveBeenCalledOnce();
         expect(onChange).toHaveBeenCalledWith({ ...value, style: 'slice_of_life' });

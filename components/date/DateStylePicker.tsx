@@ -4,7 +4,17 @@ import { DATE_STYLE_PRESETS } from '../../utils/dateStylePresets';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import './dateWriting.css';
 
+const NONE_STYLE_OPTION = {
+    id: 'none',
+    label: '无',
+    title: '无 · 不发送默认文风',
+    hint: '无 关闭 默认 不发 空白',
+};
+
+const ALL_STYLE_OPTIONS = [NONE_STYLE_OPTION, ...DATE_STYLE_PRESETS];
+
 const DESCRIPTIONS: Record<string, string> = {
+    none: '不发送任何内置写作风格说明，完全按角色设定与你的补充要求发挥。',
     cinematic: '像电影镜头一样，用动作、光影和现场声响带出情绪。',
     plain: '干净克制、少修饰，把没说出口的心意留在日常小事里。',
     lyrical: '细写流动的心绪，温柔有余韵，酸涩时也不过分煽情。',
@@ -21,7 +31,7 @@ export default function DateStylePicker({ value, onChange, compact = false, dark
     value?: string; onChange: (id: string) => void; compact?: boolean; dark?: boolean;
 }) {
     const [open, setOpen] = useState(false);
-    const selected = DATE_STYLE_PRESETS.find(style => style.id === value) || DATE_STYLE_PRESETS[0];
+    const selected = ALL_STYLE_OPTIONS.find(style => style.id === value) || DATE_STYLE_PRESETS[0];
     const trigger = useRef<HTMLButtonElement>(null);
     return <>
         <button ref={trigger} type="button" aria-label={compact ? '选择陪伴文风' : '本次写作风格'} aria-haspopup="dialog" aria-expanded={open}
@@ -40,7 +50,7 @@ function StyleDialog({ selectedId, dark, onSelect, onClose, restoreFocus }: {
     const restore = useRef(restoreFocus);
     const [query, setQuery] = useState('');
     const searchable = (text: string) => text.toLowerCase().replace(/日式/g, '日系').replace(/文学|文风|风格/g, '').trim();
-    const styles = DATE_STYLE_PRESETS.filter(style => searchable(`${style.title} ${style.hint}`).includes(searchable(query)));
+    const styles = ALL_STYLE_OPTIONS.filter(style => searchable(`${style.title} ${style.hint}`).includes(searchable(query)));
     useLocalBackHandler(() => { onClose(); return true; }, 70);
     useEffect(() => {
         panel.current?.focus({ preventScroll: true });
@@ -57,7 +67,7 @@ function StyleDialog({ selectedId, dark, onSelect, onClose, restoreFocus }: {
             if (event.shiftKey && index <= 0) { event.preventDefault(); fields.at(-1)?.focus(); }
             else if (!event.shiftKey && (index < 0 || index === fields.length - 1)) { event.preventDefault(); fields[0]?.focus(); }
         }}>
-            <header className="date-style-header"><div><h3>写作风格</h3><p>十套文风，按文学偏好选择</p></div><button type="button" aria-label="关闭文风选择" onClick={onClose}><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button></header>
+            <header className="date-style-header"><div><h3>写作风格</h3><p>按文学偏好选择，选「无」则不发默认文风</p></div><button type="button" aria-label="关闭文风选择" onClick={onClose}><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button></header>
             <input aria-label="搜索文风" className="date-style-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索日式、哥特、日常……" />
             <div role="listbox" aria-label="文风列表" className="date-style-list" onKeyDown={event => {
                 if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
