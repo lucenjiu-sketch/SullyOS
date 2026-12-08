@@ -250,6 +250,52 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 上游同步 + 见面模式两项开关：已完成（2026-12-08）
+
+**已合并进 `master`（`259b0153`），久真机验过，线上生效。**
+分支 `sync_upstream_sullyos` **留着没删，她没说要删。**
+
+### 1. 上游同步（`1806a67e` → `d7ebf8fa`，478 个提交，12 个冲突）
+
+- 9 个机械合并（两边都留）：
+  - 共读室 vs 上游新 App「生活记录」：`types.ts`、`components/os/acnhIcons.tsx`、`constants.tsx`、`utils/safeAreaApps.test.ts`
+  - 外部 API 整轮翻译 & 六开关：`apps/Chat.tsx`、`components/chat/ChatModals.tsx`（上游删了废弃的 `onToggleChatVoice`）、`components/chat/MessageItem.tsx`（接上上游的 `userVoice ? '' :`）
+  - 抓包 & 共读室备份：`context/OSContext.tsx`（接上上游流内报错 `effectiveOk`/`effectiveStatus`/`inStreamErr` 与 `privateLocalExcluded`，保留 `rawResponseText`/`status`/`durationMs` 和共读室导出提示）
+  - 表达底线开关：`utils/context.ts`（合并为 `!groupOptions && !layout?.skipAntiFiller && resolveRpPromptToggles(char).antiFiller`）
+- 3 个提示词文件（均经久确认）：
+  - `utils/chatPrompts.ts`：**采纳上游新版精简文案并套进开关**。`rpOnlineState` 包新版「TOP 1｜手机聊天模式」，`rpStyle` 包「拒绝万能空话」，`rpEmotion` 包「情绪雷达 / 弦外之音 / 害怕时先稳再问」；`style` 和 `emotion` 都关时，整块「3. 核心防踩雷底线」和「人设转译锁」一起隐藏。同步更新了 `utils/rpPromptToggles.test.ts` 断言。
+  - `utils/characterResponsePrinciples.ts`：**采纳上游新版精简文案**，照旧套 `rpListening` / `rpSelf` 开关。
+  - `utils/datePrompts.ts`：上游自己把 `buildCharacterResponsePrinciples` 从见面模式拿掉了，直接跟上游一致（原 12-02 的 4 行改动不再需要）。
+
+### 2. 新增第七个改动点：见面模式「无默认文风」&「陪伴空间的基础约定」开关
+
+久真机测完上游新版后提出两项需求，经她确认方案后加在 `sync_upstream_sullyos`（`259b0153`）一起合入：
+
+1. **写作风格加「无」（`DATE_STYLE_NONE_ID = 'none'`）**：
+   - `components/date/DateStylePicker.tsx`：弹窗列表最前面新增 `NONE_STYLE_OPTION`（「无 · 不发送默认文风」），不改上游 `DATE_STYLE_PRESETS` 数组本体，减小同步冲突面。缺省仍为 `'cinematic'`。
+   - `utils/datePrompts.ts`：`style === 'none'` 时，`buildVNModeBlock` 省略整段 `动作与叙述行的写法`（保留 VN 一行一念 / `[emotion]` / 引号技术规则），`buildPeekPayload` 省略 `preset.peekRule`。
+2. **「场景布置」加「陪伴空间的基础约定」开关（`dateStyleConfig.companionshipAnchor`）**：
+   - `types.ts`：`DateStyleConfig` 新增可选 `companionshipAnchor?: boolean`（缺省开启，旧数据不变）。
+   - `components/date/DateSettings.tsx`：在「离开提醒」下方新增 `CompanionshipAnchorSection` 开关。
+   - `utils/datePrompts.ts`：关掉后，`buildVNModeBlock` 与 `buildPeekPayload` 都只保留两句：
+     `这是面向真实用户的面对面想象陪伴空间。`
+     `场景内按面对面共处回应，不切换成远程聊天。`
+
+**更新后的权威 grep 关键词清单**（多加了 `DATE_STYLE_NONE_ID|companionshipAnchor`）：
+```bash
+git grep -l -E 'resolveRpPromptToggles|rpPromptToggles|rpOnlineStateEnabled|buildApiResponseCapture|isSelfTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|companionshipAnchor' master -- '*.ts' '*.tsx' | sed 's|^master:||'
+```
+注意：`components/date/DateStylePicker.tsx` 里用的是字面量 `'none'`（`NONE_STYLE_OPTION`），同步上游时记得和 `utils/datePrompts.ts` / `components/date/DateSettings.tsx` 一起核对。
+
+### 验证记录
+
+- `pnpm install --frozen-lockfile` 通过
+- 见面测试（`datePrompts` / `dateExperiencePickerUI` / `dateExperience` / `dateStylePresets`）：**79 passed**
+- 开关 / 共读室 / 抓包 / 外部翻译 / 安全区：**389 passed / 1 failed**（`rpPromptToggles.test.ts` 的 `[[RECALL:` 旧账）
+- `NODE_OPTIONS="--max-old-space-size=3072" npx vite build` 通过：`Static cache: 47 shell files (6.1 MiB), 1475 versioned resources`
+
+---
+
 ## ✅ 正文翻译接外部 API：已做完（2026-12-05）
 
 **PR #13 已合并，master 到 `280104b2`。久真机验过，线上生效。**
