@@ -3490,19 +3490,15 @@ const MessageItem = React.memo(({
                         type="button"
                         onClick={(e) => { e.stopPropagation(); setTouchExpanded(v => !v); }}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-black/8 hover:bg-black/12 active:scale-95 transition select-none"
-                        style={{ color: styleConfig.textColor }}
                         aria-expanded={touchExpanded}
                     >
                         <span>👆 {parsedTouch.strokes}</span>
-                        {parsedTouch.span && <span className="opacity-65 text-[10px]">{parsedTouch.span}</span>}
-                        <span className="opacity-55 text-[10px]">{touchExpanded ? '收起' : '展开'}</span>
+                        {parsedTouch.span && <span className="opacity-70 text-[10px]">{parsedTouch.span}</span>}
+                        <span className="opacity-65 text-[10px]">{touchExpanded ? '收起' : '展开'}</span>
                     </button>
                     {touchExpanded && (
-                        <div
-                            className="mt-1.5 px-2.5 py-2 rounded-xl bg-black/6 text-xs leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] select-text opacity-85"
-                            style={{ color: styleConfig.textColor }}
-                        >
-                            {parsedTouch.touch}
+                        <div className="mt-1.5 px-2.5 py-2 rounded-xl bg-black/5 border border-current/15 text-xs leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] select-text">
+                            <span className="block">{parsedTouch.touch}</span>
                         </div>
                     )}
                 </div>
