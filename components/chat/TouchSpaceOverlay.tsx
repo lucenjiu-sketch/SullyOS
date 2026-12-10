@@ -35,13 +35,13 @@ const MAX_F = 5;
 const VS = 'attribute vec2 a; void main(){ gl_Position = vec4(a,0.,1.); }';
 const FS = `
 precision highp float;
-uniform sampler2D uTex; uniform vec2 uRes; uniform float uTime, uMode, uDpr, uAmp;
+uniform vec2 uRes; uniform float uTime, uMode, uDpr, uAmp;
 uniform vec4 uDrops[${MAX_DROPS}];
 uniform vec4 uF[${MAX_F}];
 uniform vec2 uO[${MAX_F}];
 uniform vec3 uWarm;
 void main(){
-  vec2 p = gl_FragCoord.xy, s = p; vec3 add = vec3(0.); float mul = 1., warm = 0.;
+  vec2 p = gl_FragCoord.xy;
   if (uMode < .5) {
     vec2 disp = vec2(0.); float light = 0.;
     for (int i = 0; i < ${MAX_DROPS}; i++) {
@@ -53,21 +53,35 @@ void main(){
       env *= smoothstep(0., 16. * uDpr, r);
       float ph = x * 6.2831 / lam; disp += v / r * sin(ph) * env; light += cos(ph) * env;
     }
-    s = p - disp * 10. * uDpr * uAmp; add = vec3(light * .06 * uAmp);
+    float energy = clamp((abs(light) * .55 + length(disp) * .45) * uAmp, 0., .65);
+    vec3 col = light >= 0. ? vec3(1.) : vec3(.08, .16, .28);
+    float alpha = energy * (light >= 0. ? .72 : .48);
+    gl_FragColor = vec4(col * alpha, alpha);
   } else {
     vec2 L = normalize(vec2(-.55, .8));
+    float shade = 0., hi = 0., darkEdge = 0., warm = 0.;
     for (int i = 0; i < ${MAX_F}; i++) {
       vec4 f = uF[i];
       if (abs(f.z) < 1e-4 && dot(uO[i], uO[i]) < 1e-4) continue;
-      float R = (34. + 8. * f.w) * uDpr; vec2 v = p - f.xy; float r2 = dot(v, v);
-      float fa = exp(-r2 / (R * R)), fb = exp(-r2 / (R * R * 1.6));
-      s += v * f.z * .85 * fa * uAmp - uO[i] * fb * uAmp;
-      vec2 g = v / R * 2. * f.z * fa;
-      add += vec3(dot(g, L) * .16 * uAmp); mul *= 1. - .18 * max(f.z, 0.) * fa; warm += f.w * max(f.z, 0.) * fa;
+      float R = (38. + 10. * f.w) * uDpr;
+      vec2 v = p - (f.xy + uO[i] * .45);
+      float r2 = dot(v, v);
+      float fa = exp(-r2 / (R * R));
+      float depth = max(f.z, 0.);
+      vec2 g = v / R * 2. * depth * fa;
+      float rim = dot(g, L) * uAmp;
+      shade += depth * fa * .22 * uAmp;
+      hi += max(rim, 0.) * .42;
+      darkEdge += max(-rim, 0.) * .34;
+      warm += f.w * depth * fa * .55;
     }
+    float shadowA = clamp(shade + darkEdge, 0., .42);
+    float hiA = clamp(hi, 0., .45);
+    float warmA = clamp(warm, 0., .45);
+    float alpha = clamp(shadowA + hiA + warmA, 0., .62);
+    vec3 col = (vec3(.22, .15, .13) * shadowA + vec3(1., .98, .96) * hiA + uWarm * warmA) / max(alpha, 1e-4);
+    gl_FragColor = vec4(col * alpha, alpha);
   }
-  vec3 col = texture2D(uTex, clamp(s / uRes, vec2(0.), vec2(1.))).rgb * mul + add;
-  gl_FragColor = vec4(mix(col, uWarm, clamp(warm * .16, 0., .32)), 1.);
 }`;
 
 const ramp = (x: number, a: number, b: number) => {
@@ -105,14 +119,6 @@ const hexToRgb = (hex: string): [number, number, number] => [
   parseInt(hex.slice(3, 5), 16) / 255,
   parseInt(hex.slice(5, 7), 16) / 255,
 ];
-
-const rng = (seed: number) => {
-  let s = seed;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return s / 2147483647;
-  };
-};
 
 function pressureOf(e: PointerEvent): number {
   if (e.pointerType === 'pen' && e.pressure > 0) return Math.min(1, e.pressure);
@@ -201,9 +207,9 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
       }
     };
 
-    const gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: false });
+    const gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true });
     const U: Record<string, WebGLUniformLocation | null> = {};
-    let tex: WebGLTexture | null = null;
+    let glReady = false;
 
     if (gl) {
       try {
@@ -229,71 +235,18 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
         for (const n of ['uRes', 'uTime', 'uMode', 'uDpr', 'uAmp', 'uDrops', 'uF', 'uO', 'uWarm']) {
           U[n] = gl.getUniformLocation(prog, n);
         }
-        tex = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.uniform3fv(U.uWarm, hexToRgb('#e98870'));
+        gl.clearColor(0, 0, 0, 0);
+        glReady = true;
       } catch {
-        tex = null;
+        glReady = false;
       }
     }
 
-    const srcCanvas = document.createElement('canvas');
-    const srcCtx = srcCanvas.getContext('2d');
-    const fallbackCtx = !gl ? canvas.getContext('2d') : null;
+    const fallbackCtx = !glReady ? canvas.getContext('2d') : null;
     let W = 1;
     let H = 1;
     let dpr = 1;
-
-    const palette = {
-      bg: '#f2efe9',
-      blot: '#d7cabd',
-      line: '#9a8e82',
-      warm: '#e9a58f',
-    };
-
-    const drawPaper = (ctx: CanvasRenderingContext2D) => {
-      ctx.fillStyle = palette.bg;
-      ctx.fillRect(0, 0, W, H);
-      const r = rng(7);
-      ctx.globalAlpha = 0.2;
-      for (let i = 0; i < 14; i++) {
-        const x = r() * W;
-        const y = r() * H;
-        const rad = 60 + r() * 160;
-        const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
-        g.addColorStop(0, palette.blot);
-        g.addColorStop(1, 'transparent');
-        ctx.fillStyle = g;
-        ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-      }
-      ctx.globalAlpha = 0.22;
-      ctx.strokeStyle = palette.line;
-      ctx.lineWidth = 0.5;
-      for (let i = 0; i < 240; i++) {
-        const x = r() * W;
-        const y = r() * H;
-        const a = r() * Math.PI;
-        const l = 6 + r() * 22;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 0.3;
-      ctx.fillStyle = palette.line;
-      for (let y = 18; y < H; y += 26) {
-        for (let x = 18; x < W; x += 26) {
-          ctx.beginPath();
-          ctx.arc(x, y, 0.85, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      ctx.globalAlpha = 1;
-    };
 
     const t0 = performance.now();
     const now = () => (performance.now() - t0) / 1000;
@@ -319,7 +272,8 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
     const oArr = new Float32Array(MAX_F * 2);
 
     const draw = () => {
-      if (gl && tex) {
+      if (gl && glReady) {
+        gl.clear(gl.COLOR_BUFFER_BIT);
         dropArr.fill(0);
         fArr.fill(0);
         oArr.fill(0);
@@ -337,14 +291,14 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } else if (fallbackCtx) {
         fallbackCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawPaper(fallbackCtx);
+        fallbackCtx.clearRect(0, 0, W, H);
         const cur = now();
         for (const d of drops) {
           const age = cur - d.t;
           if (age < 0 || age > 1.2) continue;
           fallbackCtx.beginPath();
           fallbackCtx.arc(d.x, d.y, 12 + age * 90, 0, Math.PI * 2);
-          fallbackCtx.strokeStyle = `rgba(180, 120, 100, ${(1 - age / 1.2) * 0.35})`;
+          fallbackCtx.strokeStyle = `rgba(255, 255, 255, ${(1 - age / 1.2) * 0.45})`;
           fallbackCtx.lineWidth = 1.5;
           fallbackCtx.stroke();
         }
@@ -412,24 +366,11 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
     };
 
     const wake = () => {
-      if (!running && alive && (gl || fallbackCtx)) {
+      if (!running && alive && (glReady || fallbackCtx)) {
         running = true;
         lastTs = performance.now();
         requestAnimationFrame(frame);
       }
-    };
-
-    const redraw = () => {
-      if (srcCtx) {
-        srcCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawPaper(srcCtx);
-      }
-      if (gl && tex) {
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, srcCanvas);
-        gl.uniform3fv(U.uWarm, hexToRgb(palette.warm));
-      }
-      wake();
     };
 
     const resize = () => {
@@ -439,14 +380,12 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
       H = Math.max(1, r.height);
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
-      srcCanvas.width = canvas.width;
-      srcCanvas.height = canvas.height;
-      if (gl) {
+      if (gl && glReady) {
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.uniform2f(U.uRes, canvas.width, canvas.height);
         gl.uniform1f(U.uDpr, dpr);
       }
-      redraw();
+      wake();
     };
 
     const emitDrop = (x: number, y: number, amp: number) => {
@@ -677,14 +616,14 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[95] select-none overflow-hidden bg-[#f2efe9] text-slate-800"
+      className="fixed inset-0 z-[95] select-none overflow-hidden bg-transparent text-slate-800"
       style={{ colorScheme: 'light' }}
       data-touch-space-overlay="true"
     >
       <canvas
         ref={canvasRef}
         aria-label="触感空间触摸区域"
-        className="block w-full h-full touch-none"
+        className="block w-full h-full touch-none bg-transparent"
       />
 
       {/* 极淡部位提示层（不拦截任何触摸事件） */}
@@ -696,12 +635,12 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
           {bands.map((band, idx) => (
             <div
               key={`${prefs.map}-${idx}`}
-              className="absolute inset-x-0 grid grid-cols-3 items-center text-center border-b border-dashed border-stone-500/15 last:border-b-0 px-3"
+              className="absolute inset-x-0 grid grid-cols-3 items-center text-center border-b border-dashed border-stone-500/20 last:border-b-0 px-3"
               style={{ top: `${band.topPct}%`, height: `${band.heightPct}%` }}
             >
-              <span className="text-[11px] font-medium tracking-wide text-stone-600/45">{band.left || ''}</span>
-              <span className="text-[11px] font-medium tracking-wide text-stone-700/50">{band.center}</span>
-              <span className="text-[11px] font-medium tracking-wide text-stone-600/45">{band.right || ''}</span>
+              <span className="text-[11px] font-medium tracking-wide text-stone-700/50 [text-shadow:0_1px_2px_rgba(255,255,255,0.75)]">{band.left || ''}</span>
+              <span className="text-[11px] font-medium tracking-wide text-stone-800/55 [text-shadow:0_1px_2px_rgba(255,255,255,0.75)]">{band.center}</span>
+              <span className="text-[11px] font-medium tracking-wide text-stone-700/50 [text-shadow:0_1px_2px_rgba(255,255,255,0.75)]">{band.right || ''}</span>
             </div>
           ))}
         </div>
