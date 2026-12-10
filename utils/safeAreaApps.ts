@@ -46,6 +46,8 @@ AppID.ReadingRoom,
 AppID.WorldHome,
     AppID.CharCreatorDev,
     AppID.SpecialMoments,
+    AppID.CustomApp,
+    AppID.AppManager,
     AppID.LifeRecord,
 ]);
 
