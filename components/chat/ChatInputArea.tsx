@@ -8,7 +8,7 @@ import ChatVoiceInput from './ChatVoiceInput';
 import { Microphone } from '@phosphor-icons/react';
 import type { APIConfig } from '../../types';
 import React, { useRef, useState, useEffect, useMemo } from 'react';
-import { ShareNetwork, Trash, Plus, Smiley, PaperPlaneTilt, Lightning, Money, BookOpenText, GearSix, Image, Lock, ArrowsClockwise, CalendarBlank, ForkKnife, Coffee, Code, Brain, PencilSimple, BellSimpleRinging, Alarm, HandTap, ChatCircleDots, Sparkle, FadersHorizontal, LinkSimple, Star, Briefcase } from '@phosphor-icons/react';
+import { ShareNetwork, Trash, Plus, Smiley, PaperPlaneTilt, Lightning, Money, BookOpenText, GearSix, Image, Lock, ArrowsClockwise, CalendarBlank, ForkKnife, Coffee, Code, Brain, PencilSimple, BellSimpleRinging, Alarm, HandTap, HandPalm, ChatCircleDots, Sparkle, FadersHorizontal, LinkSimple, Star, Briefcase } from '@phosphor-icons/react';
 import { CharacterProfile, ChatTheme, EmojiCategory, Emoji } from '../../types';
 import { PRESET_THEMES } from './ChatConstants';
 import TokenImg from '../os/TokenImg';
@@ -47,6 +47,9 @@ interface ChatInputAreaProps {
     autoReplyEnabled?: boolean;
     autoReplySeconds?: number | null;
     onCancelAutoReply?: () => void;
+    /** 触感空间：待随下一条消息一起发送的触摸笔数；非 0 时允许不打字直接发。 */
+    pendingTouchStrokes?: number;
+    onClearPendingTouch?: () => void;
     onInputFocusChange?: (focused: boolean) => void;
     onDeleteSelected: () => void;
     onForwardSelected?: () => void;
@@ -105,6 +108,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     showPanel, setShowPanel, onSend, onDeleteSelected, onForwardSelected, onFavoriteSelected, favoriteSelectedCount = 0, selectedCount,
     sendButtonGenerates = false, enterToSend = true, onGenerate, voiceConfig, onToggleVoice, onSendVoice,
     autoReplyEnabled = false, autoReplySeconds = null, onCancelAutoReply, onInputFocusChange,
+    pendingTouchStrokes = 0, onClearPendingTouch,
     emojis, characters = [], activeCharacterId = '', onCharSelect = () => {},
     emojiSuggestionsEnabled = false, suggestionEmojis = emojis, onManageEmojis, fullEmojiLibrary, onRemoveInvalidEmojis,
     unreadMessages = {},
@@ -149,8 +153,8 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     }, [input, activeCharacterId]);
     const canSwitchToGenerate = sendButtonGenerates && !!onGenerate;
     const canEndEditing = canSwitchToGenerate || autoReplyEnabled;
-    const isGenerateButton = canSwitchToGenerate && !isInputFocused;
-    const primaryButtonDisabled = isGenerateButton ? false : !input.trim();
+    const isGenerateButton = canSwitchToGenerate && !isInputFocused && !pendingTouchStrokes;
+    const primaryButtonDisabled = isGenerateButton ? false : (!input.trim() && !pendingTouchStrokes);
 
     useEffect(() => {
         if (showPanel === 'none' || cameraOpen || exportEmojis) return;
@@ -539,6 +543,12 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
             </div>)}
             <span className="text-xs font-bold">戳一戳</span>
         </button>,
+        <button key="touch-space" onClick={() => onPanelAction('touch-space')} className={`flex flex-col items-center gap-2 active:scale-95 transition-transform ${acnh ? 'text-[#725d42]' : isDiscordStyle ? 'text-slate-200' : 'text-slate-600'}`}>
+            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border ${acnh ? 'bg-white/70 border-[#e6dab4] text-[#d97757]' : isDiscordStyle ? 'bg-slate-800 text-rose-300 border-rose-400/20' : 'bg-rose-50 text-rose-500 border-rose-100'}`}>
+                <HandPalm className="w-6 h-6" weight="duotone" />
+            </div>
+            <span className="text-xs font-bold">触感空间</span>
+        </button>,
         <button key="image" onClick={() => setCameraOpen(true)} className={`flex flex-col items-center gap-2 active:scale-95 transition-transform ${acnh ? 'text-[#725d42]' : isDiscordStyle ? 'text-slate-200' : 'text-slate-600'}`}>
             {acnh ? <AcnhActionTile kind="image" /> : (
             <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border ${isDiscordStyle ? 'bg-slate-800 text-pink-300 border-pink-400/20' : 'bg-pink-50 text-pink-400 border-pink-100'}`}>
@@ -735,6 +745,28 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                 <div className={`sully-chat-auto-reply shrink-0 relative z-40 flex min-h-10 items-center justify-center gap-1 px-4 text-xs text-slate-500 ${shellClass}`}>
                     <span role="status">即将回复 · {autoReplySeconds} 秒</span>
                     <button type="button" onClick={onCancelAutoReply} className="min-h-11 px-3 font-bold text-primary" aria-label="取消自动回复">取消</button>
+                </div>
+            )}
+            {pendingTouchStrokes > 0 && !selectionMode && (
+                <div className={`shrink-0 relative z-40 flex items-center justify-between gap-2 px-4 py-1.5 text-xs ${shellClass} ${isDiscordStyle ? 'text-rose-200' : 'text-stone-700'}`}>
+                    <button
+                        type="button"
+                        onClick={() => onPanelAction('touch-space')}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/12 border border-rose-400/30 text-rose-600 font-medium active:scale-95 transition"
+                    >
+                        <span>👆 {pendingTouchStrokes}</span>
+                        <span className="text-[11px] opacity-80">将随消息一起发送 · 点此继续摸</span>
+                    </button>
+                    {onClearPendingTouch && (
+                        <button
+                            type="button"
+                            onClick={onClearPendingTouch}
+                            aria-label="清除待发送触感"
+                            className="px-2 py-1 text-xs opacity-60 hover:opacity-100"
+                        >
+                            ×
+                        </button>
+                    )}
                 </div>
             )}
         <div ref={inputBarRef} className={`sully-chat-inputbar ${shellClass} ${!isDiscordStyle && !isPixelStyle ? 'text-slate-800' : ''} pb-safe shrink-0 z-40 relative`}>

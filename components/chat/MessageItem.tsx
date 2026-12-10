@@ -49,6 +49,7 @@ import FriendFeedShareCard from './FriendFeedShareCard';
 import ThinkingActionsMenu from './ThinkingActionsMenu';
 import { readThinkingTranslation, thinkingTranslationPairs, type ThinkingTranslation } from '../../utils/thinkingTranslation';
 import { readTurnTranslation } from '../../utils/chatTurnTranslation';
+import { splitTouchMessage } from '../../utils/touchSpaceTranslate';
 // 心象卡片的「破格」装饰：溢出卡片边框的风格化元素。
 // 必须渲染在卡片（overflow-hidden）的兄弟层、且父容器 relative + 不裁剪，才能真的探出边框。
 // 被 ThinkingChainBlock 与设置弹窗的 StylePreview 共用；compact 用于迷你预览缩小尺寸。
@@ -1328,6 +1329,7 @@ const MessageItem = React.memo(({
     const bubbleBgUrl = useBlobRefUrl(styleConfig.backgroundImage);
     const [showVoiceText, setShowVoiceText] = useState(previewExpanded);
     const [showSarTruth, setShowSarTruth] = useState(false);
+    const [touchExpanded, setTouchExpanded] = useState(false);
     const [openingCollaborationFile, setOpeningCollaborationFile] = useState(false);
     const [replyOffset, setReplyOffset] = useState(0);
     const [isReplyGestureActive, setIsReplyGestureActive] = useState(false);
@@ -3384,10 +3386,12 @@ const MessageItem = React.memo(({
 
     // Parse %%BILINGUAL%% for bilingual display (langA = "选" language, langB = "译" language)
     const userVoice = isUser && m.type === 'text' && (m.metadata?.userVoice === 'recorded' || m.metadata?.userVoice === 'typed');
-    const bilingualIdx = userVoice ? -1 : rawContent.toLowerCase().indexOf('%%bilingual%%');
+    const parsedTouch = isUser && m.type === 'text' && !userVoice ? splitTouchMessage(rawContent) : null;
+    const effectiveRawContent = parsedTouch?.touch ? parsedTouch.rest : rawContent;
+    const bilingualIdx = userVoice ? -1 : effectiveRawContent.toLowerCase().indexOf('%%bilingual%%');
     const hasBilingual = bilingualIdx !== -1;
-    const langAContent = hasBilingual ? stripJunk(rawContent.substring(0, bilingualIdx)) : stripJunk(rawContent);
-    const langBContent = hasBilingual ? stripJunk(rawContent.substring(bilingualIdx + '%%BILINGUAL%%'.length)) : '';
+    const langAContent = hasBilingual ? stripJunk(effectiveRawContent.substring(0, bilingualIdx)) : stripJunk(effectiveRawContent);
+    const langBContent = hasBilingual ? stripJunk(effectiveRawContent.substring(bilingualIdx + '%%BILINGUAL%%'.length)) : '';
 
     // Display: 默认点击切换；可选“直接展开”时，上方原文 + 下方译文同时显示。
     const showExpandedTranslation = Boolean(translationEnabled && translationExpanded && hasBilingual && langBContent);
@@ -3476,6 +3480,31 @@ const MessageItem = React.memo(({
                 <div className="relative z-10 mb-1 text-[10px] bg-black/5 p-1.5 rounded-md border-l-2 border-current opacity-60 flex flex-col gap-0.5 max-w-full overflow-hidden">
                     <span className="font-bold opacity-90 truncate">{m.replyTo.name}</span>
                     <span className="truncate italic">"{replyPreview.length > 10 ? replyPreview.slice(0, 10) + '...' : replyPreview}"</span>
+                </div>
+            )}
+
+            {/* 触感空间：<touch> 段折叠为「👆 笔数」标签，点击展开查看翻译原文 */}
+            {parsedTouch?.touch && (
+                <div className={`relative z-10 ${displayContent ? 'mb-2' : ''}`}>
+                    <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setTouchExpanded(v => !v); }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-black/8 hover:bg-black/12 active:scale-95 transition select-none"
+                        style={{ color: styleConfig.textColor }}
+                        aria-expanded={touchExpanded}
+                    >
+                        <span>👆 {parsedTouch.strokes}</span>
+                        {parsedTouch.span && <span className="opacity-65 text-[10px]">{parsedTouch.span}</span>}
+                        <span className="opacity-55 text-[10px]">{touchExpanded ? '收起' : '展开'}</span>
+                    </button>
+                    {touchExpanded && (
+                        <div
+                            className="mt-1.5 px-2.5 py-2 rounded-xl bg-black/6 text-xs leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] select-text opacity-85"
+                            style={{ color: styleConfig.textColor }}
+                        >
+                            {parsedTouch.touch}
+                        </div>
+                    )}
                 </div>
             )}
 

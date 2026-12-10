@@ -15,6 +15,8 @@ import { stopInstantChat } from '../utils/amsgInstantChat';
 import {resolvePsycheAppearance} from '../utils/psycheAppearance';
 import { readThinkingTranslation, translateThinkingMessage } from '../utils/thinkingTranslation';
 import { stripTranslatableText, translateLatestTurn } from '../utils/chatTurnTranslation';
+import { buildTouchMessage, countTouchStrokes, mergeTouchPackets } from '../utils/touchSpaceTranslate';
+import TouchSpaceOverlay from '../components/chat/TouchSpaceOverlay';
 import { isRunnableLlmApi, resolveAuxiliaryApi } from '../utils/apiSlots';
 import { resolveDialogueApi } from '../utils/characterApi';
 import { computeTimeSegmentStarts, startsNewMessageGroup, startsNewTimeSegment } from '../utils/chatMessageGrouping';
@@ -2006,6 +2008,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             case 'favorites': setShowPanel('none'); setFavoritesOpen(true); break;
             case 'transfer': setModalType('transfer'); break;
             case 'poke': handleSendText('[戳一戳]', 'interaction'); break;
+            case 'touch-space': setShowPanel('none'); setTouchSpaceOpen(true); break;
             case 'archive': setModalType(char?.memoryPalaceEnabled ? 'archive-legacy-warning' : 'archive-settings'); break;
             case 'settings': setModalType('chat-settings'); break;
             case 'chrome-css': setShowPanel('none'); setDecorationTab('library'); setModalType('chrome-css'); break;
@@ -2143,6 +2146,55 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         } as any);
         await reloadMessages(visibleCountRef.current);
     }, [char, reloadMessages]);
+
+    // 触感空间：支持「放入输入框随消息一起发」与「停手两秒实时发送（回复中自动暂存排队）」。
+    const [touchSpaceOpen, setTouchSpaceOpen] = useState(false);
+    const [pendingTouch, setPendingTouch] = useState<string | null>(null);
+    const [touchQueueCount, setTouchQueueCount] = useState(0);
+    const touchQueueRef = useRef<string[]>([]);
+
+    useEffect(() => {
+        setTouchSpaceOpen(false);
+        setPendingTouch(null);
+        touchQueueRef.current = [];
+        setTouchQueueCount(0);
+    }, [activeCharacterId]);
+
+    const sendRealtimeTouch = useCallback(async (packet: string) => {
+        if (!char || !packet.trim()) return;
+        const trimmed = packet.trim();
+        await DB.saveMessage({
+            charId: char.id,
+            role: 'user',
+            type: 'text',
+            content: trimmed,
+        } as any);
+        const recent = await DB.getRecentMessagesByCharId(char.id, Math.max(200, visibleCountRef.current));
+        setMessages(recent);
+        triggerAI(recent);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [char, triggerAI]);
+
+    const handleRealtimeTouchBatch = useCallback((packet: string) => {
+        if (!char || !packet.trim()) return;
+        if (isTypingRef.current || instantChatPending) {
+            touchQueueRef.current.push(packet);
+            setTouchQueueCount(touchQueueRef.current.length);
+            return;
+        }
+        void sendRealtimeTouch(packet);
+    }, [char, instantChatPending, sendRealtimeTouch]);
+
+    useEffect(() => {
+        if (isTyping || instantChatPending || !char || touchQueueRef.current.length === 0) return;
+        const merged = mergeTouchPackets(touchQueueRef.current.splice(0));
+        setTouchQueueCount(0);
+        if (merged) void sendRealtimeTouch(merged);
+    }, [isTyping, instantChatPending, char, sendRealtimeTouch]);
+
+    const handleAttachTouch = useCallback((packet: string) => {
+        setPendingTouch(prev => (prev ? mergeTouchPackets([prev, packet]) : packet));
+    }, []);
 
     // 小程序内输入 → 直接保存 user 消息 + 立即触发 AI (主聊天 handleSendText 不自动触发,
     // 那是设计上的"手动 ⚡ 触发"流程, 但小程序里用户预期发完就有回复, 跳过那个步骤)。
@@ -3857,7 +3909,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }), [pickerEmojis, activeCategory]);
 
     // Memoize ChatInputArea callbacks
-    const handleSendCallback = useCallback(() => handleSendText(), [char, input, replyTarget, inputPreferences]);
+    const handleSendCallback = useCallback(() => {
+        if (pendingTouch) {
+            const combined = buildTouchMessage(input, pendingTouch);
+            setPendingTouch(null);
+            setInput('');
+            localStorage.removeItem(draftKey);
+            if (combined) void handleSendText(combined, 'text');
+            return;
+        }
+        handleSendText();
+    }, [char, input, pendingTouch, draftKey, replyTarget, inputPreferences]);
     const toggleVoicePanel = useCallback(() => setShowPanel(panel => panel === 'voice' ? 'none' : 'voice'), []);
     const sendVoiceRef = useRef<(text: string, blob?: Blob) => Promise<void>>(async () => {});
     sendVoiceRef.current = async (text, blob) => {
@@ -4420,6 +4482,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     autoReplyEnabled={inputPreferences.autoReply}
                     autoReplySeconds={autoReply.seconds}
                     onCancelAutoReply={autoReply.cancel}
+                    pendingTouchStrokes={countTouchStrokes(pendingTouch)}
+                    onClearPendingTouch={() => setPendingTouch(null)}
                     onInputFocusChange={setIsInputFocused}
                     onDeleteSelected={handleBatchDelete}
                     onForwardSelected={handleForwardSelected}
@@ -4592,6 +4656,15 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             {recordManagerOpen && char && <ChatRecordManager owner={{ id: char.id }} name={char.name} onClose={() => setRecordManagerOpen(false)} onImported={() => { void reloadMessages(visibleCountRef.current); }} />}
             {confirmDialog}
             {showSelfHarmNotice && <SelfHarmNoticeCard onClose={() => { dismissSelfHarmNotice(); setShowSelfHarmNotice(false); }} />}
+            <TouchSpaceOverlay
+                open={touchSpaceOpen}
+                onClose={() => setTouchSpaceOpen(false)}
+                onAttach={handleAttachTouch}
+                onRealtimeBatch={handleRealtimeTouchBatch}
+                isReplying={isTyping || instantChatPending}
+                queuedCount={touchQueueCount}
+                charName={char?.name}
+            />
             <ChatModals
                 compactHome={!!homePhone}
                 modalType={modalType} setModalType={setModalType}
