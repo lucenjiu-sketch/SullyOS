@@ -250,6 +250,43 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 上游同步 + 私聊「触感空间」：已完成（2026-12-10）
+
+**已合并进 `master`，久真机验过，线上生效。**
+分支 `sync/upstream-20261210`（`7e605cb1`）与 `feat/touch-space`（`37b5dd88`）**留着没删，她没说要删。**
+
+### 1. 上游同步（`d7ebf8fa` → `e56b4aff`，99 个提交，3 个冲突）
+
+- 3 个机械合并（共读室 vs 上游新 App「自定义 App / 应用管理」，两边都留）：
+  - `types.ts`、`constants.tsx`、`utils/safeAreaApps.test.ts`
+- 12 个自动合并重叠文件均逐项核对，六开关 / 见面两项开关 / 外部 API 整轮翻译 / 响应抓包 / 共读室 / Workers 构建水印均完好无损。
+
+### 2. 新增第八个改动点：私聊「触感空间」（移植自 `sibylsea-hub/touch-space`）
+
+久在小红书看到 `touch-space` 后希望接入私聊，经她确认方案并真机验收后一并合入：
+
+- **新文件（上游没有，不冲突）**：
+  - `utils/touchSpaceTranslate.ts` + `utils/touchSpaceTranslate.test.ts`（翻译规则、`<touch>` 拆装与排队合并、三套部位提示坐标、`localStorage` 偏好记忆 `sullyos_touch_space_prefs`）
+  - `components/chat/TouchSpaceOverlay.tsx`（挂在 `document.body` 的全屏**透明** WebGL 触摸层，底下的聊天框与实时回复直接透出；提供 `屏幕 | 上半身 | 下半身` 三选一、`皮肤 / 水纹` 半透明光影、`部位提示` 极淡文字开关、`实时` 停手 2 秒自动发送与回复中自动暂存排队）
+- **接线点（3 个上游文件）**：
+  - `components/chat/ChatInputArea.tsx`：`+` 扩展工具栏新增「触感空间」按钮；输入框上方（`.sully-chat-inputbar` 外，不破坏社区 CSS 选择器）显示待发送的 `👆 N` 标签；有待发送触感时允许不打字直接点发送
+  - `apps/Chat.tsx`：挂载 `TouchSpaceOverlay`、把待发送 `<touch>` 拼在用户文字前面走原发送流程、实时模式自动发消息并触发 `triggerAI`（回复中暂存排队）
+  - `components/chat/MessageItem.tsx`：用户气泡里把 `<touch>` 段折叠成可点击展开的 `👆 N` 标签；**不要给展开框硬写 inline `style={{ color: styleConfig.textColor }}`**，否则白框美化下会变成白字看不清（已踩坑修复，改为跟随气泡实际字色 + `<span className="block">`）
+
+**更新后的权威 grep 关键词清单**（多加了 `touchSpaceTranslate`）：
+```bash
+git grep -l -E 'resolveRpPromptToggles|rpPromptToggles|rpOnlineStateEnabled|buildApiResponseCapture|isSelfTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|companionshipAnchor|touchSpaceTranslate' master -- '*.ts' '*.tsx' | sed 's|^master:||'
+```
+
+### 验证记录
+
+- `pnpm install --frozen-lockfile` 通过
+- 上游同步后核心测试：**437 passed / 1 failed**（`rpPromptToggles.test.ts` 的 `[[RECALL:` 旧账）
+- 触感空间 + 聊天测试（`touchSpaceTranslate` / `chatTurnTranslation` / `safeAreaApps`）：**66 passed**
+- `NODE_OPTIONS="--max-old-space-size=3072" npx vite build` 通过：`Static cache: 48 shell files (6.1 MiB), 1590 versioned resources`
+
+---
+
 ## ✅ 上游同步 + 见面模式两项开关：已完成（2026-12-08）
 
 **已合并进 `master`（`259b0153`），久真机验过，线上生效。**
