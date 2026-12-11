@@ -157,12 +157,24 @@ export function parseResolution(res: string): { width: number; height: number } 
 }
 
 /**
+ * 计算 NovelAI Variety Boost 对应的 skip_cfg_above_sigma（按画面像素面积自动缩放）。
+ */
+export function computeVarietyBoostSigma(width: number, height: number, isV4: boolean): number {
+  const baseSigma = isV4 ? 19 : 19;
+  const ratio = Math.sqrt((width * height) / (832 * 1216));
+  return Number((baseSigma * ratio).toFixed(4));
+}
+
+/**
  * 构建 NovelAI /ai/generate-image 请求体（自动区分 V4/V4.5 与 V3 结构）。
  */
 export function buildNovelAiPayload(scenePrompt: string, cfg: NovelAiImageGenConfig, seed?: number): Record<string, any> {
   const { width, height } = parseResolution(cfg.resolution);
   const { positive, negative } = buildNovelAiFinalPrompt(scenePrompt, cfg);
-  const finalSeed = typeof seed === 'number' ? seed : Math.floor(Math.random() * 4294967295);
+  const configuredSeed = typeof cfg.seed === 'number' && cfg.seed > 0 ? Math.floor(cfg.seed) : undefined;
+  const finalSeed = typeof seed === 'number'
+    ? seed
+    : (configuredSeed ?? Math.floor(Math.random() * 4294967295));
   const isV4 = isNovelAiV4Model(cfg.model);
 
   const parameters: Record<string, any> = {
@@ -170,6 +182,7 @@ export function buildNovelAiPayload(scenePrompt: string, cfg: NovelAiImageGenCon
     width,
     height,
     scale: cfg.cfgScale,
+    cfg_rescale: typeof cfg.cfgRescale === 'number' && Number.isFinite(cfg.cfgRescale) ? cfg.cfgRescale : 0,
     sampler: cfg.sampler,
     steps: cfg.steps,
     n_samples: 1,
@@ -179,6 +192,10 @@ export function buildNovelAiPayload(scenePrompt: string, cfg: NovelAiImageGenCon
     noise_schedule: cfg.schedule,
     negative_prompt: negative,
   };
+
+  if (cfg.varietyBoost) {
+    parameters.skip_cfg_above_sigma = computeVarietyBoostSigma(width, height, isV4);
+  }
 
   if (isV4) {
     parameters.v4_prompt = {
@@ -385,8 +402,25 @@ export async function generateWithOpenAi(scenePrompt: string, cfg: OpenAiImageGe
   if (cfg.quality && cfg.quality !== 'auto') body.quality = cfg.quality;
   if (cfg.promptStyle === 'nai') {
     if (negativePrompt) body.negative_prompt = negativePrompt;
+    if (cfg.naiSampler) body.sampler = cfg.naiSampler;
+    if (cfg.naiSchedule) body.noise_schedule = cfg.naiSchedule;
     if (typeof cfg.naiSteps === 'number' && cfg.naiSteps > 0) body.steps = Math.round(cfg.naiSteps);
-    if (typeof cfg.naiCfgScale === 'number' && cfg.naiCfgScale > 0) body.cfg_scale = cfg.naiCfgScale;
+    if (typeof cfg.naiCfgScale === 'number' && cfg.naiCfgScale > 0) {
+      body.cfg_scale = cfg.naiCfgScale;
+      body.scale = cfg.naiCfgScale;
+    }
+    if (typeof cfg.naiCfgRescale === 'number' && cfg.naiCfgRescale > 0) {
+      body.cfg_rescale = cfg.naiCfgRescale;
+    }
+    if (typeof cfg.naiSeed === 'number' && cfg.naiSeed > 0) {
+      body.seed = Math.floor(cfg.naiSeed);
+    }
+    if (cfg.naiVarietyBoost) {
+      body.variety_boost = true;
+    }
+    if (typeof cfg.naiQualityToggle === 'boolean') {
+      body.qualityToggle = cfg.naiQualityToggle;
+    }
   }
 
   const headers: Record<string, string> = {
@@ -445,7 +479,25 @@ async function generateWithOpenAiChatFallback(
   return extractBlobFromOpenAiResponse(json, cfg.requestMode);
 }
 
-function resolveNovelAiUrls(cfg: NovelAiImageGenConfig): { generateUrl: string; verifyUrl: string } {
+/**
+ * 规范化 NovelAI 自定义反代 Base URL：
+ * - 去掉末尾多余斜杠
+ * - 如果用户直接粘贴了完整生图路径 (/ai/generate-image) 或验证路径 (/user/subscription)，统一剥离还原出 Base URL
+ * - 保留自定义路径前缀（如 https://example.com/nai-proxy）
+ */
+export function normalizeNovelAiCustomBaseUrl(raw: string): string {
+  const trimmed = (raw || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  return trimmed
+    .replace(/\/ai\/generate-image$/i, '')
+    .replace(/\/user\/subscription$/i, '')
+    .replace(/\/+$/, '');
+}
+
+export function resolveNovelAiUrls(cfg: Pick<NovelAiImageGenConfig, 'requestMode' | 'customBaseUrl'>): {
+  generateUrl: string;
+  verifyUrl: string;
+} {
   if (cfg.requestMode === 'direct') {
     return {
       generateUrl: NOVELAI_DIRECT_GENERATE_URL,
@@ -453,11 +505,11 @@ function resolveNovelAiUrls(cfg: NovelAiImageGenConfig): { generateUrl: string; 
     };
   }
   if (cfg.requestMode === 'custom') {
-    const custom = cfg.customBaseUrl.trim().replace(/\/+$/, '');
-    if (!custom) throw new Error('请填写 NovelAI 自定义反代地址');
+    const base = normalizeNovelAiCustomBaseUrl(cfg.customBaseUrl);
+    if (!base) throw new Error('请填写 NovelAI 自定义反代地址');
     return {
-      generateUrl: custom.endsWith('/ai/generate-image') ? custom : `${custom}/ai/generate-image`,
-      verifyUrl: `${custom}/user/subscription`,
+      generateUrl: `${base}/ai/generate-image`,
+      verifyUrl: `${base}/user/subscription`,
     };
   }
   return {
@@ -752,4 +804,72 @@ export async function cleanupGeneratedImages(options: {
   }
 
   return { deletedImageCount, updatedMessageCount, freedBytes };
+}
+
+export interface AutoGenTrackerState {
+  initializedForCharId: string | null;
+  seenIds: Set<number>;
+}
+
+/**
+ * 自动生图候选筛选（纯函数，供 Chat.tsx 与单测共用）：
+ * 1. 必须等待 `historyLoadedFor === charId` 后才完成该角色的首次初始化，绝不把异步加载出来的旧历史当成新消息；
+ * 2. 切换角色时自动重置已见列表，等待新角色历史加载完成再初始化；
+ * 3. 即使已初始化，也只对「尚未生图且在最近 maxAgeMs（默认 60 秒）内发出」的新卡片触发，彻底杜绝翻旧账扣额度。
+ */
+export function selectAutoGenerateCandidateIds(params: {
+  tracker: AutoGenTrackerState;
+  charId: string | null | undefined;
+  historyLoadedFor: string | null | undefined;
+  autoGenActive: boolean;
+  messages: Array<Pick<Message, 'id' | 'type' | 'timestamp' | 'metadata'>>;
+  nowMs?: number;
+  maxAgeMs?: number;
+}): number[] {
+  const { tracker, charId, historyLoadedFor, autoGenActive, messages } = params;
+  const nowMs = params.nowMs ?? Date.now();
+  const maxAgeMs = params.maxAgeMs ?? 60_000;
+
+  if (!charId) {
+    tracker.initializedForCharId = null;
+    tracker.seenIds.clear();
+    return [];
+  }
+
+  // 切换角色后，必须先清空初始化标记，等待新角色的历史消息加载完毕
+  if (tracker.initializedForCharId !== charId) {
+    if (historyLoadedFor !== charId) {
+      tracker.initializedForCharId = null;
+      tracker.seenIds.clear();
+      return [];
+    }
+    tracker.initializedForCharId = charId;
+    tracker.seenIds = new Set(
+      messages.filter((m) => m.type === 'generated_image').map((m) => m.id),
+    );
+    return [];
+  }
+
+  // 自动生图未开时，仍把新出现的卡片记为已见，避免之后打开开关时把旧卡片补画一遍
+  if (!autoGenActive) {
+    for (const m of messages) {
+      if (m.type === 'generated_image') tracker.seenIds.add(m.id);
+    }
+    return [];
+  }
+
+  const candidates: number[] = [];
+  for (const m of messages) {
+    if (m.type !== 'generated_image') continue;
+    if (tracker.seenIds.has(m.id)) continue;
+    tracker.seenIds.add(m.id);
+    const imgs = m.metadata?.generatedImage?.images;
+    const hasImages = Array.isArray(imgs) && imgs.length > 0;
+    if (hasImages) continue;
+    const age = nowMs - (m.timestamp || 0);
+    if (age <= maxAgeMs) {
+      candidates.push(m.id);
+    }
+  }
+  return candidates;
 }

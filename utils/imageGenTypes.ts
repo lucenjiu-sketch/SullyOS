@@ -16,6 +16,18 @@ export type ImageGenRequestMode = 'direct' | 'proxy';
 
 export type NovelAiRequestMode = 'proxy' | 'direct' | 'custom';
 
+/** 用户保存的可命名提示词预设（通用/GPT 与 NAI 按 style 分开管理） */
+export interface ImageGenPromptPreset {
+  id: string;
+  name: string;
+  style: ImageGenPromptStyle;
+  /** 正面预设词 / 画师串 */
+  positive: string;
+  /** 负面提示词（NAI 模式使用） */
+  negative?: string;
+  updatedAt: number;
+}
+
 export interface OpenAiImageGenConfig {
   requestMode: ImageGenRequestMode;
   baseUrl: string;
@@ -31,10 +43,22 @@ export interface OpenAiImageGenConfig {
   naiPositivePrompt: string;
   /** 中转站 NAI 模式的负面提示词 */
   naiNegativePrompt: string;
-  /** 中转站 NAI 模式可选步数（留空不传） */
+  /** 中转站 NAI 模式采样器 */
+  naiSampler?: string;
+  /** 中转站 NAI 模式噪声表 / 调度器 */
+  naiSchedule?: string;
+  /** 中转站 NAI 模式步数（留空不传） */
   naiSteps?: number;
-  /** 中转站 NAI 模式可选 CFG Scale（留空不传） */
+  /** 中转站 NAI 模式 Scale / CFG（留空不传） */
   naiCfgScale?: number;
+  /** 中转站 NAI 模式 Rescale（相关性调整，默认 0） */
+  naiCfgRescale?: number;
+  /** 中转站 NAI 模式种子（0 = 每次随机） */
+  naiSeed?: number;
+  /** 中转站 NAI 模式 Variety Boost */
+  naiVarietyBoost?: boolean;
+  /** 中转站 NAI 模式 Quality+ */
+  naiQualityToggle?: boolean;
 }
 
 export interface NovelAiImageGenConfig {
@@ -48,6 +72,12 @@ export interface NovelAiImageGenConfig {
   schedule: string;
   steps: number;
   cfgScale: number;
+  /** 相关性调整（CFG Rescale，默认 0） */
+  cfgRescale: number;
+  /** 种子（0 = 每次随机） */
+  seed: number;
+  /** Variety Boost（画面多样性，按尺寸自动计算 skip_cfg_above_sigma） */
+  varietyBoost: boolean;
   positivePrompt: string;
   negativePrompt: string;
   qualityToggle: boolean;
@@ -68,6 +98,8 @@ export interface ImageGenConfig {
   autoCleanupEnabled: boolean;
   /** 自动清理天数，默认 5 天 */
   autoCleanupDays: number;
+  /** 已保存的提示词预设列表 */
+  promptPresets: ImageGenPromptPreset[];
   openai: OpenAiImageGenConfig;
   novelai: NovelAiImageGenConfig;
 }
@@ -108,11 +140,16 @@ export const NOVELAI_BUILTIN_MODELS: Array<{ value: string; label: string; isV4:
 ];
 
 export const NOVELAI_RESOLUTIONS: Array<{ value: string; label: string }> = [
+  { value: '512x768', label: '512×768 (小竖图 2:3)' },
+  { value: '768x512', label: '768×512 (小横图 3:2)' },
+  { value: '640x640', label: '640×640 (小方图 1:1)' },
   { value: '832x1216', label: '832×1216 (标准竖向 2:3)' },
   { value: '1216x832', label: '1216×832 (标准横向 3:2)' },
   { value: '1024x1024', label: '1024×1024 (标准方形 1:1)' },
   { value: '768x1280', label: '768×1280 (竖屏壁纸)' },
   { value: '1280x768', label: '1280×768 (横屏宽画)' },
+  { value: '1024x1536', label: '1024×1536 (大竖图 2:3)' },
+  { value: '1536x1024', label: '1536×1024 (大横图 3:2)' },
 ];
 
 export const NOVELAI_SAMPLERS: Array<{ value: string; label: string }> = [
@@ -122,20 +159,29 @@ export const NOVELAI_SAMPLERS: Array<{ value: string; label: string }> = [
   { value: 'k_dpmpp_2m', label: 'DPM++ 2M' },
   { value: 'k_dpmpp_2m_sde', label: 'DPM++ 2M SDE' },
   { value: 'k_dpmpp_sde', label: 'DPM++ SDE' },
+  { value: 'ddim_v3', label: 'DDIM' },
 ];
 
 export const NOVELAI_SCHEDULES: Array<{ value: string; label: string }> = [
-  { value: 'karras', label: 'Karras' },
+  { value: 'karras', label: 'Karras (推荐)' },
   { value: 'native', label: 'Native' },
   { value: 'exponential', label: 'Exponential' },
   { value: 'polyexponential', label: 'Polyexponential' },
 ];
 
 export const OPENAI_IMAGE_SIZES: Array<{ value: string; label: string }> = [
-  { value: 'auto', label: 'auto' },
-  { value: '1024x1024', label: '1024×1024 (方形 1:1)' },
-  { value: '1024x1536', label: '1024×1536 (竖向 2:3)' },
-  { value: '1536x1024', label: '1536×1024 (横向 3:2)' },
+  { value: 'auto', label: 'auto (默认)' },
+  { value: '512x512', label: '512×512 (小方图 1:1)' },
+  { value: '512x768', label: '512×768 (小竖图 2:3)' },
+  { value: '768x512', label: '768×512 (小横图 3:2)' },
+  { value: '640x640', label: '640×640 (小方图 1:1)' },
+  { value: '768x1024', label: '768×1024 (中竖图 3:4)' },
+  { value: '1024x768', label: '1024×768 (中横图 4:3)' },
+  { value: '832x1216', label: '832×1216 (NAI 标准竖 2:3)' },
+  { value: '1216x832', label: '1216×832 (NAI 标准横 3:2)' },
+  { value: '1024x1024', label: '1024×1024 (标准方形 1:1)' },
+  { value: '1024x1536', label: '1024×1536 (大竖图 2:3)' },
+  { value: '1536x1024', label: '1536×1024 (大横图 3:2)' },
   { value: '1024x1792', label: '1024×1792 (竖屏 9:16)' },
   { value: '1792x1024', label: '1792×1024 (横屏 16:9)' },
 ];
@@ -156,6 +202,7 @@ export const DEFAULT_IMAGE_GEN_CONFIG: ImageGenConfig = {
   convertToJpeg: false,
   autoCleanupEnabled: false,
   autoCleanupDays: 5,
+  promptPresets: [],
   openai: {
     requestMode: 'direct',
     baseUrl: '',
@@ -167,6 +214,14 @@ export const DEFAULT_IMAGE_GEN_CONFIG: ImageGenConfig = {
     extraPrompt: '',
     naiPositivePrompt: DEFAULT_NAI_POSITIVE,
     naiNegativePrompt: DEFAULT_NAI_NEGATIVE,
+    naiSampler: 'k_euler',
+    naiSchedule: 'karras',
+    naiSteps: 28,
+    naiCfgScale: 5.5,
+    naiCfgRescale: 0,
+    naiSeed: 0,
+    naiVarietyBoost: false,
+    naiQualityToggle: true,
   },
   novelai: {
     requestMode: 'proxy',
@@ -177,7 +232,10 @@ export const DEFAULT_IMAGE_GEN_CONFIG: ImageGenConfig = {
     sampler: 'k_euler',
     schedule: 'karras',
     steps: 28,
-    cfgScale: 6,
+    cfgScale: 5.5,
+    cfgRescale: 0,
+    seed: 0,
+    varietyBoost: false,
     positivePrompt: DEFAULT_NAI_POSITIVE,
     negativePrompt: DEFAULT_NAI_NEGATIVE,
     qualityToggle: true,
@@ -185,6 +243,27 @@ export const DEFAULT_IMAGE_GEN_CONFIG: ImageGenConfig = {
     smeaDyn: false,
   },
 };
+
+function normalizePromptPresets(raw: unknown): ImageGenPromptPreset[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ImageGenPromptPreset[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Partial<ImageGenPromptPreset>;
+    const id = typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : '';
+    const name = typeof rec.name === 'string' && rec.name.trim() ? rec.name.trim() : '';
+    if (!id || !name) continue;
+    out.push({
+      id,
+      name,
+      style: rec.style === 'nai' ? 'nai' : 'natural',
+      positive: typeof rec.positive === 'string' ? rec.positive : '',
+      negative: typeof rec.negative === 'string' ? rec.negative : undefined,
+      updatedAt: typeof rec.updatedAt === 'number' && Number.isFinite(rec.updatedAt) ? rec.updatedAt : Date.now(),
+    });
+  }
+  return out;
+}
 
 export function normalizeImageGenConfig(raw?: Partial<ImageGenConfig> | null): ImageGenConfig {
   const base = DEFAULT_IMAGE_GEN_CONFIG;
@@ -198,6 +277,7 @@ export function normalizeImageGenConfig(raw?: Partial<ImageGenConfig> | null): I
     convertToJpeg: raw?.convertToJpeg === true,
     autoCleanupEnabled: raw?.autoCleanupEnabled === true,
     autoCleanupDays: typeof raw?.autoCleanupDays === 'number' && raw.autoCleanupDays > 0 ? Math.round(raw.autoCleanupDays) : 5,
+    promptPresets: normalizePromptPresets(raw?.promptPresets),
     openai: {
       requestMode: openaiRaw.requestMode === 'proxy' ? 'proxy' : 'direct',
       baseUrl: typeof openaiRaw.baseUrl === 'string' ? openaiRaw.baseUrl : base.openai.baseUrl,
@@ -209,8 +289,14 @@ export function normalizeImageGenConfig(raw?: Partial<ImageGenConfig> | null): I
       extraPrompt: typeof openaiRaw.extraPrompt === 'string' ? openaiRaw.extraPrompt : base.openai.extraPrompt,
       naiPositivePrompt: typeof openaiRaw.naiPositivePrompt === 'string' ? openaiRaw.naiPositivePrompt : base.openai.naiPositivePrompt,
       naiNegativePrompt: typeof openaiRaw.naiNegativePrompt === 'string' ? openaiRaw.naiNegativePrompt : base.openai.naiNegativePrompt,
+      naiSampler: typeof openaiRaw.naiSampler === 'string' ? openaiRaw.naiSampler : base.openai.naiSampler,
+      naiSchedule: typeof openaiRaw.naiSchedule === 'string' ? openaiRaw.naiSchedule : base.openai.naiSchedule,
       naiSteps: typeof openaiRaw.naiSteps === 'number' && Number.isFinite(openaiRaw.naiSteps) ? openaiRaw.naiSteps : undefined,
       naiCfgScale: typeof openaiRaw.naiCfgScale === 'number' && Number.isFinite(openaiRaw.naiCfgScale) ? openaiRaw.naiCfgScale : undefined,
+      naiCfgRescale: typeof openaiRaw.naiCfgRescale === 'number' && Number.isFinite(openaiRaw.naiCfgRescale) ? Math.max(0, Math.min(1, openaiRaw.naiCfgRescale)) : 0,
+      naiSeed: typeof openaiRaw.naiSeed === 'number' && Number.isFinite(openaiRaw.naiSeed) && openaiRaw.naiSeed >= 0 ? Math.floor(openaiRaw.naiSeed) : 0,
+      naiVarietyBoost: openaiRaw.naiVarietyBoost === true,
+      naiQualityToggle: typeof openaiRaw.naiQualityToggle === 'boolean' ? openaiRaw.naiQualityToggle : true,
     },
     novelai: {
       requestMode: naiRaw.requestMode === 'direct' || naiRaw.requestMode === 'custom' ? naiRaw.requestMode : 'proxy',
@@ -222,6 +308,9 @@ export function normalizeImageGenConfig(raw?: Partial<ImageGenConfig> | null): I
       schedule: typeof naiRaw.schedule === 'string' && naiRaw.schedule ? naiRaw.schedule : base.novelai.schedule,
       steps: typeof naiRaw.steps === 'number' && Number.isFinite(naiRaw.steps) ? Math.max(1, Math.min(50, Math.round(naiRaw.steps))) : base.novelai.steps,
       cfgScale: typeof naiRaw.cfgScale === 'number' && Number.isFinite(naiRaw.cfgScale) ? Math.max(1, Math.min(20, naiRaw.cfgScale)) : base.novelai.cfgScale,
+      cfgRescale: typeof naiRaw.cfgRescale === 'number' && Number.isFinite(naiRaw.cfgRescale) ? Math.max(0, Math.min(1, naiRaw.cfgRescale)) : 0,
+      seed: typeof naiRaw.seed === 'number' && Number.isFinite(naiRaw.seed) && naiRaw.seed >= 0 ? Math.floor(naiRaw.seed) : 0,
+      varietyBoost: naiRaw.varietyBoost === true,
       positivePrompt: typeof naiRaw.positivePrompt === 'string' ? naiRaw.positivePrompt : base.novelai.positivePrompt,
       negativePrompt: typeof naiRaw.negativePrompt === 'string' ? naiRaw.negativePrompt : base.novelai.negativePrompt,
       qualityToggle: typeof naiRaw.qualityToggle === 'boolean' ? naiRaw.qualityToggle : base.novelai.qualityToggle,

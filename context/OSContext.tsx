@@ -2823,15 +2823,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useEffect(() => {
     setActiveImageGenConfig(apiConfig.imageGen);
   }, [apiConfig.imageGen]);
-  // 启动时按需自动清理超过 5 天的 AI 生成图片（仅清理 type === 'generated_image'，绝不动用户发图）
+  // 启动且当前空间数据就绪后，按需自动清理超过 5 天的 AI 生成图片（仅清理 type === 'generated_image'，绝不动用户发图）
   const imageGenAutoCleanedRef = useRef(false);
   useEffect(() => {
-    if (imageGenAutoCleanedRef.current) return;
+    if (!isDataLoaded || imageGenAutoCleanedRef.current) return;
     if (!apiConfig.imageGen?.autoCleanupEnabled) return;
     imageGenAutoCleanedRef.current = true;
     const days = apiConfig.imageGen.autoCleanupDays || 5;
     void cleanupGeneratedImages({ mode: 'expired', days }).catch(() => {});
-  }, [apiConfig.imageGen?.autoCleanupEnabled, apiConfig.imageGen?.autoCleanupDays]);
+  }, [isDataLoaded, apiConfig.imageGen?.autoCleanupEnabled, apiConfig.imageGen?.autoCleanupDays]);
   // 鱼声 S3 表演指引同理：聊天 / 电话拼提示词时靠单例知道该给哪份指南。
   useEffect(() => {
     setFishS3Directions(fishS3DirectionsActive(apiConfig));

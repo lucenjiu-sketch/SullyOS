@@ -592,6 +592,22 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             </div>
                         )}
                     </ChatSettingsSection>
+                    {/* AI 生图（按角色单独开关 — 独立置顶卡片，点开聊天设置一眼可见） */}
+                    <div className="rounded-2xl border border-slate-100 bg-slate-50/70 px-4 py-3">
+                        <div className="flex justify-between items-center cursor-pointer" onClick={onToggleImageGen}>
+                            <div>
+                                <div className="text-xs font-bold text-slate-700 pointer-events-none">允许角色发图（AI 生图）</div>
+                                <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">
+                                    {imageGenGlobalEnabled
+                                        ? '开启后，角色会发出照片文字卡片，点开可生图、重 roll 或改提示词。'
+                                        : '需先在「设置 → AI 生图」开启总开关并配置接口后才会生效。'}
+                                </p>
+                            </div>
+                            <div className={`w-10 h-6 shrink-0 ml-3 rounded-full p-1 transition-colors flex items-center ${imageGenEnabled ? 'bg-emerald-400' : 'bg-slate-200'}`}>
+                                <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${imageGenEnabled ? 'translate-x-4' : ''}`}></div>
+                            </div>
+                        </div>
+                    </div>
                     <ChatSettingsSection title="翻译与语音" summary="消息语言、语音与自动播放">
                         {/* Translation Settings */}
                         <div className="pt-2 border-t border-slate-100">
@@ -626,21 +642,6 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                     </div>
                                 </div>
                             )}
-                        </div>
-
-                        {/* AI 生图（按角色单独开关） */}
-                        <div className="pt-2 border-t border-slate-100">
-                            <div className="flex justify-between items-center cursor-pointer" onClick={onToggleImageGen}>
-                                <label className="text-xs font-bold text-slate-400 uppercase pointer-events-none">允许角色发图</label>
-                                <div className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${imageGenEnabled ? 'bg-emerald-400' : 'bg-slate-200'}`}>
-                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${imageGenEnabled ? 'translate-x-4' : ''}`}></div>
-                                </div>
-                            </div>
-                            <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
-                                {imageGenGlobalEnabled
-                                    ? '开启后，角色可以发送照片文字卡片，点开可生图、重 roll 或改提示词。'
-                                    : '需先在「设置 → AI 生图」开启总开关并配置接口后才会生效。'}
-                            </p>
                         </div>
 
                         {/* Voice TTS */}

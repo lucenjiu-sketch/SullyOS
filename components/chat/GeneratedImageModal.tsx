@@ -80,6 +80,7 @@ const GeneratedImageModal: React.FC<GeneratedImageModalProps> = ({
         blob,
         fileName,
         shareTitle: '保存生成的图片',
+        preferDownloadOnWeb: true,
       });
       if (outcome === 'downloaded') addToast('原图已开始下载', 'success');
       else if (outcome === 'shared') addToast('已调起系统保存/分享', 'success');
@@ -314,9 +315,13 @@ const GeneratedImageModal: React.FC<GeneratedImageModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  void onSelectActive(safeViewIndex);
-                  addToast('已设为当前展示图片', 'success');
+                onClick={async () => {
+                  try {
+                    await onSelectActive(safeViewIndex);
+                    addToast('已设为当前展示图片', 'success');
+                  } catch (err: any) {
+                    addToast(err?.message || '切换展示图片失败，请重试', 'error');
+                  }
                 }}
                 className={`rounded-full px-4 py-2 text-xs font-semibold flex items-center gap-1.5 transition ${
                   safeViewIndex === activeIndex

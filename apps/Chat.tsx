@@ -59,7 +59,7 @@ import { isLuckinConfigured } from '../utils/luckinMcpClient';
 import { isLuckinActivatedInMessages, LUCKIN_ACTIVATE_TRIGGER, LUCKIN_DEACTIVATE_TRIGGER } from '../utils/luckinToolBridge';
 import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
 import GeneratedImageModal from '../components/chat/GeneratedImageModal';
-import { generateAndStoreImage } from '../utils/imageGen';
+import { generateAndStoreImage, selectAutoGenerateCandidateIds, type AutoGenTrackerState } from '../utils/imageGen';
 import { deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import type { GeneratedImageMeta } from '../utils/imageGenTypes';
 import McdMiniApp from '../components/mcd/McdMiniApp';
@@ -943,8 +943,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // --- AI 生图：点击生图 / 重 roll（保留旧图）/ 改词 / 切封面 / 删单张 / 可选自动生图 ---
     const [activeGenImageMsgId, setActiveGenImageMsgId] = useState<number | null>(null);
     const [generatingImageMsgIds, setGeneratingImageMsgIds] = useState<Record<number, boolean>>({});
-    const autoGenImageSeenRef = useRef<Set<number>>(new Set());
-    const genImageInitializedCharRef = useRef<string | null>(null);
+    const autoGenTrackerRef = useRef<AutoGenTrackerState>({ initializedForCharId: null, seenIds: new Set() });
 
     const activeGenImageMsg = useMemo(
         () => (activeGenImageMsgId != null ? messages.find((m) => m.id === activeGenImageMsgId) || null : null),
@@ -1101,30 +1100,23 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         addToast('已删除该张图片', 'info');
     }, [addToast]);
 
-    // 可选自动生图：默认关闭。仅对当前聊天里新收到的 generated_image 触发，不会翻旧历史批量画图。
+    // 可选自动生图：默认关闭。严格等待当前角色的历史加载完成（historyLoadedFor === char.id），
+    // 且只对最近 60 秒内新收到的未生图卡片触发，绝不会把旧聊天记录当成新消息批量扣额度。
     useEffect(() => {
-        if (!char?.id) return;
-        if (genImageInitializedCharRef.current !== char.id) {
-            genImageInitializedCharRef.current = char.id;
-            autoGenImageSeenRef.current = new Set(messages.filter((m) => m.type === 'generated_image').map((m) => m.id));
-            return;
+        const autoGenActive = Boolean(
+            apiConfig.imageGen?.enabled && apiConfig.imageGen?.autoGenerate && char?.imageGenEnabled,
+        );
+        const candidates = selectAutoGenerateCandidateIds({
+            tracker: autoGenTrackerRef.current,
+            charId: char?.id,
+            historyLoadedFor,
+            autoGenActive,
+            messages,
+        });
+        for (const msgId of candidates) {
+            void handleGenerateImageForMessage(msgId);
         }
-        if (!apiConfig.imageGen?.enabled || !apiConfig.imageGen?.autoGenerate || !char.imageGenEnabled) {
-            for (const m of messages) {
-                if (m.type === 'generated_image') autoGenImageSeenRef.current.add(m.id);
-            }
-            return;
-        }
-        for (const m of messages) {
-            if (m.type !== 'generated_image') continue;
-            if (autoGenImageSeenRef.current.has(m.id)) continue;
-            autoGenImageSeenRef.current.add(m.id);
-            const imgs = m.metadata?.generatedImage?.images;
-            if (!Array.isArray(imgs) || imgs.length === 0) {
-                void handleGenerateImageForMessage(m.id);
-            }
-        }
-    }, [messages, char?.id, char?.imageGenEnabled, apiConfig.imageGen?.enabled, apiConfig.imageGen?.autoGenerate, handleGenerateImageForMessage]);
+    }, [messages, char?.id, char?.imageGenEnabled, historyLoadedFor, apiConfig.imageGen?.enabled, apiConfig.imageGen?.autoGenerate, handleGenerateImageForMessage]);
 
     // --- Auto-TTS: when chatVoiceEnabled, auto-generate voice when AI uses <语音> tag ---
     // Scans ALL recent assistant messages (not just the last one) because chunkText

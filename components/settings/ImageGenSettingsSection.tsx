@@ -20,6 +20,8 @@ import {
   OPENAI_IMAGE_QUALITIES,
   OPENAI_IMAGE_SIZES,
   type ImageGenConfig,
+  type ImageGenPromptPreset,
+  type ImageGenPromptStyle,
 } from '../../utils/imageGenTypes';
 
 interface ImageGenSettingsSectionProps {
@@ -58,6 +60,114 @@ const SwitchPill: React.FC<{ checked: boolean; onChange: (next: boolean) => void
   </button>
 );
 
+interface PromptPresetBarProps {
+  style: ImageGenPromptStyle;
+  presets: ImageGenPromptPreset[];
+  selectedPresetId: string;
+  onSelectPreset: (presetId: string) => void;
+  onSaveAsNew: (name: string) => void;
+  onUpdateSelected: () => void;
+  onDeleteSelected: () => void;
+}
+
+const PromptPresetBar: React.FC<PromptPresetBarProps> = ({
+  style,
+  presets,
+  selectedPresetId,
+  onSelectPreset,
+  onSaveAsNew,
+  onUpdateSelected,
+  onDeleteSelected,
+}) => {
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState('');
+  const filtered = presets.filter((p) => p.style === style);
+  const active = filtered.find((p) => p.id === selectedPresetId);
+
+  const handleConfirmCreate = () => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    onSaveAsNew(trimmed);
+    setNewName('');
+    setCreating(false);
+  };
+
+  return (
+    <div className="rounded-xl bg-white/90 border border-slate-200/80 p-2.5 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold text-slate-600">
+          提示词预设（{style === 'nai' ? 'NAI 英文标签' : '通用 / GPT'}）
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCreating((v) => !v)}
+            className="rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-1 text-[11px] font-semibold text-emerald-700"
+          >
+            {creating ? '取消' : '+ 存为预设'}
+          </button>
+          {active && (
+            <>
+              <button
+                type="button"
+                onClick={onUpdateSelected}
+                className="rounded-lg bg-slate-100 hover:bg-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700"
+              >
+                更新
+              </button>
+              <button
+                type="button"
+                onClick={onDeleteSelected}
+                className="rounded-lg bg-rose-50 hover:bg-rose-100 px-2 py-1 text-[11px] font-medium text-rose-600"
+              >
+                删除
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      <select
+        value={active ? active.id : ''}
+        onChange={(e) => onSelectPreset(e.target.value)}
+        className="w-full rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700"
+      >
+        <option value="">
+          {filtered.length > 0 ? `选择已保存预设（共 ${filtered.length} 个）…` : '暂无预设，填好词后点「+ 存为预设」'}
+        </option>
+        {filtered.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+
+      {creating && (
+        <div className="flex gap-1.5 pt-0.5">
+          <input
+            type="text"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleConfirmCreate();
+            }}
+            placeholder="给这套预设起个名字，如 日系厚涂 / Q版…"
+            className="flex-1 min-w-0 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800"
+          />
+          <button
+            type="button"
+            disabled={!newName.trim()}
+            onClick={handleConfirmCreate}
+            className="shrink-0 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
+          >
+            保存
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
   apiConfig,
   updateApiConfig,
@@ -65,6 +175,7 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
 }) => {
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
   const [draft, setDraft] = useState<ImageGenConfig>(() => normalizeImageGenConfig(apiConfig.imageGen));
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('');
   const [fetchedModels, setFetchedModels] = useState<string[]>([]);
   const [fetchingModels, setFetchingModels] = useState(false);
   const [verifyingToken, setVerifyingToken] = useState(false);
@@ -109,33 +220,130 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
     commit(next);
   };
 
-  const patchOpenAi = (patch: Partial<ImageGenConfig['openai']>, immediateSave = false) => {
+  const patchOpenAi = (patch: Partial<ImageGenConfig['openai']>) => {
     const next = normalizeImageGenConfig({
       ...draft,
       openai: { ...draft.openai, ...patch },
     });
     setDraft(next);
-    if (immediateSave) updateApiConfig({ imageGen: next });
   };
 
-  const patchNovelAi = (patch: Partial<ImageGenConfig['novelai']>, immediateSave = false) => {
+  const patchNovelAi = (patch: Partial<ImageGenConfig['novelai']>) => {
     const next = normalizeImageGenConfig({
       ...draft,
       novelai: { ...draft.novelai, ...patch },
     });
     setDraft(next);
-    if (immediateSave) updateApiConfig({ imageGen: next });
   };
 
   const handleSave = () => {
     commit(normalizeImageGenConfig(draft), 'AI 生图配置已保存');
   };
 
+  // --- 提示词预设管理 ---
+  const currentPromptStyle: ImageGenPromptStyle =
+    draft.provider === 'novelai' ? 'nai' : draft.openai.promptStyle;
+
+  const readCurrentPromptPair = (): { positive: string; negative?: string } => {
+    if (draft.provider === 'novelai') {
+      return { positive: draft.novelai.positivePrompt, negative: draft.novelai.negativePrompt };
+    }
+    if (draft.openai.promptStyle === 'nai') {
+      return { positive: draft.openai.naiPositivePrompt, negative: draft.openai.naiNegativePrompt };
+    }
+    return { positive: draft.openai.extraPrompt };
+  };
+
+  const applyPromptPairToDraft = (pair: { positive: string; negative?: string }) => {
+    if (draft.provider === 'novelai') {
+      patchNovelAi({
+        positivePrompt: pair.positive,
+        ...(typeof pair.negative === 'string' ? { negativePrompt: pair.negative } : {}),
+      });
+    } else if (draft.openai.promptStyle === 'nai') {
+      patchOpenAi({
+        naiPositivePrompt: pair.positive,
+        ...(typeof pair.negative === 'string' ? { naiNegativePrompt: pair.negative } : {}),
+      });
+    } else {
+      patchOpenAi({ extraPrompt: pair.positive });
+    }
+  };
+
+  const handleSelectPreset = (presetId: string) => {
+    setSelectedPresetId(presetId);
+    const found = draft.promptPresets.find((p) => p.id === presetId);
+    if (!found) return;
+    applyPromptPairToDraft({ positive: found.positive, negative: found.negative });
+    addToast(`已套用预设「${found.name}」（点「保存生图配置」正式保存）`, 'info');
+  };
+
+  const handleSaveAsNewPreset = (name: string) => {
+    const pair = readCurrentPromptPair();
+    const entry: ImageGenPromptPreset = {
+      id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      style: currentPromptStyle,
+      positive: pair.positive,
+      negative: pair.negative,
+      updatedAt: Date.now(),
+    };
+    const nextPresets = [...draft.promptPresets, entry];
+    const nextSaved = normalizeImageGenConfig({
+      ...(apiConfig.imageGen || draft),
+      promptPresets: nextPresets,
+    });
+    updateApiConfig({ imageGen: nextSaved });
+    setDraft((prev) => ({ ...prev, promptPresets: nextPresets }));
+    setSelectedPresetId(entry.id);
+    addToast(`已保存预设「${name}」`, 'success');
+  };
+
+  const handleUpdateSelectedPreset = () => {
+    const target = draft.promptPresets.find((p) => p.id === selectedPresetId);
+    if (!target) return;
+    const pair = readCurrentPromptPair();
+    const nextPresets = draft.promptPresets.map((p) =>
+      p.id === selectedPresetId
+        ? { ...p, positive: pair.positive, negative: pair.negative, updatedAt: Date.now() }
+        : p,
+    );
+    const nextSaved = normalizeImageGenConfig({
+      ...(apiConfig.imageGen || draft),
+      promptPresets: nextPresets,
+    });
+    updateApiConfig({ imageGen: nextSaved });
+    setDraft((prev) => ({ ...prev, promptPresets: nextPresets }));
+    addToast(`已更新预设「${target.name}」`, 'success');
+  };
+
+  const handleDeleteSelectedPreset = async () => {
+    const target = draft.promptPresets.find((p) => p.id === selectedPresetId);
+    if (!target) return;
+    const ok = await requestConfirm({
+      title: '删除提示词预设',
+      message: `确定删除预设「${target.name}」吗？当前输入框里的词不会被清空。`,
+      confirmText: '删除',
+      cancelText: '取消',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    const nextPresets = draft.promptPresets.filter((p) => p.id !== selectedPresetId);
+    const nextSaved = normalizeImageGenConfig({
+      ...(apiConfig.imageGen || draft),
+      promptPresets: nextPresets,
+    });
+    updateApiConfig({ imageGen: nextSaved });
+    setDraft((prev) => ({ ...prev, promptPresets: nextPresets }));
+    setSelectedPresetId('');
+    addToast(`已删除预设「${target.name}」`, 'info');
+  };
+
+  // --- 拉取模型 / 验证 Token / 测试生图：仅使用当前草稿，不偷偷持久化未提交配置 ---
   const handleFetchModels = async () => {
-    commit(normalizeImageGenConfig(draft));
     setFetchingModels(true);
     try {
-      const list = await fetchOpenAiImageModels(draft.openai);
+      const list = await fetchOpenAiImageModels(normalizeImageGenConfig(draft).openai);
       setFetchedModels(list);
       addToast(`已拉取 ${list.length} 个模型`, 'success');
     } catch (err: any) {
@@ -146,11 +354,10 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
   };
 
   const handleVerifyToken = async () => {
-    commit(normalizeImageGenConfig(draft));
     setVerifyingToken(true);
     setVerifyInfo('');
     try {
-      const res = await verifyNovelAiToken(draft.novelai);
+      const res = await verifyNovelAiToken(normalizeImageGenConfig(draft).novelai);
       const msg = `验证通过${typeof res.tier === 'number' ? `（订阅档位 ${res.tier}）` : ''}${
         typeof res.anlas === 'number' ? ` · 剩余点数 ${res.anlas}` : ''
       }`;
@@ -167,7 +374,6 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
 
   const handleTestGenerate = async () => {
     const normalized = normalizeImageGenConfig(draft);
-    commit(normalized);
     setTesting(true);
     setTestError('');
     if (testPreviewUrl) {
@@ -225,6 +431,9 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
     }
   };
 
+  const isCustomOpenAiSize = !OPENAI_IMAGE_SIZES.some((s) => s.value === draft.openai.size);
+  const isCustomNaiResolution = !NOVELAI_RESOLUTIONS.some((r) => r.value === draft.novelai.resolution);
+
   return (
     <div className="space-y-4 text-slate-700">
       {/* 总开关 */}
@@ -263,7 +472,10 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
         <label className="block text-xs font-semibold text-slate-600">生图提供方 / 引擎</label>
         <select
           value={draft.provider}
-          onChange={(e) => patchTop({ provider: e.target.value === 'novelai' ? 'novelai' : 'openai' })}
+          onChange={(e) => {
+            setSelectedPresetId('');
+            patchTop({ provider: e.target.value === 'novelai' ? 'novelai' : 'openai' });
+          }}
           className="w-full rounded-xl bg-slate-100/90 border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-400/50"
         >
           <option value="openai">OpenAI 兼容（通用模型 / GPT / Flux / 中转站 NAI）</option>
@@ -278,7 +490,7 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
             <label className="block text-xs font-medium text-slate-500">请求方式</label>
             <select
               value={draft.openai.requestMode}
-              onChange={(e) => patchOpenAi({ requestMode: e.target.value === 'proxy' ? 'proxy' : 'direct' }, true)}
+              onChange={(e) => patchOpenAi({ requestMode: e.target.value === 'proxy' ? 'proxy' : 'direct' })}
               className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
             >
               <option value="direct">浏览器直连（需接口允许 CORS 跨域）</option>
@@ -291,7 +503,10 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => patchOpenAi({ promptStyle: 'natural' }, true)}
+                onClick={() => {
+                  setSelectedPresetId('');
+                  patchOpenAi({ promptStyle: 'natural' });
+                }}
                 className={`rounded-xl px-3 py-2 text-xs font-semibold border transition ${
                   draft.openai.promptStyle === 'natural'
                     ? 'bg-emerald-50 border-emerald-400 text-emerald-700'
@@ -302,7 +517,10 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => patchOpenAi({ promptStyle: 'nai' }, true)}
+                onClick={() => {
+                  setSelectedPresetId('');
+                  patchOpenAi({ promptStyle: 'nai' });
+                }}
                 className={`rounded-xl px-3 py-2 text-xs font-semibold border transition ${
                   draft.openai.promptStyle === 'nai'
                     ? 'bg-emerald-50 border-emerald-400 text-emerald-700'
@@ -343,7 +561,7 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
                 type="text"
                 value={draft.openai.model}
                 onChange={(e) => patchOpenAi({ model: e.target.value })}
-                placeholder="例如 gpt-image-1 / flux / nai-diffusion-4"
+                placeholder="例如 gpt-image-1 / flux / nai-diffusion-4-5-full"
                 className="flex-1 min-w-0 rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
               />
               <button
@@ -359,7 +577,7 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
               <select
                 value={fetchedModels.includes(draft.openai.model) ? draft.openai.model : ''}
                 onChange={(e) => {
-                  if (e.target.value) patchOpenAi({ model: e.target.value }, true);
+                  if (e.target.value) patchOpenAi({ model: e.target.value });
                 }}
                 className="w-full mt-1.5 rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs text-slate-700"
               >
@@ -377,8 +595,14 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
             <div className="space-y-1">
               <label className="block text-xs font-medium text-slate-500">尺寸</label>
               <select
-                value={draft.openai.size}
-                onChange={(e) => patchOpenAi({ size: e.target.value }, true)}
+                value={isCustomOpenAiSize ? '__custom__' : draft.openai.size}
+                onChange={(e) => {
+                  if (e.target.value === '__custom__') {
+                    if (!isCustomOpenAiSize) patchOpenAi({ size: '640x960' });
+                  } else {
+                    patchOpenAi({ size: e.target.value });
+                  }
+                }}
                 className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
               >
                 {OPENAI_IMAGE_SIZES.map((s) => (
@@ -386,13 +610,23 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
                     {s.label}
                   </option>
                 ))}
+                <option value="__custom__">自定义尺寸…</option>
               </select>
+              {isCustomOpenAiSize && (
+                <input
+                  type="text"
+                  value={draft.openai.size}
+                  onChange={(e) => patchOpenAi({ size: e.target.value })}
+                  placeholder="宽x高，如 640x960"
+                  className="w-full mt-1 rounded-xl bg-white border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800"
+                />
+              )}
             </div>
             <div className="space-y-1">
               <label className="block text-xs font-medium text-slate-500">质量</label>
               <select
                 value={draft.openai.quality}
-                onChange={(e) => patchOpenAi({ quality: e.target.value }, true)}
+                onChange={(e) => patchOpenAi({ quality: e.target.value })}
                 className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
               >
                 {OPENAI_IMAGE_QUALITIES.map((q) => (
@@ -403,6 +637,17 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
               </select>
             </div>
           </div>
+
+          {/* 提示词预设栏 */}
+          <PromptPresetBar
+            style={draft.openai.promptStyle}
+            presets={draft.promptPresets}
+            selectedPresetId={selectedPresetId}
+            onSelectPreset={handleSelectPreset}
+            onSaveAsNew={handleSaveAsNewPreset}
+            onUpdateSelected={handleUpdateSelectedPreset}
+            onDeleteSelected={handleDeleteSelectedPreset}
+          />
 
           {draft.openai.promptStyle === 'natural' ? (
             <div className="space-y-1">
@@ -439,9 +684,42 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
                   className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs leading-relaxed text-slate-800"
                 />
               </div>
+
+              {/* 中转站 NAI 完整采样参数 */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-500">步数（可选，留空不传）</label>
+                  <label className="block text-xs font-medium text-slate-500">采样器 (Sampler)</label>
+                  <select
+                    value={draft.openai.naiSampler || 'k_euler'}
+                    onChange={(e) => patchOpenAi({ naiSampler: e.target.value })}
+                    className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
+                  >
+                    {NOVELAI_SAMPLERS.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-slate-500">噪声表 (Noise Schedule)</label>
+                  <select
+                    value={draft.openai.naiSchedule || 'karras'}
+                    onChange={(e) => patchOpenAi({ naiSchedule: e.target.value })}
+                    className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
+                  >
+                    {NOVELAI_SCHEDULES.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-slate-500">步数 (Steps)</label>
                   <input
                     type="number"
                     min={1}
@@ -450,12 +728,12 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
                     onChange={(e) =>
                       patchOpenAi({ naiSteps: e.target.value ? Number(e.target.value) : undefined })
                     }
-                    placeholder="例如 28"
+                    placeholder="28"
                     className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-500">CFG（可选，留空不传）</label>
+                  <label className="block text-xs font-medium text-slate-500">Scale (提示词相关性)</label>
                   <input
                     type="number"
                     min={1}
@@ -465,10 +743,56 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
                     onChange={(e) =>
                       patchOpenAi({ naiCfgScale: e.target.value ? Number(e.target.value) : undefined })
                     }
-                    placeholder="例如 6"
+                    placeholder="5.5"
                     className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
                   />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-slate-500">Rescale (相关性调整)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={draft.openai.naiCfgRescale ?? 0}
+                    onChange={(e) => patchOpenAi({ naiCfgRescale: Number(e.target.value) || 0 })}
+                    className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-medium text-slate-500">种子 (0 = 随机)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={draft.openai.naiSeed ?? 0}
+                    onChange={(e) => patchOpenAi({ naiSeed: Math.max(0, Number(e.target.value) || 0) })}
+                    className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.openai.naiVarietyBoost === true}
+                    onChange={(e) => patchOpenAi({ naiVarietyBoost: e.target.checked })}
+                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  Variety Boost（画面多样性）
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.openai.naiQualityToggle !== false}
+                    onChange={(e) => patchOpenAi({ naiQualityToggle: e.target.checked })}
+                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  启用质量词 (Quality+)
+                </label>
               </div>
             </div>
           )}
@@ -484,10 +808,7 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
               value={draft.novelai.requestMode}
               onChange={(e) => {
                 const v = e.target.value;
-                patchNovelAi(
-                  { requestMode: v === 'direct' || v === 'custom' ? v : 'proxy' },
-                  true,
-                );
+                patchNovelAi({ requestMode: v === 'direct' || v === 'custom' ? v : 'proxy' });
               }}
               className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
             >
@@ -544,7 +865,7 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
                   : '__custom__'
               }
               onChange={(e) => {
-                if (e.target.value !== '__custom__') patchNovelAi({ model: e.target.value }, true);
+                if (e.target.value !== '__custom__') patchNovelAi({ model: e.target.value });
               }}
               className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
             >
@@ -569,8 +890,14 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
           <div className="space-y-1">
             <label className="block text-xs font-medium text-slate-500">分辨率 (Resolution)</label>
             <select
-              value={draft.novelai.resolution}
-              onChange={(e) => patchNovelAi({ resolution: e.target.value }, true)}
+              value={isCustomNaiResolution ? '__custom__' : draft.novelai.resolution}
+              onChange={(e) => {
+                if (e.target.value === '__custom__') {
+                  if (!isCustomNaiResolution) patchNovelAi({ resolution: '640x960' });
+                } else {
+                  patchNovelAi({ resolution: e.target.value });
+                }
+              }}
               className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
             >
               {NOVELAI_RESOLUTIONS.map((r) => (
@@ -578,7 +905,17 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
                   {r.label}
                 </option>
               ))}
+              <option value="__custom__">自定义分辨率…</option>
             </select>
+            {isCustomNaiResolution && (
+              <input
+                type="text"
+                value={draft.novelai.resolution}
+                onChange={(e) => patchNovelAi({ resolution: e.target.value })}
+                placeholder="宽x高，如 640x960"
+                className="w-full mt-1 rounded-xl bg-white border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800"
+              />
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -586,7 +923,7 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
               <label className="block text-xs font-medium text-slate-500">采样器 (Sampler)</label>
               <select
                 value={draft.novelai.sampler}
-                onChange={(e) => patchNovelAi({ sampler: e.target.value }, true)}
+                onChange={(e) => patchNovelAi({ sampler: e.target.value })}
                 className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
               >
                 {NOVELAI_SAMPLERS.map((s) => (
@@ -597,10 +934,10 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
               </select>
             </div>
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-500">调度器 (Schedule)</label>
+              <label className="block text-xs font-medium text-slate-500">噪声表 (Noise Schedule)</label>
               <select
                 value={draft.novelai.schedule}
-                onChange={(e) => patchNovelAi({ schedule: e.target.value }, true)}
+                onChange={(e) => patchNovelAi({ schedule: e.target.value })}
                 className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
               >
                 {NOVELAI_SCHEDULES.map((s) => (
@@ -614,7 +951,7 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-500">步数 (Steps: {draft.novelai.steps})</label>
+              <label className="block text-xs font-medium text-slate-500">步数 (Steps)</label>
               <input
                 type="number"
                 min={1}
@@ -625,20 +962,54 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
               />
             </div>
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-500">
-                提示词相关度 (CFG: {draft.novelai.cfgScale})
-              </label>
+              <label className="block text-xs font-medium text-slate-500">Scale (提示词相关性)</label>
               <input
                 type="number"
                 min={1}
                 max={20}
                 step={0.5}
                 value={draft.novelai.cfgScale}
-                onChange={(e) => patchNovelAi({ cfgScale: Number(e.target.value) || 6 })}
+                onChange={(e) => patchNovelAi({ cfgScale: Number(e.target.value) || 5.5 })}
                 className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
               />
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-slate-500">Rescale (相关性调整)</label>
+              <input
+                type="number"
+                min={0}
+                max={1}
+                step={0.05}
+                value={draft.novelai.cfgRescale}
+                onChange={(e) => patchNovelAi({ cfgRescale: Number(e.target.value) || 0 })}
+                className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-slate-500">种子 (0 = 随机)</label>
+              <input
+                type="number"
+                min={0}
+                value={draft.novelai.seed}
+                onChange={(e) => patchNovelAi({ seed: Math.max(0, Number(e.target.value) || 0) })}
+                className="w-full rounded-xl bg-white border border-slate-200 px-3 py-2 text-sm text-slate-800"
+              />
+            </div>
+          </div>
+
+          {/* 提示词预设栏 */}
+          <PromptPresetBar
+            style="nai"
+            presets={draft.promptPresets}
+            selectedPresetId={selectedPresetId}
+            onSelectPreset={handleSelectPreset}
+            onSaveAsNew={handleSaveAsNewPreset}
+            onUpdateSelected={handleUpdateSelectedPreset}
+            onDeleteSelected={handleDeleteSelectedPreset}
+          />
 
           <div className="space-y-1">
             <label className="block text-xs font-medium text-slate-500">
@@ -662,12 +1033,21 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
             />
           </div>
 
-          <div className="flex items-center gap-5 pt-1">
+          <div className="flex flex-wrap items-center gap-4 pt-1">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.novelai.varietyBoost}
+                onChange={(e) => patchNovelAi({ varietyBoost: e.target.checked })}
+                className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+              Variety Boost（画面多样性）
+            </label>
             <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={draft.novelai.qualityToggle}
-                onChange={(e) => patchNovelAi({ qualityToggle: e.target.checked }, true)}
+                onChange={(e) => patchNovelAi({ qualityToggle: e.target.checked })}
                 className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
               />
               启用质量词 (Quality+)
@@ -676,7 +1056,7 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
               <input
                 type="checkbox"
                 checked={draft.novelai.smea}
-                onChange={(e) => patchNovelAi({ smea: e.target.checked }, true)}
+                onChange={(e) => patchNovelAi({ smea: e.target.checked })}
                 className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
               />
               启用 SMEA (V3)
@@ -686,22 +1066,27 @@ const ImageGenSettingsSection: React.FC<ImageGenSettingsSectionProps> = ({
       )}
 
       {/* 保存与测试按钮 */}
-      <div className="flex gap-2.5">
-        <button
-          type="button"
-          onClick={handleSave}
-          className="flex-1 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white py-2.5 text-sm font-semibold transition"
-        >
-          保存生图配置
-        </button>
-        <button
-          type="button"
-          disabled={testing}
-          onClick={handleTestGenerate}
-          className="flex-1 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white py-2.5 text-sm font-semibold transition disabled:opacity-50"
-        >
-          {testing ? '正在测试生图…' : '测试生图'}
-        </button>
+      <div className="space-y-1.5">
+        <div className="flex gap-2.5">
+          <button
+            type="button"
+            onClick={handleSave}
+            className="flex-1 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white py-2.5 text-sm font-semibold transition"
+          >
+            保存生图配置
+          </button>
+          <button
+            type="button"
+            disabled={testing}
+            onClick={handleTestGenerate}
+            className="flex-1 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white py-2.5 text-sm font-semibold transition disabled:opacity-50"
+          >
+            {testing ? '正在测试生图…' : '测试生图'}
+          </button>
+        </div>
+        <div className="text-[11px] text-slate-400 text-center">
+          「测试生图 / 拉取模型 / 验证 Token」仅用当前草稿测试，满意后再点「保存生图配置」正式保存。
+        </div>
       </div>
 
       {testError && (
