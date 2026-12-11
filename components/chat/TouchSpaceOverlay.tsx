@@ -131,6 +131,7 @@ function pressureOf(e: PointerEvent): number {
 interface SurfaceHandle {
   setEffect: (e: TouchEffectId) => void;
   setMap: (m: TouchMapId) => void;
+  setSubtle: (s: boolean) => void;
   setPause: (ms: number | null) => void;
   flush: () => string | null;
   clear: () => void;
@@ -194,6 +195,7 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
     const initial = prefsRef.current;
     let mode = initial.effect === 'skin' ? 1 : 0;
     let currentMap: TouchMapId = initial.map;
+    let currentSubtle = initial.lowerSubtle;
     let pauseMs: number | null = initial.realtime ? 2000 : null;
 
     const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -437,7 +439,7 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
       const batch = strokes;
       strokes = [];
       setStrokeCount(0);
-      const text = describeTouchBatch(batch, { w: W, h: H }, currentMap);
+      const text = describeTouchBatch(batch, { w: W, h: H }, currentMap, { subtle: currentSubtle });
       if (triggerRealtimeCallback && text) {
         onRealtimeBatchRef.current(text);
         flashNotice(`已触发发送（${batch.length} 笔）`);
@@ -542,6 +544,9 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
       setMap(m) {
         currentMap = m;
       },
+      setSubtle(s) {
+        currentSubtle = s;
+      },
       setPause(ms) {
         pauseMs = ms;
         if (pauseTimer !== null) {
@@ -589,6 +594,10 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
   useEffect(() => {
     surfaceRef.current?.setMap(prefs.map);
   }, [prefs.map]);
+
+  useEffect(() => {
+    surfaceRef.current?.setSubtle(prefs.lowerSubtle);
+  }, [prefs.lowerSubtle]);
 
   useEffect(() => {
     surfaceRef.current?.setPause(prefs.realtime ? 2000 : null);
@@ -715,6 +724,20 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
             <Lightning size={13} weight={prefs.realtime ? 'fill' : 'regular'} />
             <span>{prefs.realtime ? '实时 · 停手2秒自动发' : '实时：关'}</span>
           </button>
+
+          {prefs.map === 'lower' && (
+            <button
+              type="button"
+              onClick={() => updatePrefs({ lowerSubtle: !prefs.lowerSubtle })}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium backdrop-blur-md border shadow-sm active:scale-95 transition ${
+                prefs.lowerSubtle
+                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                  : 'bg-white/80 border-stone-300/70 text-stone-600'
+              }`}
+            >
+              <span>{prefs.lowerSubtle ? '隐晦模式：开' : '隐晦模式：关'}</span>
+            </button>
+          )}
         </div>
       </div>
 

@@ -83,4 +83,26 @@ describe('touchSpaceTranslate', () => {
     expect(parsed.touch).toBe('（她在摸你。）\n第一段。\n第二段。');
     expect(parsed.rest).toBe('');
   });
+
+  it('uses subtle euphemistic wording for lower map when subtle option is enabled', () => {
+    expect(touchPlace({ x: 200, y: 400 }, FRAME, 'lower', true)).toBe('你的顶端');
+    expect(touchPlace({ x: 200, y: 500 }, FRAME, 'lower', true)).toBe('你最敏感的地方');
+    expect(touchPlace({ x: 200, y: 620 }, FRAME, 'lower', true)).toBe('那处下方');
+
+    const verticalStroke: TouchStroke[] = [
+      {
+        samples: [
+          { x: 200, y: 600, t: 1.0, p: 0.4 },
+          { x: 200, y: 400, t: 1.5, p: 0.4 },
+        ],
+        start: 1.0,
+        end: 1.5,
+        ended: true,
+      },
+    ];
+    const packet = describeTouchBatch(verticalStroke, FRAME, 'lower', { subtle: true });
+    expect(packet).toContain('掌心贴着你');
+    expect(packet).toContain('顶端');
+    expect(packet).not.toMatch(/龟头|鸡巴|囊袋|撸/);
+  });
 });

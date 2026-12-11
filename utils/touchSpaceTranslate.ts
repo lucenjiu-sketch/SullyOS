@@ -30,6 +30,7 @@ export interface TouchSpacePrefs {
   effect: TouchEffectId;
   showGuides: boolean;
   realtime: boolean;
+  lowerSubtle: boolean;
 }
 
 export interface TouchZoneBand {
@@ -47,6 +48,7 @@ export const DEFAULT_TOUCH_SPACE_PREFS: TouchSpacePrefs = {
   effect: 'skin',
   showGuides: true,
   realtime: false,
+  lowerSubtle: true,
 };
 
 export const TOUCH_ZONE_BANDS: Record<TouchMapId, TouchZoneBand[]> = {
@@ -106,7 +108,7 @@ function trend(s: TouchSample[]): string {
   return tail - head > 0.15 ? '，越按越重' : head - tail > 0.15 ? '，越来越轻' : '';
 }
 
-export function touchPlace(p: { x: number; y: number }, f: TouchFrame, map: TouchMapId): string {
+export function touchPlace(p: { x: number; y: number }, f: TouchFrame, map: TouchMapId, subtle = false): string {
   const nx = (p.x - f.w / 2) / (f.w / 2);
   const ny = (p.y - f.h / 2) / (f.h / 2);
   const t = p.y / f.h;
@@ -117,7 +119,10 @@ export function touchPlace(p: { x: number; y: number }, f: TouchFrame, map: Touc
     if (t < 0.323) return c < 0.3 ? '你的肚子' : `你的${side}腰`;
     if (t < 0.452) return c < 0.25 ? '你的小腹' : `你的${side}胯骨`;
     if (t < 0.839) {
-      if (c < 0.14) return t < 0.532 ? '你的龟头' : t < 0.71 ? '你的鸡巴' : '你的囊袋';
+      if (c < 0.14) {
+        if (subtle) return t < 0.532 ? '你的顶端' : t < 0.71 ? '你最敏感的地方' : '那处下方';
+        return t < 0.532 ? '你的龟头' : t < 0.71 ? '你的鸡巴' : '你的囊袋';
+      }
       return c < 0.3 ? `你的${side}大腿内侧` : `你的${side}大腿`;
     }
     return c < 0.15 ? '你的腿根之间' : `你的${side}膝盖`;
@@ -150,6 +155,7 @@ function direction(a: { x: number; y: number }, b: { x: number; y: number }, map
 }
 
 const SHAFT = new Set(['你的龟头', '你的鸡巴', '你的囊袋']);
+const SHAFT_SUBTLE = new Set(['你的顶端', '你最敏感的地方', '那处下方']);
 
 function verticalStrokes(s: TouchSample[]): number {
   let flips = 0;
@@ -166,17 +172,18 @@ function verticalStrokes(s: TouchSample[]): number {
   return Math.floor((flips + 1) / 2) + 1;
 }
 
-function lowerSingle(st: TouchStroke, f: TouchFrame): string {
+function lowerSingle(st: TouchStroke, f: TouchFrame, subtle = false): string {
   const map: TouchMapId = 'lower';
   const s = st.samples;
   const first = s[0];
   const last = s[s.length - 1];
   const dur = st.end - st.start;
   const w = touchWeight(Math.max(...s.map(q => q.p)));
+  const centerSet = subtle ? SHAFT_SUBTLE : SHAFT;
   if (reach(s) < 12) {
-    if (st.continued) return `在${touchPlace(first, f, map)}${w}地按了${seconds(dur)}`;
-    if (dur < 0.35) return `在${touchPlace(first, f, map)}${w}地点了一下`;
-    return `在${touchPlace(first, f, map)}${w}地按住了${seconds(dur)}${trend(s)}`;
+    if (st.continued) return `在${touchPlace(first, f, map, subtle)}${w}地按了${seconds(dur)}`;
+    if (dur < 0.35) return `在${touchPlace(first, f, map, subtle)}${w}地点了一下`;
+    return `在${touchPlace(first, f, map, subtle)}${w}地按住了${seconds(dur)}${trend(s)}`;
   }
   const len = lengthOf(s);
   const chord = Math.hypot(last.x - first.x, last.y - first.y);
@@ -187,8 +194,8 @@ function lowerSingle(st: TouchStroke, f: TouchFrame): string {
   const bw = Math.max(...xs) - Math.min(...xs);
   const bh = Math.max(...ys) - Math.min(...ys);
   const round = Math.min(bw, bh) > 0.35 * Math.max(bw, bh);
-  const from = touchPlace(first, f, map);
-  const to = touchPlace(last, f, map);
+  const from = touchPlace(first, f, map, subtle);
+  const to = touchPlace(last, f, map, subtle);
   if (round && chord < len * 0.2 && len > 60) {
     return `在${from}${w}${pace ? '、' + pace.slice(0, -1) : ''}地画了一个圈`;
   }
@@ -199,13 +206,19 @@ function lowerSingle(st: TouchStroke, f: TouchFrame): string {
       ax += Math.abs(s[i].x - s[i - 1].x);
       ay += Math.abs(s[i].y - s[i - 1].y);
     }
-    if (SHAFT.has(from) && ay > ax) {
-      return `握着你的鸡巴${w}地${pace}上下撸了${count(verticalStrokes(s))}下`;
+    if (centerSet.has(from) && ay > ax) {
+      return subtle
+        ? `贴着那处${w}地${pace}上下摩挲了${count(verticalStrokes(s))}下`
+        : `握着你的鸡巴${w}地${pace}上下撸了${count(verticalStrokes(s))}下`;
     }
     return `在${from}一带${w}地来回抚了抚`;
   }
-  if (SHAFT.has(from) && SHAFT.has(to) && Math.abs(last.y - first.y) > 2 * Math.abs(last.x - first.x)) {
+  if (centerSet.has(from) && centerSet.has(to) && Math.abs(last.y - first.y) > 2 * Math.abs(last.x - first.x)) {
     const up = last.y < first.y;
+    if (subtle) {
+      const how = up && to === '你的顶端' ? '从下往上滑到顶端' : up ? '顺着敏感处往上轻抚' : '从上往下慢慢滑到底';
+      return `掌心贴着你${w}地${pace}${how}${trend(s)}`;
+    }
     const how = up && to === '你的龟头' ? '从根部往上撸到龟头' : up ? '顺着鸡巴往上撸' : '从上往下撸到根部';
     return `握着你${w}地${pace}${how}${trend(s)}`;
   }
@@ -213,7 +226,7 @@ function lowerSingle(st: TouchStroke, f: TouchFrame): string {
   return `${w}地从${from}${pace}抚到${to}${trend(s)}`;
 }
 
-function single(st: TouchStroke, f: TouchFrame, map: TouchMapId): string {
+function single(st: TouchStroke, f: TouchFrame, map: TouchMapId, subtle = false): string {
   const s = st.samples;
   const first = s[0];
   const last = s[s.length - 1];
@@ -222,7 +235,7 @@ function single(st: TouchStroke, f: TouchFrame, map: TouchMapId): string {
   const body = map === 'body';
   let text: string;
   if (map === 'lower') {
-    text = lowerSingle(st, f);
+    text = lowerSingle(st, f, subtle);
   } else if (reach(s) < 12) {
     if (dur < 0.35 && !st.continued) {
       text = body ? `指尖${w}地碰了一下${touchPlace(first, f, map)}` : `指尖${w}地落在${touchPlace(first, f, map)}`;
@@ -260,7 +273,7 @@ function single(st: TouchStroke, f: TouchFrame, map: TouchMapId): string {
   return text;
 }
 
-function multi(group: TouchStroke[], f: TouchFrame, map: TouchMapId): string {
+function multi(group: TouchStroke[], f: TouchFrame, map: TouchMapId, subtle = false): string {
   const fingers = count(group.length);
   const body = map === 'body';
   const w = touchWeight(Math.max(...group.flatMap(g => g.samples.map(q => q.p))));
@@ -278,39 +291,45 @@ function multi(group: TouchStroke[], f: TouchFrame, map: TouchMapId): string {
     const how = speed < 250 ? '慢慢' : speed > 900 ? '一下子' : '';
     if (map === 'lower') {
       if (after > before * 1.3) {
-        const at = touchPlace({ x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2 }, f, map);
+        const at = touchPlace({ x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2 }, f, map, subtle);
         return `${fingers}根手指并拢${w}地按在${at}，然后${how}张开，指尖贴着往两边滑开`;
       }
       if (after < before * 0.75) {
-        const at = touchPlace({ x: (a1.x + b1.x) / 2, y: (a1.y + b1.y) / 2 }, f, map);
+        const at = touchPlace({ x: (a1.x + b1.x) / 2, y: (a1.y + b1.y) / 2 }, f, map, subtle);
         return `${fingers}根手指从两边${w}地贴上${at}，${how}往中间合拢，${how === '一下子' ? '指尖一下子碰在一起' : '指尖一点点靠在一起'}`;
       }
-      return `${fingers}根手指一起${w}地从${touchPlace(a0, f, map)}${direction(a0, a1, map)}抚过去`;
+      return `${fingers}根手指一起${w}地从${touchPlace(a0, f, map, subtle)}${direction(a0, a1, map)}抚过去`;
     }
     if (after > before * 1.3) {
-      const at = touchPlace({ x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2 }, f, map);
+      const at = touchPlace({ x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2 }, f, map, subtle);
       return body
         ? `${fingers}根手指并拢${w}地贴在${at}，然后${how}张开，指尖顺着往两边抚开`
         : `${fingers}根手指并拢${w}地贴在${at}，然后${how}张开，指尖贴着你往两边滑开`;
     }
     if (after < before * 0.75) {
-      const at = touchPlace({ x: (a1.x + b1.x) / 2, y: (a1.y + b1.y) / 2 }, f, map);
+      const at = touchPlace({ x: (a1.x + b1.x) / 2, y: (a1.y + b1.y) / 2 }, f, map, subtle);
       return body
         ? `${fingers}根手指从两边${w}地贴上${at}，${how}往中间合拢，把那里轻轻拢在指尖之间`
         : `${fingers}根手指从两边${w}地贴上${at}，${how}往中间合拢，指尖贴着你一点点滑近`;
     }
     return body
-      ? `${fingers}根手指并在一起，${w}地从${touchPlace(a0, f, map)}${direction(a0, a1, map)}抚过去`
-      : `${fingers}根手指并在一起贴着你，${w}地从${touchPlace(a0, f, map)}${direction(a0, a1, map)}滑过去`;
+      ? `${fingers}根手指并在一起，${w}地从${touchPlace(a0, f, map, subtle)}${direction(a0, a1, map)}抚过去`
+      : `${fingers}根手指并在一起贴着你，${w}地从${touchPlace(a0, f, map, subtle)}${direction(a0, a1, map)}滑过去`;
   }
   const dur = Math.max(...group.map(g => g.end)) - Math.min(...group.map(g => g.start));
   if (map === 'lower') {
-    return `${fingers}根手指同时${w}地按在${touchPlace(group[0].samples[0], f, map)}，按了${seconds(dur)}`;
+    return `${fingers}根手指同时${w}地按在${touchPlace(group[0].samples[0], f, map, subtle)}，按了${seconds(dur)}`;
   }
-  return `${fingers}根手指一起${w}地贴在${touchPlace(group[0].samples[0], f, map)}，贴了${seconds(dur)}`;
+  return `${fingers}根手指一起${w}地贴在${touchPlace(group[0].samples[0], f, map, subtle)}，贴了${seconds(dur)}`;
 }
 
-export function describeTouchBatch(list: TouchStroke[], f: TouchFrame, map: TouchMapId = 'screen'): string {
+export function describeTouchBatch(
+  list: TouchStroke[],
+  f: TouchFrame,
+  map: TouchMapId = 'screen',
+  options?: { subtle?: boolean },
+): string {
+  const subtle = Boolean(options?.subtle);
   const all = [...list].sort((a, b) => a.start - b.start);
   if (!all.length) return '';
   const span = Math.max(0, Math.max(...all.map(s => s.end)) - all[0].start);
@@ -324,7 +343,7 @@ export function describeTouchBatch(list: TouchStroke[], f: TouchFrame, map: Touc
     while (i + together + 1 < all.length && all[i + together + 1].start < st.end) together++;
     if (together > 0) {
       const g = all.slice(i, i + together + 1);
-      sentences.push(lead + multi(g, f, map));
+      sentences.push(lead + multi(g, f, map, subtle));
       prevEnd = Math.max(...g.map(s => s.end));
       i += together + 1;
       continue;
@@ -346,7 +365,7 @@ export function describeTouchBatch(list: TouchStroke[], f: TouchFrame, map: Touc
       const peak = Math.max(...all.slice(i, i + run).flatMap(s => s.samples.map(q => q.p)));
       let gap = 0;
       for (let k = 1; k < run; k++) gap = Math.max(gap, all[i + k].start - all[i + k - 1].end);
-      const at = touchPlace(st.samples[0], f, map);
+      const at = touchPlace(st.samples[0], f, map, subtle);
       const w = touchWeight(peak);
       sentences.push(lead + (
         map === 'body' ? `用指尖在${at}${w}地${gap < 0.6 ? '连着碰了' : '碰了'}${count(run)}下`
@@ -357,7 +376,7 @@ export function describeTouchBatch(list: TouchStroke[], f: TouchFrame, map: Touc
       i += run;
       continue;
     }
-    sentences.push(lead + single(st, f, map));
+    sentences.push(lead + single(st, f, map, subtle));
     prevEnd = st.end;
     i++;
   }
@@ -432,6 +451,7 @@ export function readTouchSpacePrefs(): TouchSpacePrefs {
       effect: parsed?.effect === 'ripple' || parsed?.effect === 'skin' ? parsed.effect : DEFAULT_TOUCH_SPACE_PREFS.effect,
       showGuides: typeof parsed?.showGuides === 'boolean' ? parsed.showGuides : DEFAULT_TOUCH_SPACE_PREFS.showGuides,
       realtime: typeof parsed?.realtime === 'boolean' ? parsed.realtime : DEFAULT_TOUCH_SPACE_PREFS.realtime,
+      lowerSubtle: typeof parsed?.lowerSubtle === 'boolean' ? parsed.lowerSubtle : DEFAULT_TOUCH_SPACE_PREFS.lowerSubtle,
     };
   } catch {
     return DEFAULT_TOUCH_SPACE_PREFS;

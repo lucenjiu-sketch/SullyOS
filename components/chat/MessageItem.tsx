@@ -3431,8 +3431,51 @@ const MessageItem = React.memo(({
         ? voiceSubtitleText
         : cleanVoiceText(voiceData?.originalText);
     const hasVoiceContent = voiceData?.url || voiceLoading || hasVoiceTag;
+
+    // 纯触摸消息（含实时 2 秒自动发送 & 不打字单独发送）：居中显示小手胶囊，点击展开原文，长按/多选可删除。
+    if (isUser && m.type === 'text' && parsedTouch?.touch && !displayContent && !hasVoiceContent) {
+        return (
+            <>
+                {timeDividerNode}
+                <div className={`flex flex-col items-center ${marginBottom} w-full animate-fade-in relative transition-[padding] duration-300 ${selectionMode ? 'pl-8' : ''}`}>
+                    {selectionMode && (
+                        <div className="absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer z-20" onClick={() => onToggleSelect(m.id)}>
+                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary border-primary' : 'border-slate-300 bg-white/80'}`}>
+                                {isSelected && <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>}
+                            </div>
+                        </div>
+                    )}
+                    {timestampPosition === 'below' && showTimestamp !== 'never' && (
+                        <div className={`sully-chat-timestamp text-[10px] text-slate-400 mb-1 opacity-70 ${showTimestamp === 'hover' ? 'opacity-0 hover:opacity-100 transition-opacity' : ''}`}>{formatTime(m.timestamp)}</div>
+                    )}
+                    <div className="group relative cursor-pointer max-w-[82%] flex flex-col items-center" {...interactionProps}>
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                if (selectionMode) return;
+                                e.stopPropagation();
+                                setTouchExpanded(v => !v);
+                            }}
+                            aria-expanded={touchExpanded}
+                            className="text-[11px] text-slate-600 bg-white/75 backdrop-blur-sm px-3.5 py-1.5 rounded-full flex items-center gap-1.5 border border-slate-200/80 shadow-sm select-none active:scale-95 transition-transform"
+                        >
+                            <span>👆 {parsedTouch.strokes}</span>
+                            {parsedTouch.span && <span className="opacity-65 text-[10px]">{parsedTouch.span}</span>}
+                            <span className="opacity-55 text-[10px]">{touchExpanded ? '收起' : '展开'}</span>
+                        </button>
+                        {touchExpanded && (
+                            <div className="mt-1.5 px-3 py-2 rounded-2xl bg-white/90 text-slate-700 border border-slate-200/80 shadow-sm text-xs leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] select-text text-left">
+                                <span className="block">{parsedTouch.touch}</span>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </>
+        );
+    }
+
     // Don't render empty bubbles (e.g. messages that were just "---"), unless voice data exists or pending
-    if (!displayContent && !hasVoiceContent) return null;
+    if (!displayContent && !hasVoiceContent && !parsedTouch?.touch) return null;
 
     // Voice-only messages (no display text, only voice bar): skip bubble styling
     const isVoiceOnlyMsg = !displayContent && hasVoiceContent && (!isUser || userVoice) && m.type === 'text';
