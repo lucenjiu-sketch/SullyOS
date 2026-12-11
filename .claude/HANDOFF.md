@@ -266,12 +266,12 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 久在小红书看到 `touch-space` 后希望接入私聊，经她确认方案并真机验收后一并合入：
 
 - **新文件（上游没有，不冲突）**：
-  - `utils/touchSpaceTranslate.ts` + `utils/touchSpaceTranslate.test.ts`（翻译规则、`<touch>` 拆装与排队合并、三套部位提示坐标、`localStorage` 偏好记忆 `sullyos_touch_space_prefs`）
-  - `components/chat/TouchSpaceOverlay.tsx`（挂在 `document.body` 的全屏**透明** WebGL 触摸层，底下的聊天框与实时回复直接透出；提供 `屏幕 | 上半身 | 下半身` 三选一、`皮肤 / 水纹` 半透明光影、`部位提示` 极淡文字开关、`实时` 停手 2 秒自动发送与回复中自动暂存排队）
+  - `utils/touchSpaceTranslate.ts` + `utils/touchSpaceTranslate.test.ts`（翻译规则、`<touch>` 拆装与排队合并、三套部位提示坐标、下半身默认开启的「隐晦模式」`lowerSubtle`、`localStorage` 偏好记忆 `sullyos_touch_space_prefs`）
+  - `components/chat/TouchSpaceOverlay.tsx`（挂在 `document.body` 的全屏**透明** WebGL 触摸层，底下的聊天框与实时回复直接透出；提供 `屏幕 | 上半身 | 下半身` 三选一、`皮肤 / 水纹` 半透明光影、`部位提示` 极淡文字开关、`实时` 停手 2 秒自动发送与回复中自动暂存排队，切到下半身时额外提供 `隐晦模式` 开关）
 - **接线点（3 个上游文件）**：
   - `components/chat/ChatInputArea.tsx`：`+` 扩展工具栏新增「触感空间」按钮；输入框上方（`.sully-chat-inputbar` 外，不破坏社区 CSS 选择器）显示待发送的 `👆 N` 标签；有待发送触感时允许不打字直接点发送
   - `apps/Chat.tsx`：挂载 `TouchSpaceOverlay`、把待发送 `<touch>` 拼在用户文字前面走原发送流程、实时模式自动发消息并触发 `triggerAI`（回复中暂存排队）
-  - `components/chat/MessageItem.tsx`：用户气泡里把 `<touch>` 段折叠成可点击展开的 `👆 N` 标签；**不要给展开框硬写 inline `style={{ color: styleConfig.textColor }}`**，否则白框美化下会变成白字看不清（已踩坑修复，改为跟随气泡实际字色 + `<span className="block">`）
+  - `components/chat/MessageItem.tsx`：带文字的触摸消息在用户气泡里把 `<touch>` 段折叠成可点击展开的 `👆 N` 标签（**不要给展开框硬写 inline `style={{ color: styleConfig.textColor }}`**，否则白框美化下会变成白字看不清）；**纯触摸消息**（含实时 2 秒自动发送与不打字单独发）像「戳一戳」一样居中显示小手胶囊，点击展开原文、长按/多选可删除
 
 **更新后的权威 grep 关键词清单**（多加了 `touchSpaceTranslate`）：
 ```bash
