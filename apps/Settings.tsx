@@ -17,6 +17,7 @@ import '../components/settings/amsgSettings.css';
 import { settingsShortcutSection } from '../utils/floatingSettings';
 import { FloatingSettingsContext, requestSettingsFocus, useSettingsFocus } from '../utils/settingsNavigation';
 import ApiPresetGroups from '../components/settings/ApiPresetGroups';
+import ImageGenSettingsSection from '../components/settings/ImageGenSettingsSection';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import VoiceProviderCards from '../components/settings/VoiceProviderCards';
 import VoicePromptEditor from '../components/settings/VoicePromptEditor';
@@ -2999,6 +3000,31 @@ const Settings: React.FC = () => {
               </div>
             )}
             </SettingsTabs>
+        </SettingsSection>}
+
+        {/* AI 生图 — OpenAI 兼容 + NovelAI 原生，独立于对话预设 */}
+        {(!entry || section === 'api') && <SettingsSection
+            title="AI 生图"
+            badge={apiConfig.imageGen?.enabled
+                ? <span className="text-[9px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full font-bold shrink-0">
+                    {apiConfig.imageGen.provider === 'novelai' ? 'NovelAI' : 'OpenAI 兼容'}
+                  </span>
+                : undefined}
+            icon={
+                <div className="p-2 bg-emerald-100/60 rounded-xl text-emerald-600">
+                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <rect x="3" y="3" width="18" height="18" rx="3" />
+                        <circle cx="8.5" cy="8.5" r="1.5" />
+                        <path d="M21 15l-5-5L5 21" />
+                    </svg>
+                </div>
+            }
+        >
+            <ImageGenSettingsSection
+                apiConfig={apiConfig}
+                updateApiConfig={updateApiConfig}
+                addToast={addToast}
+            />
         </SettingsSection>}
 
         {/* 语音与写歌 — 非 LLM 类 API，不会跟随预设切换 */}

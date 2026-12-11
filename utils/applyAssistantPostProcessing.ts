@@ -2,6 +2,8 @@ import { withReplyCancellation, type ReplyRun } from './chatReplyCancellation';
 import { appendInstantTraceEntry } from './instantTraceLog';
 import { stripDisabledMonthlyRecall } from './monthlyRecall';
 import { dialogueMaxTokens } from './characterApi';
+import { extractGeneratedImageSegments, hasGeneratedImageTag } from './imageGen';
+import { getActiveImageGenConfig, getActivePromptStyle } from './imageGenTypes';
 /**
  * applyAssistantPostProcessing — 抽自 hooks/useChatAI.ts 的 sendMessage 后处理管线
  *
@@ -939,6 +941,30 @@ export async function applyAssistantPostProcessing(
             setMessages(await replyStep(readRefreshTail));
         };
 
+        const sendGeneratedImageBubble = async (scenePrompt: string): Promise<void> => {
+            const cleanPrompt = scenePrompt.trim();
+            if (!cleanPrompt) return;
+            await replyStep(async () => typingPause(Math.random() * 400 + 300));
+            const promptStyle = getActivePromptStyle(getActiveImageGenConfig());
+            await replyStep(async () => persistMessage({
+                charId: char.id,
+                role: 'assistant',
+                type: 'generated_image',
+                content: cleanPrompt,
+                metadata: {
+                    ...(takeMeta(mcdInheritMeta) || {}),
+                    generatedImage: {
+                        prompt: cleanPrompt,
+                        promptStyle,
+                        images: [],
+                        activeIndex: 0,
+                    },
+                },
+            } as any));
+            setMessages(await replyStep(readRefreshTail));
+            globalMsgIndex++;
+        };
+
         // 把 [[QUOTE: ...]] / [回复 "..."] 的引用文本解析成"被回复的那条用户消息"。
         // 开了翻译的外语/粤语角色，引用文本往往是外语、或被 <原文>/<译文> 翻译标签包裹，
         // 跟库里中文用户消息逐字 includes 匹配会失败 → 之前表现为丢引用 / 空引用气泡。
@@ -993,16 +1019,25 @@ export async function applyAssistantPostProcessing(
                         await replyStep(async () => sendEmojiBubble(part.content));
                         continue;
                     }
-                    const cleaned = ChatParser.sanitize(part.content);
-                    if (!cleaned || !ChatParser.hasDisplayContent(cleaned)) continue;
-                    const chunks = ChatParser.chunkText(cleaned);
-                    for (const chunk of chunks) {
-                        if (!chunk) continue;
-                        const replyData = globalMsgIndex === 0 ? aiReplyTarget : undefined;
-                        await replyStep(async () => typingPause(Math.min(Math.max(chunk.length * 50, 500), 2000)));
-                        await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: chunk, replyTo: replyData, metadata: takeMeta(mcdInheritMeta, chunk) } as any));
-                        setMessages(await replyStep(readRefreshTail));
-                        globalMsgIndex++;
+                    const imgSegments = hasGeneratedImageTag(part.content)
+                        ? extractGeneratedImageSegments(part.content)
+                        : [{ kind: 'text' as const, content: part.content }];
+                    for (const seg of imgSegments) {
+                        if (seg.kind === 'image') {
+                            await replyStep(async () => sendGeneratedImageBubble(seg.content));
+                            continue;
+                        }
+                        const cleaned = ChatParser.sanitize(seg.content);
+                        if (!cleaned || !ChatParser.hasDisplayContent(cleaned)) continue;
+                        const chunks = ChatParser.chunkText(cleaned);
+                        for (const chunk of chunks) {
+                            if (!chunk) continue;
+                            const replyData = globalMsgIndex === 0 ? aiReplyTarget : undefined;
+                            await replyStep(async () => typingPause(Math.min(Math.max(chunk.length * 50, 500), 2000)));
+                            await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: chunk, replyTo: replyData, metadata: takeMeta(mcdInheritMeta, chunk) } as any));
+                            setMessages(await replyStep(readRefreshTail));
+                            globalMsgIndex++;
+                        }
                     }
                 }
             };
@@ -1050,38 +1085,47 @@ export async function applyAssistantPostProcessing(
                 if (part.type === 'emoji') {
                     await replyStep(async () => sendEmojiBubble(part.content));
                 } else {
-                    const rawBlocks = part.content.split(/^\s*---\s*$/m).filter(b => b.trim());
-                    const allChunks: string[] = [];
-                    for (const block of rawBlocks) {
-                        allChunks.push(...ChatParser.chunkText(block.trim()));
-                    }
-                    if (allChunks.length === 0 && part.content.trim()) allChunks.push(part.content.trim());
-
-                    for (let i = 0; i < allChunks.length; i++) {
-                        let chunk = allChunks[i];
-                        const delay = Math.min(Math.max(chunk.length * 50, 500), 2000);
-                        await replyStep(async () => typingPause(delay));
-
-                        let chunkReplyTarget: { id: number, content: string, name: string } | undefined;
-                        const chunkQuoteMatch = chunk.match(QUOTE_RE_DOUBLE) || chunk.match(QUOTE_RE_SINGLE) || chunk.match(REPLY_RE_CN) || chunk.match(QUOTE_RE_NL);
-                        if (chunkQuoteMatch) {
-                            chunkReplyTarget = resolveQuoteTarget(chunkQuoteMatch[1]);
-                            chunk = chunk.replace(QUOTE_CLEAN_DOUBLE, '').replace(QUOTE_CLEAN_SINGLE, '').replace(REPLY_CLEAN_CN, '').replace(QUOTE_CLEAN_NL, '').trim();
+                    const imgSegments = hasGeneratedImageTag(part.content)
+                        ? extractGeneratedImageSegments(part.content)
+                        : [{ kind: 'text' as const, content: part.content }];
+                    for (const seg of imgSegments) {
+                        if (seg.kind === 'image') {
+                            await replyStep(async () => sendGeneratedImageBubble(seg.content));
+                            continue;
                         }
+                        const rawBlocks = seg.content.split(/^\s*---\s*$/m).filter(b => b.trim());
+                        const allChunks: string[] = [];
+                        for (const block of rawBlocks) {
+                            allChunks.push(...ChatParser.chunkText(block.trim()));
+                        }
+                        if (allChunks.length === 0 && seg.content.trim()) allChunks.push(seg.content.trim());
 
-                        const replyData = chunkReplyTarget ?? pendingReplyTarget;
+                        for (let i = 0; i < allChunks.length; i++) {
+                            let chunk = allChunks[i];
+                            const delay = Math.min(Math.max(chunk.length * 50, 500), 2000);
+                            await replyStep(async () => typingPause(delay));
 
-                        let chunkSaved = false;
-                        if (ChatParser.hasDisplayContent(chunk)) {
-                            const cleanChunk = ChatParser.sanitize(chunk);
-                            if (cleanChunk) {
-                                await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: cleanChunk, replyTo: replyData, metadata: takeMeta(mcdInheritMeta, cleanChunk) } as any));
-                                setMessages(await replyStep(readRefreshTail));
-                                globalMsgIndex++;
-                                chunkSaved = true;
+                            let chunkReplyTarget: { id: number, content: string, name: string } | undefined;
+                            const chunkQuoteMatch = chunk.match(QUOTE_RE_DOUBLE) || chunk.match(QUOTE_RE_SINGLE) || chunk.match(REPLY_RE_CN) || chunk.match(QUOTE_RE_NL);
+                            if (chunkQuoteMatch) {
+                                chunkReplyTarget = resolveQuoteTarget(chunkQuoteMatch[1]);
+                                chunk = chunk.replace(QUOTE_CLEAN_DOUBLE, '').replace(QUOTE_CLEAN_SINGLE, '').replace(REPLY_CLEAN_CN, '').replace(QUOTE_CLEAN_NL, '').trim();
                             }
+
+                            const replyData = chunkReplyTarget ?? pendingReplyTarget;
+
+                            let chunkSaved = false;
+                            if (ChatParser.hasDisplayContent(chunk)) {
+                                const cleanChunk = ChatParser.sanitize(chunk);
+                                if (cleanChunk) {
+                                    await replyStep(async () => persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: cleanChunk, replyTo: replyData, metadata: takeMeta(mcdInheritMeta, cleanChunk) } as any));
+                                    setMessages(await replyStep(readRefreshTail));
+                                    globalMsgIndex++;
+                                    chunkSaved = true;
+                                }
+                            }
+                            pendingReplyTarget = chunkSaved ? undefined : replyData;
                         }
-                        pendingReplyTarget = chunkSaved ? undefined : replyData;
                     }
                 }
             }

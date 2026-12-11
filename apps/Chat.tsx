@@ -58,6 +58,10 @@ import { isMcdActivatedInMessages, MCD_ACTIVATE_TRIGGER, MCD_DEACTIVATE_TRIGGER 
 import { isLuckinConfigured } from '../utils/luckinMcpClient';
 import { isLuckinActivatedInMessages, LUCKIN_ACTIVATE_TRIGGER, LUCKIN_DEACTIVATE_TRIGGER } from '../utils/luckinToolBridge';
 import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
+import GeneratedImageModal from '../components/chat/GeneratedImageModal';
+import { generateAndStoreImage } from '../utils/imageGen';
+import { deleteBlobRefIfUnreferenced } from '../utils/blobRef';
+import type { GeneratedImageMeta } from '../utils/imageGenTypes';
 import McdMiniApp from '../components/mcd/McdMiniApp';
 import LuckinMiniApp from '../components/luckin/LuckinMiniApp';
 import LuckinLocationModal from '../components/luckin/LuckinLocationModal';
@@ -935,6 +939,192 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             addToast('收藏失败，请检查浏览器存储空间', 'error');
         }
     };
+
+    // --- AI 生图：点击生图 / 重 roll（保留旧图）/ 改词 / 切封面 / 删单张 / 可选自动生图 ---
+    const [activeGenImageMsgId, setActiveGenImageMsgId] = useState<number | null>(null);
+    const [generatingImageMsgIds, setGeneratingImageMsgIds] = useState<Record<number, boolean>>({});
+    const autoGenImageSeenRef = useRef<Set<number>>(new Set());
+    const genImageInitializedCharRef = useRef<string | null>(null);
+
+    const activeGenImageMsg = useMemo(
+        () => (activeGenImageMsgId != null ? messages.find((m) => m.id === activeGenImageMsgId) || null : null),
+        [activeGenImageMsgId, messages],
+    );
+
+    const handleGenerateImageForMessage = useCallback(async (msgId: number, customPrompt?: string) => {
+        const target = messages.find((m) => m.id === msgId);
+        if (!target) return;
+        const currentMeta: GeneratedImageMeta = target.metadata?.generatedImage || {
+            prompt: target.content || '',
+            images: [],
+            activeIndex: 0,
+        };
+        const promptToUse = (typeof customPrompt === 'string' ? customPrompt : currentMeta.prompt || target.content || '').trim();
+        if (!promptToUse) {
+            addToast('画面描述为空，无法生图', 'error');
+            return;
+        }
+        setGeneratingImageMsgIds((prev) => ({ ...prev, [msgId]: true }));
+        try {
+            const { entry } = await generateAndStoreImage(promptToUse, apiConfig.imageGen);
+            let nextMetaSnapshot: GeneratedImageMeta | null = null;
+            await DB.updateMessageMetadata(msgId, (prev: any) => {
+                const prevGen: GeneratedImageMeta = prev?.generatedImage || {
+                    prompt: promptToUse,
+                    images: [],
+                    activeIndex: 0,
+                };
+                const nextImages = [...(Array.isArray(prevGen.images) ? prevGen.images : []), entry];
+                nextMetaSnapshot = {
+                    ...prevGen,
+                    prompt: promptToUse,
+                    images: nextImages,
+                    activeIndex: nextImages.length - 1,
+                };
+                return {
+                    ...(prev || {}),
+                    generatedImage: nextMetaSnapshot,
+                };
+            });
+            if (nextMetaSnapshot) {
+                setMessages((prev) =>
+                    prev.map((m) =>
+                        m.id === msgId
+                            ? { ...m, metadata: { ...(m.metadata || {}), generatedImage: nextMetaSnapshot } }
+                            : m,
+                    ),
+                );
+            }
+            addToast('图片已生成', 'success');
+        } catch (err: any) {
+            addToast(err?.message || '生图失败，请检查 AI 生图配置', 'error');
+        } finally {
+            setGeneratingImageMsgIds((prev) => {
+                const next = { ...prev };
+                delete next[msgId];
+                return next;
+            });
+        }
+    }, [messages, apiConfig.imageGen, addToast]);
+
+    const handleSaveGeneratedImagePrompt = useCallback(async (msgId: number, nextPrompt: string) => {
+        const trimmed = nextPrompt.trim();
+        if (!trimmed) return;
+        await DB.updateMessage(msgId, trimmed);
+        await DB.updateMessageMetadata(msgId, (prev: any) => ({
+            ...(prev || {}),
+            generatedImage: {
+                ...(prev?.generatedImage || { images: [], activeIndex: 0 }),
+                prompt: trimmed,
+            },
+        }));
+        setMessages((prev) =>
+            prev.map((m) =>
+                m.id === msgId
+                    ? {
+                        ...m,
+                        content: trimmed,
+                        metadata: {
+                            ...(m.metadata || {}),
+                            generatedImage: {
+                                ...(m.metadata?.generatedImage || { images: [], activeIndex: 0 }),
+                                prompt: trimmed,
+                            },
+                        },
+                    }
+                    : m,
+            ),
+        );
+    }, []);
+
+    const handleSelectActiveGeneratedImage = useCallback(async (msgId: number, index: number) => {
+        await DB.updateMessageMetadata(msgId, (prev: any) => {
+            const prevGen: GeneratedImageMeta = prev?.generatedImage || { prompt: '', images: [], activeIndex: 0 };
+            const len = Array.isArray(prevGen.images) ? prevGen.images.length : 0;
+            const safeIdx = len > 0 ? Math.max(0, Math.min(len - 1, index)) : 0;
+            return {
+                ...(prev || {}),
+                generatedImage: { ...prevGen, activeIndex: safeIdx },
+            };
+        });
+        setMessages((prev) =>
+            prev.map((m) => {
+                if (m.id !== msgId) return m;
+                const prevGen: GeneratedImageMeta = m.metadata?.generatedImage || { prompt: m.content || '', images: [], activeIndex: 0 };
+                const len = Array.isArray(prevGen.images) ? prevGen.images.length : 0;
+                const safeIdx = len > 0 ? Math.max(0, Math.min(len - 1, index)) : 0;
+                return {
+                    ...m,
+                    metadata: {
+                        ...(m.metadata || {}),
+                        generatedImage: { ...prevGen, activeIndex: safeIdx },
+                    },
+                };
+            }),
+        );
+    }, []);
+
+    const handleDeleteGeneratedImage = useCallback(async (msgId: number, imageId: string) => {
+        let removedRef: string | null = null;
+        let nextMetaSnapshot: GeneratedImageMeta | null = null;
+        await DB.updateMessageMetadata(msgId, (prev: any) => {
+            const prevGen: GeneratedImageMeta = prev?.generatedImage || { prompt: '', images: [], activeIndex: 0 };
+            const prevImages = Array.isArray(prevGen.images) ? prevGen.images : [];
+            const target = prevImages.find((img) => img.id === imageId);
+            if (target?.ref) removedRef = target.ref;
+            const nextImages = prevImages.filter((img) => img.id !== imageId);
+            const prevActiveId = prevImages[prevGen.activeIndex]?.id;
+            let nextActive = nextImages.findIndex((img) => img.id === prevActiveId);
+            if (nextActive < 0) nextActive = Math.max(0, nextImages.length - 1);
+            nextMetaSnapshot = {
+                ...prevGen,
+                images: nextImages,
+                activeIndex: nextImages.length > 0 ? nextActive : 0,
+            };
+            return {
+                ...(prev || {}),
+                generatedImage: nextMetaSnapshot,
+            };
+        });
+        if (nextMetaSnapshot) {
+            setMessages((prev) =>
+                prev.map((m) =>
+                    m.id === msgId
+                        ? { ...m, metadata: { ...(m.metadata || {}), generatedImage: nextMetaSnapshot } }
+                        : m,
+                ),
+            );
+        }
+        if (removedRef) {
+            void deleteBlobRefIfUnreferenced(removedRef).catch(() => {});
+        }
+        addToast('已删除该张图片', 'info');
+    }, [addToast]);
+
+    // 可选自动生图：默认关闭。仅对当前聊天里新收到的 generated_image 触发，不会翻旧历史批量画图。
+    useEffect(() => {
+        if (!char?.id) return;
+        if (genImageInitializedCharRef.current !== char.id) {
+            genImageInitializedCharRef.current = char.id;
+            autoGenImageSeenRef.current = new Set(messages.filter((m) => m.type === 'generated_image').map((m) => m.id));
+            return;
+        }
+        if (!apiConfig.imageGen?.enabled || !apiConfig.imageGen?.autoGenerate || !char.imageGenEnabled) {
+            for (const m of messages) {
+                if (m.type === 'generated_image') autoGenImageSeenRef.current.add(m.id);
+            }
+            return;
+        }
+        for (const m of messages) {
+            if (m.type !== 'generated_image') continue;
+            if (autoGenImageSeenRef.current.has(m.id)) continue;
+            autoGenImageSeenRef.current.add(m.id);
+            const imgs = m.metadata?.generatedImage?.images;
+            if (!Array.isArray(imgs) || imgs.length === 0) {
+                void handleGenerateImageForMessage(m.id);
+            }
+        }
+    }, [messages, char?.id, char?.imageGenEnabled, apiConfig.imageGen?.enabled, apiConfig.imageGen?.autoGenerate, handleGenerateImageForMessage]);
 
     // --- Auto-TTS: when chatVoiceEnabled, auto-generate voice when AI uses <语音> tag ---
     // Scans ALL recent assistant messages (not just the last one) because chunkText
@@ -4292,6 +4482,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             onResolveTransfer={handleResolveTransfer}
                             onResolveLifeRecord={handleResolveLifeRecord}
                             onOpenCollaborationFile={handleOpenCollaborationFile}
+                            onOpenGeneratedImage={(msg) => setActiveGenImageMsgId(msg.id)}
+                            isGeneratingImage={Boolean(generatingImageMsgIds[m.id])}
                             thinkingChainOptions={thinkingChainOptions}
                             sendPhase={m.role === 'user' && sendProgress?.messageId === m.id ? sendProgress.phase : undefined}
                             toolTrace={showToolTrace ? toolTraceText : undefined}
@@ -4781,6 +4973,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     updateCharacter(char.id, { [field]: !resolveRpPromptToggles(char)[key] });
                 }}
                 chatVoiceEnabled={!!char.chatVoiceEnabled}
+                imageGenEnabled={!!char.imageGenEnabled}
+                onToggleImageGen={() => updateCharacter(char.id, { imageGenEnabled: !char.imageGenEnabled })}
+                imageGenGlobalEnabled={!!apiConfig.imageGen?.enabled}
                 chatVoiceAutoPlay={!!char.chatVoiceAutoPlay}
                 onToggleChatVoiceAutoPlay={() => updateCharacter(char.id, { chatVoiceAutoPlay: !char.chatVoiceAutoPlay })}
                 chatVoiceLang={char.chatVoiceLang || ''}
@@ -4841,6 +5036,34 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             )}
 
             {/* 认知消化结果弹窗 — 全屏玻璃拟态 */}
+            <GeneratedImageModal
+                open={activeGenImageMsg != null}
+                meta={
+                    activeGenImageMsg
+                        ? (activeGenImageMsg.metadata?.generatedImage || {
+                            prompt: activeGenImageMsg.content || '',
+                            images: [],
+                            activeIndex: 0,
+                        })
+                        : null
+                }
+                generating={activeGenImageMsg != null && Boolean(generatingImageMsgIds[activeGenImageMsg.id])}
+                onClose={() => setActiveGenImageMsgId(null)}
+                onGenerate={(customPrompt) => {
+                    if (activeGenImageMsg) return handleGenerateImageForMessage(activeGenImageMsg.id, customPrompt);
+                }}
+                onSavePrompt={(nextPrompt) => {
+                    if (activeGenImageMsg) return handleSaveGeneratedImagePrompt(activeGenImageMsg.id, nextPrompt);
+                }}
+                onSelectActive={(idx) => {
+                    if (activeGenImageMsg) return handleSelectActiveGeneratedImage(activeGenImageMsg.id, idx);
+                }}
+                onDeleteImage={(imageId) => {
+                    if (activeGenImageMsg) return handleDeleteGeneratedImage(activeGenImageMsg.id, imageId);
+                }}
+                addToast={addToast}
+            />
+
             {lastDigestResult && (() => {
                 const r = lastDigestResult;
                 const groups: Array<{

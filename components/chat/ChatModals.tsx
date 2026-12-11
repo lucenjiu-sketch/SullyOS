@@ -133,6 +133,10 @@ interface ChatModalsProps {
     onToggleRpPrompt?: (key: keyof RpPromptToggles) => void;
     // Voice TTS
     chatVoiceEnabled?: boolean;
+    // AI Image Generation (per-character toggle)
+    imageGenEnabled?: boolean;
+    onToggleImageGen?: () => void;
+    imageGenGlobalEnabled?: boolean;
     chatVoiceAutoPlay?: boolean;
     onToggleChatVoiceAutoPlay?: () => void;
     chatVoiceLang?: string;
@@ -296,6 +300,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     htmlModeEnabled, onToggleHtmlMode, htmlModeCustomPrompt, setHtmlModeCustomPrompt,
     rpToggles = DEFAULT_RP_PROMPT_TOGGLES, onToggleRpPrompt,
     chatVoiceEnabled, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
+    imageGenEnabled, onToggleImageGen, imageGenGlobalEnabled,
     onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited, onTranslateTurn, turnTranslating,
     scheduleData, isScheduleGenerating, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
     onScheduleStyleChange, onPlayTheater,
@@ -621,6 +626,21 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                     </div>
                                 </div>
                             )}
+                        </div>
+
+                        {/* AI 生图（按角色单独开关） */}
+                        <div className="pt-2 border-t border-slate-100">
+                            <div className="flex justify-between items-center cursor-pointer" onClick={onToggleImageGen}>
+                                <label className="text-xs font-bold text-slate-400 uppercase pointer-events-none">允许角色发图</label>
+                                <div className={`w-10 h-6 rounded-full p-1 transition-colors flex items-center ${imageGenEnabled ? 'bg-emerald-400' : 'bg-slate-200'}`}>
+                                    <div className={`w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${imageGenEnabled ? 'translate-x-4' : ''}`}></div>
+                                </div>
+                            </div>
+                            <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
+                                {imageGenGlobalEnabled
+                                    ? '开启后，角色可以发送照片文字卡片，点开可生图、重 roll 或改提示词。'
+                                    : '需先在「设置 → AI 生图」开启总开关并配置接口后才会生效。'}
+                            </p>
                         </div>
 
                         {/* Voice TTS */}

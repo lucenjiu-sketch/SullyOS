@@ -250,6 +250,29 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## 🚧 AI 生图功能（OpenAI 兼容 + NovelAI 原生）：开发完成，待真机验收（2026-12-11）
+
+分支：`add_image_generation`（已基于线上最新 `origin/master` `b291ec95` 变基，**未合入 master**）。
+
+### 她拍板的要点
+1. **角色单独开关**：全局在「设置 → AI 生图」配置接口，每个角色的「聊天设置」里单独开「允许角色发图」（默认关）。
+2. **默认不自动生图**：角色发文字提示词卡片，点开满意再点「生成图片」；保留「启用自动生图」开关（默认关）。
+3. **提示词语言分开**：OpenAI 兼容接口下可在「通用 / GPT（中文自然语言）」和「中转站 NAI（英文标签）」之间切换，各自独立保存正/负面提示词；NovelAI 原生接口走英文标签。**设置里的画师串、正负面预设词只在点击生图瞬间拼接，绝不进聊天上下文**。
+4. **大图预览与版本保留**：重 roll 追加新图不覆盖旧图，支持 `< 1/2 >` 切换、「✓ 使用这张」切封面、查看/手动改提示词并重画、保存清晰原图（不压缩）、删除单张；另在设置里提供「自动转为 JPG 节省空间」（保持原分辨率，默认关）。
+5. **5 天自动清理 + 手动清理**：只清理 `type === 'generated_image'` 的 AI 生图，绝不动用户发图/表情/头像；清理后消息退回文字卡片，无引用 blob 从本地删掉、不进备份。
+
+### 改动清单（第九个改动点）
+- **全新文件（上游零冲突）**：
+  - `api/novelai/generate.ts`（NovelAI Vercel 同域转发，含 `?verify=1` 验 Token）
+  - `api/imagegen/proxy.ts`（OpenAI 兼容接口可选同域转发，防 CORS）
+  - `utils/imageGenTypes.ts` / `utils/imageGen.ts` / `utils/imageGen.test.ts`
+  - `components/settings/ImageGenSettingsSection.tsx`
+  - `components/chat/GeneratedImageBubble.tsx` / `components/chat/GeneratedImageModal.tsx`
+- **既有文件接线点**（关键词 `imageGen` / `generated_image` / `GeneratedImage` 可 grep）：
+  - `types.ts`、`utils/characterCard.ts`、`context/OSContext.tsx`、`utils/chatPrompts.ts`、`utils/applyAssistantPostProcessing.ts`、`components/chat/MessageItem.tsx`（含 memo 比较）、`components/chat/ChatModals.tsx`、`apps/Chat.tsx`、`apps/Settings.tsx`
+
+---
+
 ## ✅ 上游同步 + 私聊「触感空间」：已完成（2026-12-10）
 
 **已合并进 `master`，久真机验过，线上生效。**

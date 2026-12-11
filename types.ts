@@ -1,4 +1,6 @@
 
+import type { ImageGenConfig } from './utils/imageGenTypes';
+
 export enum AppID {
   Launcher = 'launcher',
   Settings = 'settings',
@@ -466,6 +468,8 @@ export interface APIConfig {
   emotionApi?: DialogueApiConfig;
   /** 心象手动翻译专用；全局共用，未配置时回退主对话 API。 */
   thinkingTranslationApi?: DialogueApiConfig;
+  /** AI 生图全局配置（OpenAI 兼容 + NovelAI 原生）；不随对话预设切换。 */
+  imageGen?: ImageGenConfig;
   minimaxApiKey?: string;
   minimaxGroupId?: string;
   // 'domestic' → https://api.minimaxi.com (国内站)
@@ -3510,6 +3514,8 @@ export interface CharacterProfile {
 
   // Chat & Date voice TTS settings
   chatVoiceEnabled?: boolean;
+  // 允许角色在私聊中输出生图卡片（默认关闭）
+  imageGenEnabled?: boolean;
   // 收到语音是否自动播放。默认关（不填 = 不自动播）：语音条照常出现，点一下才响。
   // 只管 AI 自动发来的语音；用户主动点「转换语音」/ 点空语音条生成的，仍然生成完就播。
   chatVoiceAutoPlay?: boolean;
@@ -4490,7 +4496,7 @@ export interface GameSession {
     lastPlayedAt: number;
 }
 
-export type MessageType = 'contract_card' | 'friend_feed_share_card' | 'friend_feed_card' | 'sully_help_card' | 'secret_note' | 'text' | 'image' | 'emoji' | 'voice' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card';
+export type MessageType = 'contract_card' | 'friend_feed_share_card' | 'friend_feed_card' | 'sully_help_card' | 'secret_note' | 'text' | 'image' | 'generated_image' | 'emoji' | 'voice' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card';
 
 export interface Message {
     id: number;

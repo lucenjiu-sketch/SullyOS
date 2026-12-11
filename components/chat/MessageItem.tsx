@@ -31,6 +31,7 @@ import { stripLeakedSourceTags } from '../../utils/sanitize';
 import TokenImg from '../os/TokenImg';
 import EmojiImage from './EmojiImage';
 import ChatImage from './ChatImage';
+import GeneratedImageBubble from './GeneratedImageBubble';
 import { SARSpeechSwitch } from '../sar/SARSpeechSwitch';
 import McdCard from './McdCard';
 import HtmlCard from './HtmlCard';
@@ -1235,6 +1236,10 @@ interface MessageItemProps {
     onResolveLifeRecord?: (m: Message, action: 'confirmed' | 'rejected') => void;
     /** 打开协同文件柜里的原始 Blob；消息本身只保存 assetId 引用。 */
     onOpenCollaborationFile?: (m: Message) => void | Promise<void>;
+    /** 打开 AI 生图卡片 / 大图操作浮层 */
+    onOpenGeneratedImage?: (m: Message) => void;
+    /** 该条消息是否正在生成 AI 图片 */
+    isGeneratingImage?: boolean;
     /** 思考链卡片视觉与交互 */
     thinkingChainOptions?: {
         styleId?: ThinkingChainStyleId;
@@ -1296,6 +1301,8 @@ const MessageItem = React.memo(({
     onResolveTransfer,
     onResolveLifeRecord,
     onOpenCollaborationFile,
+    onOpenGeneratedImage,
+    isGeneratingImage = false,
     thinkingChainOptions,
 }: MessageItemProps) => {
     const isUser = m.role === 'user';
@@ -3282,6 +3289,23 @@ const MessageItem = React.memo(({
         );
     }
 
+    if (m.type === 'generated_image') {
+        const genMeta = m.metadata?.generatedImage || {
+            prompt: m.content || '',
+            images: [],
+            activeIndex: 0,
+        };
+        return commonLayout(
+            <GeneratedImageBubble
+                meta={genMeta}
+                generating={isGeneratingImage}
+                onOpen={() => {
+                    if (!selectionMode) onOpenGeneratedImage?.(m);
+                }}
+            />
+        );
+    }
+
     if (m.type === 'image') {
         return commonLayout(
             <div className="relative group">
@@ -3798,6 +3822,12 @@ const MessageItem = React.memo(({
            // 整轮翻译落库后字幕要立刻出来；漏掉这两行的话 memo 会判等、字幕静默不显示。
            prev.msg.metadata?.turnTranslation?.source === next.msg.metadata?.turnTranslation?.source &&
            prev.msg.metadata?.turnTranslation?.text === next.msg.metadata?.turnTranslation?.text &&
+           // AI 生图状态、版本数、当前展示图或提示词变动后气泡要立即刷新。
+           prev.isGeneratingImage === next.isGeneratingImage &&
+           prev.msg.metadata?.generatedImage === next.msg.metadata?.generatedImage &&
+           prev.msg.metadata?.generatedImage?.activeIndex === next.msg.metadata?.generatedImage?.activeIndex &&
+           prev.msg.metadata?.generatedImage?.images?.length === next.msg.metadata?.generatedImage?.images?.length &&
+           prev.msg.metadata?.generatedImage?.prompt === next.msg.metadata?.generatedImage?.prompt &&
            prev.thinkingChainOptions === next.thinkingChainOptions &&
            prev.msg.metadata?.sarModuleSurface?.surface === next.msg.metadata?.sarModuleSurface?.surface &&
            prev.isFirstInGroup === next.isFirstInGroup &&

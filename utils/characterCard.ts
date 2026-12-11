@@ -64,6 +64,7 @@ export const CARD_STRIPPED_FIELDS = [
   'dateVoiceLang',
   'callVoiceLang',
   'chatVoiceEnabled',
+  'imageGenEnabled',
   'chatVoiceAutoPlay',
   'dateVoiceEnabled',
   'dateActionChoicesEnabled', // 本地交互偏好，随个人备份保存

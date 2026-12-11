@@ -29,6 +29,8 @@ import { isScheduleFeatureOn } from './scheduleFeature';
 import { VOICE_ACTING_GUIDE } from './minimaxTts';
 import { getFishVoiceActingGuide } from './fishAudioTts';
 import { getElevenLabsModel, getTtsProvider, getVoicePromptOverride } from './ttsProvider';
+import { getActiveImageGenConfig } from './imageGenTypes';
+import { buildImageGenChatPrompt } from './imageGen';
 import { getElevenLabsVoiceActingGuide } from './elevenLabsTts';
 import { resolveCharTimeZone, nowInTimeZone, tzAwarenessNote } from './timezone';
 import { buildLifeRecordInjection } from './lifeRecords';
@@ -85,6 +87,7 @@ function summarizeGroupMsgContent(m: Message): string {
     const meta = (m.metadata as any) || {};
     switch (m.type) {
         case 'image': return '[图片]';
+        case 'generated_image': return '[照片]';
         case 'emoji': return '[表情]';
         case 'interaction': return '[戳了戳]';
         // 转账保持轻占位符, 不迁 [[记录:TRANSFER]] —— 这里是别人对话的背景叙述, 整片都是
@@ -1145,6 +1148,14 @@ ${voiceActingGuide()}`;
             baseSystemPrompt += `\n\n[系统提示: 语音消息功能当前未开启。严禁使用 <语音>...</语音> 和 <字幕>...</字幕> 标签。所有回复必须是纯文字消息。]`;
         }
 
+        // AI 生图提示词注入（仅全局启用且当前角色打开「允许角色发图」时注入；绝不含画师串/预设词）
+        if (char.imageGenEnabled) {
+            const imgGenPrompt = buildImageGenChatPrompt(getActiveImageGenConfig());
+            if (imgGenPrompt) {
+                baseSystemPrompt += `\n\n${imgGenPrompt}`;
+            }
+        }
+
         }
 
         // Shared with in-person interaction; keep this after chat-specific mode instructions.
@@ -1291,6 +1302,14 @@ ${voiceActingGuide()}`;
                          return { role: m.role, content: textPart.trimStart() };
                      }
                      return { role: m.role, content: [{ type: "text", text: textPart.trimStart() }, { type: "image_url", image_url: { url: m.content } }] };
+                }
+
+                if (m.type === 'generated_image') {
+                     const scenePrompt = String(m.metadata?.generatedImage?.prompt || m.content || '').trim();
+                     const textPart = scenePrompt
+                         ? `${timeStr} [发送了一张照片：${scenePrompt}]`
+                         : `${timeStr} [发送了一张照片]`;
+                     return { role: m.role, content: textPart.trimStart() };
                 }
                 
                 if (index === historySlice.length - 1 && timeGapHint && m.role === 'user') content = `${content}\n\n${timeGapHint}`; 
