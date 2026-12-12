@@ -266,7 +266,8 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 ### 改动清单（第九个改动点）
 - **全新文件（上游零冲突）**：
   - `api/novelai/generate.ts`（NovelAI Vercel 同域转发，含 `?verify=1` 验 Token）
-  - `api/imagegen/proxy.ts`（OpenAI 兼容接口可选同域转发，防 CORS）
+  - `api/imagegen/proxy.ts`（OpenAI 兼容接口可选同域转发，防 CORS 与 SSRF）
+  - `netlify/functions/novelai-generate.ts` / `netlify/functions/imagegen-proxy.ts`（同上两项的 Netlify Functions v2 适配，自定义 `/api/*` 路径，零改 `netlify.toml`）
   - `utils/imageGenTypes.ts` / `utils/imageGen.ts` / `utils/imageGen.test.ts`
   - `components/settings/ImageGenSettingsSection.tsx`
   - `components/chat/GeneratedImageBubble.tsx` / `components/chat/GeneratedImageModal.tsx`

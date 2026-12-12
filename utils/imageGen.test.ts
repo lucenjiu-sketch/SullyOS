@@ -406,3 +406,29 @@ describe('UI interaction & draft-safety contracts', () => {
     expect(testGenBlock).not.toContain('commit(');
   });
 });
+
+describe('Netlify imagegen & novelai proxy functions', () => {
+  it('exposes matching /api/* custom paths and enforces SSRF & auth checks', async () => {
+    const { default: imagegenHandler, config: imagegenConfig } = await import('../netlify/functions/imagegen-proxy');
+    const { default: novelaiHandler, config: novelaiConfig } = await import('../netlify/functions/novelai-generate');
+
+    expect(imagegenConfig.path).toBe('/api/imagegen/proxy');
+    expect(novelaiConfig.path).toBe('/api/novelai/generate');
+
+    const optRes = await imagegenHandler(new Request('https://site.netlify.app/api/imagegen/proxy', { method: 'OPTIONS' }));
+    expect(optRes.status).toBe(204);
+
+    const ssrfRes = await imagegenHandler(
+      new Request('https://site.netlify.app/api/imagegen/proxy', {
+        method: 'GET',
+        headers: { 'x-imagegen-target': 'http://169.254.169.254/latest/meta-data/' },
+      }),
+    );
+    expect(ssrfRes.status).toBe(400);
+
+    const noAuthRes = await novelaiHandler(
+      new Request('https://site.netlify.app/api/novelai/generate?verify=1', { method: 'GET' }),
+    );
+    expect(noAuthRes.status).toBe(400);
+  });
+});
