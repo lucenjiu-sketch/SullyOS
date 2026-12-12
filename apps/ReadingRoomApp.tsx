@@ -15,14 +15,19 @@ import {
   emptySelection,
   reconcileSelection,
   recomputeWindowPreview,
+  selectMessagesForMemoryArchive,
   sortMessagesByTime,
+  type ReadingArchiveScope,
 } from '../features/readingRoom/discussion';
 import { runReadingTurn } from '../features/readingRoom/engine';
 import {
+  commitReadingMemoriesToPalace,
+  createBlankReadingArchiveDraft,
+  extractReadingRoomMemories,
+  formatReadingDateKey,
   isArchiveSummaryApiConfigured,
   readingArchiveFragmentId,
-  summarizeReadingRoomForMemory,
-  wrapArchiveSummaryWithDate,
+  type ReadingArchiveDraftMemory,
 } from '../features/readingRoom/archive';
 import { resolveTurnExcerpt } from '../features/readingRoom/requestContext';
 import ReadingView, { READING_FONT_SIZES, type ReadingFlipMode } from '../features/readingRoom/ReadingView';
@@ -37,7 +42,7 @@ import {
   toggleShelfSelection,
   type ShelfSelection,
 } from '../features/readingRoom/shelf';
-import ReadingRoomSettings from '../features/readingRoom/ReadingRoomSettings';
+import ReadingRoomSettings, { type ReadingArchiveExtractResult } from '../features/readingRoom/ReadingRoomSettings';
 import {
   readingRoomId,
   type ReadingBook,
@@ -537,124 +542,123 @@ const ReadingRoomApp: React.FC = () => {
   }, [addToast]);
 
   /**
-   * 第三期 · 把一个窗口的讨论总结成角色第一人称的一段经历。
-   *
-   * **总结走记忆宫殿的副 LLM**（`memoryPalaceConfig.lightLLM`），
-   * 不走角色的对话 API——归档的口径不该跟着角色换模型而变，久定的。
-   * 讨论本身走的是 `resolveDialogueApi`（`engine.ts`），两条路别混。
-   *
-   * 返回 `null` = 副 LLM 没配好，让设置页开成手写模式。
-   * **这和「请求失败」是两件事**：网断了要抛错（她能看到原因、能重试），
-   * 不能说成没配置。
-   *
-   * 日期壳用窗口里**真实消息**的时间（第一条 ~ 最后一条），不让模型自己编日期。
+   * 第四期 · 从共读讨论原文一次性提取 1～N 条待确认的记忆卡片。
+   * 支持增量（上次写入之后的新讨论）与整窗两种范围。
    */
-  const handleSummarizeWindow = useCallback(async (
+  const handleExtractWindowMemories = useCallback(async (
     window: ReadingDiscussionWindow,
-  ): Promise<string | null> => {
+    scope: ReadingArchiveScope,
+  ): Promise<ReadingArchiveExtractResult> => {
     const char = characters.find(item => item.id === window.charId);
     if (!char) throw new Error('这个窗口的角色找不到了');
-    const messages = await ReadingRoomStore.listMessages(window.id);
-    const semantic = messages.filter(item => item.role === 'user' || item.role === 'assistant');
-    if (semantic.length === 0) throw new Error('这个窗口还没有讨论记录，没什么可以写进记忆的');
-    if (!isArchiveSummaryApiConfigured(memoryPalaceConfig.lightLLM)) return null;
-    const raw = await summarizeReadingRoomForMemory({
+    const allMessages = await ReadingRoomStore.listMessages(window.id);
+    const selected = selectMessagesForMemoryArchive(allMessages, window, scope);
+    if (selected.messages.length === 0) {
+      return {
+        status: 'empty',
+        effectiveScope: selected.effectiveScope,
+        totalCount: selected.totalCount,
+        hasCursor: selected.hasCursor,
+      };
+    }
+    const lastMsg = selected.messages[selected.messages.length - 1];
+    const lastMessage = { id: lastMsg.id, createdAt: lastMsg.createdAt };
+    if (!isArchiveSummaryApiConfigured(memoryPalaceConfig.lightLLM)) {
+      return {
+        status: 'manual',
+        drafts: [createBlankReadingArchiveDraft(formatReadingDateKey(lastMsg.createdAt))],
+        effectiveScope: selected.effectiveScope,
+        messageCount: selected.messages.length,
+        totalCount: selected.totalCount,
+        hasCursor: selected.hasCursor,
+        lastMessage,
+      };
+    }
+    const drafts = await extractReadingRoomMemories({
       lightLLM: memoryPalaceConfig.lightLLM,
       characterName: char.name,
       userName: userProfile.name,
       windowName: window.name,
-      messages: semantic,
+      messages: selected.messages,
     });
-    return wrapArchiveSummaryWithDate(
-      raw,
-      semantic[0].createdAt,
-      semantic[semantic.length - 1].createdAt,
-    );
+    return {
+      status: 'ok',
+      drafts,
+      effectiveScope: selected.effectiveScope,
+      messageCount: selected.messages.length,
+      totalCount: selected.totalCount,
+      hasCursor: selected.hasCursor,
+      lastMessage,
+    };
   }, [characters, memoryPalaceConfig.lightLLM, userProfile.name]);
 
   /**
-   * 第三期 · 把用户确认过的那段话真正写进角色的记忆。
+   * 第四期 · 把用户确认过的记忆卡片直接写入记忆宫殿（零二次副 LLM 调用）或神经链接。
    *
-   * 照 `apps/Chat.tsx` 的 `handleCollaborationArchiveToMemory` 那套走，
-   * 两条路：
-   * - **开了记忆宫殿**：`importExternalMemoryText` 做提取 + 向量化，
-   *   再用 `mergePalaceFragmentsIntoMemories` 同步一条进神经链接；
-   * - **没开记忆宫殿**（或者没配副 LLM，手写模式）：只写神经链接。
-   *
-   * 神经链接那条用 `reading_room_archive_<窗口id>` 这个固定 id，所以
-   * 同一个窗口重复写不会在神经链接里多出一条。**记忆宫殿里的向量记忆
-   * 不认这个 id**，它按内容相似度去重——重复写可能留下几条相近的，
-   * 久知道这件事，界面上靠「已写进记忆」的状态和二次确认来防。
-   *
-   * 失败一律抛错，由设置页显示原因、保留她改过的文字、让她重试。
-   * **这里不碰窗口状态**：标记成功是设置页在这个函数返回之后做的。
+   * - 开了记忆宫殿：直接向量化去重入库 + 建关联 + 巩固，并用带 palaceMemoryId 的条目同步进神经链接；
+   * - 没开记忆宫殿：把确认好的每条卡片存进神经链接（mood = 'reading'）。
    */
-  const handleArchiveToMemory = useCallback(async (
+  const handleCommitWindowMemories = useCallback(async (
     window: ReadingDiscussionWindow,
-    summary: string,
+    drafts: ReadingArchiveDraftMemory[],
   ): Promise<string> => {
     const char = characters.find(item => item.id === window.charId);
     if (!char) throw new Error('这个窗口的角色找不到了');
-    const text = summary.trim();
-    if (!text) throw new Error('总结是空的，没有东西可以写进记忆');
+    const validDrafts = drafts
+      .map(item => ({ ...item, content: item.content.trim() }))
+      .filter(item => item.content.length > 0);
+    if (validDrafts.length === 0) throw new Error('没有可以写进记忆的内容');
 
-    const occurred = new Date(window.lastMessageAt || window.updatedAt);
-    const date = `${occurred.getFullYear()}-${String(occurred.getMonth() + 1).padStart(2, '0')}-${String(occurred.getDate()).padStart(2, '0')}`;
-    const fragmentId = readingArchiveFragmentId(window.id);
-    const { mergePalaceFragmentsIntoMemories } = await import('../utils/memoryPalace/pipeline');
-
-    const palaceReady = char.memoryPalaceEnabled
-      && isArchiveSummaryApiConfigured(memoryPalaceConfig.lightLLM);
-
-    if (palaceReady) {
+    if (char.memoryPalaceEnabled) {
       const embedding = memoryPalaceConfig.embedding;
       if (!embedding?.baseUrl || !embedding?.apiKey || !embedding?.model) {
         throw new Error(`${char.name}开了记忆宫殿，但宫殿的向量 API 还没配好。可以去设置里配，或者先关掉这个角色的记忆宫殿只存神经链接`);
       }
-      const { importExternalMemoryText } = await import('../utils/memoryPalace/pipeline');
-      const imported = await importExternalMemoryText(
-        text,
-        char.id,
-        char.name,
-        embedding,
-        memoryPalaceConfig.lightLLM,
-        userProfile.name,
-      );
-      // 'lock' = 这个角色正在跑别的记忆处理。说人话，不要把内部标识抛给她。
-      if (imported.error === 'lock') {
+      const committed = await commitReadingMemoriesToPalace({
+        drafts: validDrafts,
+        charId: char.id,
+        charName: char.name,
+        embeddingConfig: embedding,
+        decisionApi: apiConfig,
+      });
+      if (committed.error === 'lock') {
         throw new Error(`${char.name}正在整理别的记忆，过一会儿再写一次就好`);
       }
-      if (imported.error === 'no_memories') {
-        throw new Error('记忆宫殿没能从这段话里提取出可保存的记忆。可以把总结写得更具体一点再试');
+      if (committed.error) throw new Error(`记忆宫殿没存好：${committed.error}`);
+      if (committed.stored === 0 && committed.skipped === 0) {
+        throw new Error('没有写入任何记忆，请检查内容后再试');
       }
-      if (imported.error) throw new Error(`记忆宫殿没存好：${imported.error}`);
-      if (imported.stored === 0 && imported.skipped === 0) {
-        throw new Error('记忆宫殿没有提取出可保存的经历');
+      if (committed.archiveFragments.length > 0) {
+        const { mergePalaceFragmentsIntoMemories } = await import('../utils/memoryPalace/pipeline');
+        await updateCharacter(char.id, current => ({
+          memories: mergePalaceFragmentsIntoMemories(
+            current.memories || [],
+            committed.archiveFragments,
+          ),
+        }));
       }
-      await updateCharacter(char.id, current => ({
-        memories: (current.memories || []).some(memory => memory.id === fragmentId)
-          ? current.memories
-          : mergePalaceFragmentsIntoMemories(current.memories || [], [{
-            id: fragmentId,
-            date,
-            summary: `- ${text}`,
-            mood: 'palace',
-          }]),
-      }));
       trackEvent('共读归档写入记忆', { 目标: '记忆宫殿+神经链接' });
-      return `已经把这次共读存进${char.name}的记忆宫殿和神经链接了`;
+      if (committed.stored === 0 && committed.skipped > 0) {
+        return `这 ${committed.skipped} 条共读记忆和${char.name}已有的记忆高度相似，已自动去重跳过`;
+      }
+      const skipNote = committed.skipped > 0 ? `（另有 ${committed.skipped} 条高度相似已跳过）` : '';
+      return `已经把 ${committed.stored} 条共读记忆存进${char.name}的记忆宫殿和神经链接了${skipNote}`;
     }
 
+    const now = Date.now();
+    const baseId = readingArchiveFragmentId(window.id);
+    const incoming = validDrafts.map((draft, index) => ({
+      id: `${baseId}_${now}_${index}`,
+      date: draft.date || formatReadingDateKey(window.lastMessageAt || now),
+      summary: draft.content,
+      mood: 'reading',
+    }));
     await updateCharacter(char.id, current => ({
-      memories: (current.memories || []).some(memory => memory.id === fragmentId)
-        ? current.memories
-        : [...(current.memories || []), { id: fragmentId, date, summary: text, mood: 'reading' }],
+      memories: [...(current.memories || []), ...incoming],
     }));
     trackEvent('共读归档写入记忆', { 目标: '神经链接' });
-    return char.memoryPalaceEnabled
-      ? `记忆宫殿的副 LLM 没配好，这段话先存进${char.name}的神经链接了`
-      : `已经把这次共读存进${char.name}的神经链接了`;
-  }, [characters, memoryPalaceConfig.embedding, memoryPalaceConfig.lightLLM, updateCharacter, userProfile.name]);
+    return `已经把 ${incoming.length} 条共读记忆存进${char.name}的神经链接了`;
+  }, [apiConfig, characters, memoryPalaceConfig.embedding, updateCharacter]);
 
   /** 换角色要把窗口一起清掉：窗口挂在角色下，留着上个角色的窗口 id 就错了。 */
   const handleSelectChar = useCallback((charId: string) => {
@@ -942,8 +946,8 @@ const ReadingRoomApp: React.FC = () => {
           onSelectChar={handleSelectChar}
           onSelectWindow={handleSelectWindow}
           onError={handleSettingsError}
-          onSummarizeWindow={handleSummarizeWindow}
-          onArchiveToMemory={handleArchiveToMemory}
+          onExtractWindowMemories={handleExtractWindowMemories}
+          onCommitWindowMemories={handleCommitWindowMemories}
           onNotify={handleSettingsNotify}
         />
       ) : (

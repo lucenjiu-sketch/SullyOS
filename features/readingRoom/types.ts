@@ -127,8 +127,12 @@ export interface ReadingDiscussionWindow {
    * 旧窗口没有这个字段，**不要把「有 archivedAt」当成写过记忆**。
    */
   memoryArchivedAt?: number;
-  /** 当时真正写进去的那段总结（已带日期壳）。给界面显示「写进去的是这段」。 */
+  /** 当时真正写进去的那段总结（或条目标题摘要）。给界面显示「写进去的是什么」。 */
   memoryArchiveSummary?: string;
+  /** 上次写进记忆时处理到的最后一条讨论消息 ID。下次默认只提取它之后的新讨论。 */
+  memoryArchivedLastMessageId?: string;
+  /** 上次写进记忆时那条最后消息的 createdAt。若该消息被单条删掉，按这个时间点兜底。 */
+  memoryArchivedLastMessageAt?: number;
   createdAt: number;
   updatedAt: number;
 }

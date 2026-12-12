@@ -114,14 +114,95 @@ export function markWindowMemoryArchived(
   window: ReadingDiscussionWindow,
   summary: string,
   now = Date.now(),
+  lastArchivedMessage?: { id: string; createdAt: number },
 ): ReadingDiscussionWindow {
   return {
     ...window,
     archivedAt: window.archivedAt ?? now,
     memoryArchivedAt: now,
     memoryArchiveSummary: summary,
+    ...(lastArchivedMessage
+      ? {
+        memoryArchivedLastMessageId: lastArchivedMessage.id,
+        memoryArchivedLastMessageAt: lastArchivedMessage.createdAt,
+      }
+      : {}),
     updatedAt: now,
   };
+}
+
+export type ReadingArchiveScope = 'incremental' | 'full';
+
+export interface SelectedArchiveMessages {
+  messages: ReadingDiscussionMessage[];
+  effectiveScope: ReadingArchiveScope;
+  totalCount: number;
+  hasCursor: boolean;
+}
+
+/**
+ * 挑出本次「写进记忆」要整理的讨论消息。
+ *
+ * - `full` 或旧窗口没有游标：返回全部有效讨论消息（`effectiveScope = 'full'`）。
+ * - `incremental` 且有游标：先按 `memoryArchivedLastMessageId` 找上次写到的位置，取它之后的；
+ *   若那条消息已被用户单条删掉，则退回按 `memoryArchivedLastMessageAt` 取严格晚于该时间的消息。
+ */
+export function selectMessagesForMemoryArchive(
+  messages: ReadingDiscussionMessage[],
+  window: ReadingDiscussionWindow,
+  scope: ReadingArchiveScope = 'incremental',
+): SelectedArchiveMessages {
+  const semantic = sortMessagesByTime(
+    messages.filter(item => item.role === 'user' || item.role === 'assistant'),
+  );
+  const hasCursor = Boolean(
+    window.memoryArchivedLastMessageId || typeof window.memoryArchivedLastMessageAt === 'number',
+  );
+  if (scope === 'full' || !hasCursor) {
+    return {
+      messages: semantic,
+      effectiveScope: 'full',
+      totalCount: semantic.length,
+      hasCursor,
+    };
+  }
+  if (window.memoryArchivedLastMessageId) {
+    const idx = semantic.findIndex(item => item.id === window.memoryArchivedLastMessageId);
+    if (idx >= 0) {
+      return {
+        messages: semantic.slice(idx + 1),
+        effectiveScope: 'incremental',
+        totalCount: semantic.length,
+        hasCursor,
+      };
+    }
+  }
+  if (typeof window.memoryArchivedLastMessageAt === 'number') {
+    const cutoff = window.memoryArchivedLastMessageAt;
+    return {
+      messages: semantic.filter(item => item.createdAt > cutoff),
+      effectiveScope: 'incremental',
+      totalCount: semantic.length,
+      hasCursor,
+    };
+  }
+  return {
+    messages: semantic,
+    effectiveScope: 'full',
+    totalCount: semantic.length,
+    hasCursor,
+  };
+}
+
+/** 窗口列表的轻量判断：上次写进记忆后，是否又产生了新的讨论消息。 */
+export function hasNewMessagesSinceMemoryArchive(
+  window: ReadingDiscussionWindow,
+): boolean {
+  if (!window.memoryArchivedAt || typeof window.lastMessageAt !== 'number') return false;
+  if (typeof window.memoryArchivedLastMessageAt === 'number') {
+    return window.lastMessageAt > window.memoryArchivedLastMessageAt;
+  }
+  return false;
 }
 
 /** 清掉改名时多出来的空白，截到上限。空名退回原名。 */

@@ -15,12 +15,18 @@ import type { CharacterProfile } from '../../types';
 import {
   createDiscussionWindow,
   filterWindows,
+  hasNewMessagesSinceMemoryArchive,
   markWindowMemoryArchived,
   MAX_WINDOW_NAME_CHARS,
   renameWindow,
   setWindowArchived,
+  type ReadingArchiveScope,
   type ReadingWindowFilter,
 } from './discussion';
+import {
+  formatArchiveSummaryPreview,
+  type ReadingArchiveDraftMemory,
+} from './archive';
 import ReadingArchiveReview from './ReadingArchiveReview';
 import { ReadingRoomStore } from './store';
 import type { ReadingDiscussionWindow } from './types';
@@ -47,6 +53,23 @@ import type { ReadingDiscussionWindow } from './types';
  * （单行记录），不跟书绑定——换书不改选择，是久定的。
  */
 
+export type ReadingArchiveExtractResult =
+  | {
+    status: 'empty';
+    effectiveScope: ReadingArchiveScope;
+    totalCount: number;
+    hasCursor: boolean;
+  }
+  | {
+    status: 'manual' | 'ok';
+    drafts: ReadingArchiveDraftMemory[];
+    effectiveScope: ReadingArchiveScope;
+    messageCount: number;
+    totalCount: number;
+    hasCursor: boolean;
+    lastMessage?: { id: string; createdAt: number };
+  };
+
 interface Props {
   characters: CharacterProfile[];
   selectedCharId?: string;
@@ -55,20 +78,21 @@ interface Props {
   onSelectWindow: (windowId: string | undefined) => void;
   onError: (title: string, detail: string) => void;
   /**
-   * 第三期：把一个窗口的讨论总结成一段角色第一人称的经历。
-   *
-   * 由 App 层实现（副 LLM 的配置在 `useOS()` 那一层）。
-   * 返回 `null` 表示**副 LLM 没配**，这时候预览页开成手写模式；
-   * 抛错表示这一次失败了（网络 / 渠道 / 模型没给出东西），可以重试。
+   * 第四期：从共读讨论原文一次性提取 1～N 条待确认的记忆卡片。
+   * 支持增量（上次写入之后）或整窗。
    */
-  onSummarizeWindow: (window: ReadingDiscussionWindow) => Promise<string | null>;
+  onExtractWindowMemories: (
+    window: ReadingDiscussionWindow,
+    scope: ReadingArchiveScope,
+  ) => Promise<ReadingArchiveExtractResult>;
   /**
-   * 第三期：把用户确认过的那段话真正写进角色的记忆。
-   *
-   * 成功返回一句给用户看的话（存到哪儿了），失败抛错。
-   * **抛错时这个函数不许留下半截状态**——窗口由这边在成功之后才标记。
+   * 第四期：把用户确认过的记忆卡片直接写入记忆宫殿（零二次副 LLM 调用）或神经链接。
+   * 抛错时不许留下半截状态——窗口由这边在成功之后才标记并推进游标。
    */
-  onArchiveToMemory: (window: ReadingDiscussionWindow, summary: string) => Promise<string>;
+  onCommitWindowMemories: (
+    window: ReadingDiscussionWindow,
+    drafts: ReadingArchiveDraftMemory[],
+  ) => Promise<string>;
   /** 成功的提示。走 App 的 toast。 */
   onNotify: (message: string) => void;
 }
@@ -98,7 +122,12 @@ interface ArchiveFlow {
   window: ReadingDiscussionWindow;
   generating: boolean;
   saving: boolean;
-  summary?: string;
+  scope: ReadingArchiveScope;
+  messageCount: number;
+  totalMessageCount: number;
+  canIncremental: boolean;
+  lastMessage?: { id: string; createdAt: number };
+  drafts?: ReadingArchiveDraftMemory[];
   error?: string;
   manual: boolean;
 }
@@ -110,8 +139,8 @@ const ReadingRoomSettings: React.FC<Props> = ({
   onSelectChar,
   onSelectWindow,
   onError,
-  onSummarizeWindow,
-  onArchiveToMemory,
+  onExtractWindowMemories,
+  onCommitWindowMemories,
   onNotify,
 }) => {
   const [windows, setWindows] = useState<ReadingDiscussionWindow[]>([]);
@@ -229,74 +258,119 @@ const ReadingRoomSettings: React.FC<Props> = ({
   }, [busy, onError, renaming]);
 
   /**
-   * 跑一次总结。开归档流程和「重新生成」都走这里。
+   * 跑一次记忆卡片提取。开归档流程、切换范围和「重新生成」都走这里。
    *
    * **失败只记在 `archiving.error` 上，窗口一个字都不改。**
-   * 她可以直接按「重新生成」重试——网卡一下不该变成「没配置」，
-   * 也不该让窗口显示成已写入。
    */
-  const runSummary = useCallback(async (window: ReadingDiscussionWindow) => {
-    setArchiving({ window, generating: true, saving: false, manual: false });
+  const runExtraction = useCallback(async (
+    window: ReadingDiscussionWindow,
+    scope: ReadingArchiveScope,
+  ) => {
+    const hasCursor = Boolean(
+      window.memoryArchivedLastMessageId || typeof window.memoryArchivedLastMessageAt === 'number',
+    );
+    setArchiving({
+      window,
+      generating: true,
+      saving: false,
+      scope: hasCursor ? scope : 'full',
+      messageCount: 0,
+      totalMessageCount: 0,
+      canIncremental: hasCursor,
+      manual: false,
+    });
     try {
-      const summary = await onSummarizeWindow(window);
-      // null = 副 LLM 没配。开成手写模式，不是报错。
+      const result = await onExtractWindowMemories(window, scope);
+      if (result.status === 'empty') {
+        setArchiving(null);
+        if (result.totalCount === 0) {
+          onError('还没有讨论记录', '这个窗口还没有讨论记录，没什么可以写进记忆的。');
+          return;
+        }
+        if (globalThis.confirm?.(
+          `「${window.name}」上次写进记忆后没有新讨论。要重新整理整个窗口吗？`,
+        )) {
+          await runExtraction(window, 'full');
+        }
+        return;
+      }
       setArchiving({
         window,
         generating: false,
         saving: false,
-        summary: summary ?? '',
-        manual: summary === null,
+        scope: result.effectiveScope,
+        messageCount: result.messageCount,
+        totalMessageCount: result.totalCount,
+        canIncremental: result.hasCursor,
+        lastMessage: result.lastMessage,
+        drafts: result.drafts,
+        manual: result.status === 'manual',
       });
     } catch (error: any) {
-      setArchiving({
+      setArchiving(previous => ({
         window,
         generating: false,
         saving: false,
+        scope: previous?.scope ?? (hasCursor ? scope : 'full'),
+        messageCount: previous?.messageCount ?? 0,
+        totalMessageCount: previous?.totalMessageCount ?? 0,
+        canIncremental: hasCursor,
+        lastMessage: previous?.lastMessage,
+        drafts: previous?.drafts,
         error: error?.message || String(error),
         manual: false,
-      });
+      }));
     }
-  }, [onSummarizeWindow]);
+  }, [onError, onExtractWindowMemories]);
 
   /**
    * 点「写进记忆」。
    *
-   * 已经写过的窗口要先问一遍：记忆宫殿按内容相似度去重，**不认我们的归档 id**，
-   * 所以重复写有可能在宫殿里留下几条相近的记忆。神经链接那条不会重复。
+   * - 有增量游标的窗口：默认只提取上次写入之后的新讨论（没新讨论时再询问是否重整整窗）。
+   * - 旧版本已写过但没有游标的老窗口：先确认，按整窗跑一次并顺手记下位置，之后就支持增量。
    */
   const handleArchiveToMemory = useCallback(async (window: ReadingDiscussionWindow) => {
     if (busy || archiving) return;
-    if (window.memoryArchivedAt && !globalThis.confirm?.(
-      `「${window.name}」已经写进记忆了。再写一次的话，记忆宫殿里可能会多出一条很像的记忆。继续吗？`,
-    )) return;
-    await runSummary(window);
-  }, [archiving, busy, runSummary]);
+    const isLegacyArchived = Boolean(window.memoryArchivedAt)
+      && !window.memoryArchivedLastMessageId
+      && typeof window.memoryArchivedLastMessageAt !== 'number';
+    if (isLegacyArchived) {
+      if (!globalThis.confirm?.(
+        `「${window.name}」之前写过记忆（旧版本未记录写到哪条消息）。本次会重新整理整个窗口，写完后就会自动记住位置、以后只整理新讨论。继续吗？`,
+      )) return;
+      await runExtraction(window, 'full');
+      return;
+    }
+    await runExtraction(window, 'incremental');
+  }, [archiving, busy, runExtraction]);
 
   /**
    * 她确认之后，真正写入。
    *
-   * 顺序是定的：**先写记忆，成功了才标记窗口。** 反过来写会出现
-   * 「界面说写好了，角色脑子里什么都没有」——而她没办法自己发现。
-   *
-   * 窗口元数据保存失败时记忆已经进去了，所以那一步单独提示，
-   * 并且不清掉预览（她能看到发生在哪一步）。
+   * 顺序是定的：**先写记忆，成功了才标记窗口并推进游标。**
    */
-  const handleArchiveConfirm = useCallback(async (finalSummary: string) => {
+  const handleArchiveConfirm = useCallback(async (finalDrafts: ReadingArchiveDraftMemory[]) => {
     if (!archiving || archiving.saving) return;
     const target = archiving.window;
+    const lastMessage = archiving.lastMessage;
     setArchiving({ ...archiving, saving: true, error: undefined });
     let message: string;
     try {
-      message = await onArchiveToMemory(target, finalSummary);
+      message = await onCommitWindowMemories(target, finalDrafts);
     } catch (error: any) {
-      // 记忆没写进去。窗口保持原状，她改过的文字留着，可以直接再点一次。
+      // 记忆没写进去。窗口保持原状，她改过的卡片留着，可以直接再点一次。
       setArchiving(previous => (previous && previous.window.id === target.id
-        ? { ...previous, saving: false, summary: finalSummary, error: error?.message || String(error) }
+        ? { ...previous, saving: false, drafts: finalDrafts, error: error?.message || String(error) }
         : previous));
       return;
     }
     try {
-      const updated = markWindowMemoryArchived(target, finalSummary);
+      const updated = markWindowMemoryArchived(
+        target,
+        formatArchiveSummaryPreview(finalDrafts),
+        Date.now(),
+        lastMessage,
+      );
       await ReadingRoomStore.saveWindow(updated);
       setWindows(previous => previous.map(item => (item.id === target.id ? updated : item)));
       setArchiving(null);
@@ -306,13 +380,13 @@ const ReadingRoomSettings: React.FC<Props> = ({
         ? {
           ...previous,
           saving: false,
-          summary: finalSummary,
+          drafts: finalDrafts,
           error: `记忆已经写进去了，但这个窗口的状态没存上：${error?.message || String(error)}。`
             + '不用再写一次，重开共读室看一下这个窗口就好。',
         }
         : previous));
     }
-  }, [archiving, onArchiveToMemory, onNotify]);
+  }, [archiving, onCommitWindowMemories, onNotify]);
 
   return (
     <div className="flex-1 overflow-y-auto no-scrollbar px-4" style={{ paddingBottom: 16 }}>
@@ -478,16 +552,27 @@ const ReadingRoomSettings: React.FC<Props> = ({
                         归档只是把窗口收起来（纯界面），写进记忆是真的改角色的脑子，
                         两件事混在一个按钮里会让撤销归档这个动作也被拖进总结流程。
                       */}
-                      <button
-                        onClick={() => void handleArchiveToMemory(window)}
-                        disabled={busy || !!archiving || !window.lastMessageAt}
-                        className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] transition active:scale-95 disabled:opacity-40 ${window.memoryArchivedAt ? 'bg-stone-100 text-stone-500' : 'bg-orange-50 text-orange-700 ring-1 ring-orange-200'}`}
-                      >
-                        <Brain size={13} weight="bold" />
-                        {window.memoryArchivedAt
-                          ? '已写进记忆 · 再写一次'
-                          : window.lastMessageAt ? '写进记忆' : '还没有讨论，写不了'}
-                      </button>
+                      {(() => {
+                        const hasNew = hasNewMessagesSinceMemoryArchive(window);
+                        const highlight = !window.memoryArchivedAt || hasNew;
+                        const label = !window.lastMessageAt
+                          ? '还没有讨论，写不了'
+                          : !window.memoryArchivedAt
+                            ? '写进记忆'
+                            : hasNew
+                              ? '有新讨论 · 写进记忆'
+                              : '已写进记忆 · 再写一次';
+                        return (
+                          <button
+                            onClick={() => void handleArchiveToMemory(window)}
+                            disabled={busy || !!archiving || !window.lastMessageAt}
+                            className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] transition active:scale-95 disabled:opacity-40 ${highlight ? 'bg-orange-50 text-orange-700 ring-1 ring-orange-200' : 'bg-stone-100 text-stone-500'}`}
+                          >
+                            <Brain size={13} weight="bold" />
+                            {label}
+                          </button>
+                        );
+                      })()}
                     </div>
                   );
                 })}
@@ -512,15 +597,21 @@ const ReadingRoomSettings: React.FC<Props> = ({
         <ReadingArchiveReview
           window={archiving.window}
           characterName={selectedChar?.name || '这个角色'}
+          palaceEnabled={Boolean(selectedChar?.memoryPalaceEnabled)}
           generating={archiving.generating}
           saving={archiving.saving}
-          summary={archiving.summary}
+          drafts={archiving.drafts}
+          scope={archiving.scope}
+          messageCount={archiving.messageCount}
+          totalMessageCount={archiving.totalMessageCount}
+          canIncremental={archiving.canIncremental}
           error={archiving.error}
           manualHint={archiving.manual
-            ? '记忆宫殿的副 LLM 还没配好，所以没法自动总结。可以自己写一段，确认后会存进角色的神经链接。'
+            ? '记忆宫殿的副 LLM 还没配好，所以没法自动提取。可以自己写一条或多条记忆，确认后会存进角色的神经链接。'
             : undefined}
-          onRegenerate={() => void runSummary(archiving.window)}
-          onConfirm={finalSummary => void handleArchiveConfirm(finalSummary)}
+          onSwitchScope={nextScope => void runExtraction(archiving.window, nextScope)}
+          onRegenerate={() => void runExtraction(archiving.window, archiving.scope)}
+          onConfirm={finalDrafts => void handleArchiveConfirm(finalDrafts)}
           onCancel={() => { if (!archiving.saving) setArchiving(null); }}
         />
       )}

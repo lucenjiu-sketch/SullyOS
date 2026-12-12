@@ -1,14 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import {
   archiveSummaryApiHint,
+  buildReadingArchiveBatchTranscripts,
   buildReadingArchivePrompt,
   buildReadingArchiveTranscript,
+  buildReadingMultiMemoryPrompt,
+  draftMemoriesToNodes,
   isArchiveSummaryApiConfigured,
+  parseReadingMemoryExtractionReply,
   readingArchiveFragmentId,
   wrapArchiveSummaryWithDate,
 } from '../features/readingRoom/archive';
 import {
+  hasNewMessagesSinceMemoryArchive,
   markWindowMemoryArchived,
+  selectMessagesForMemoryArchive,
   setWindowArchived,
 } from '../features/readingRoom/discussion';
 import type {
@@ -321,5 +327,220 @@ describe('共读归档 · 窗口状态', () => {
     expect(updated.name).toBe('聊玻璃城堡');
     expect(updated.lastMessagePreview).toBe('他看着窗外');
     expect(updated.lastMessageAt).toBe(123);
+  });
+
+  it('传入最后消息时会记录游标，撤销归档不会清掉游标', () => {
+    const updated = markWindowMemoryArchived(
+      window(),
+      '- 记忆1',
+      1_762_999_000_000,
+      { id: 'rm_8', createdAt: 1_762_998_000_000 },
+    );
+    expect(updated.memoryArchivedLastMessageId).toBe('rm_8');
+    expect(updated.memoryArchivedLastMessageAt).toBe(1_762_998_000_000);
+    const reverted = setWindowArchived(updated, false, 1_763_000_000_000);
+    expect(reverted.memoryArchivedLastMessageId).toBe('rm_8');
+    expect(reverted.memoryArchivedLastMessageAt).toBe(1_762_998_000_000);
+  });
+});
+
+describe('共读归档 · 增量游标筛选', () => {
+  const m1 = message({ id: 'm1', role: 'user', content: '第一句', createdAt: 1000 });
+  const m2 = message({ id: 'm2', role: 'assistant', content: '第二句', createdAt: 2000 });
+  const m3 = message({ id: 'm3', role: 'user', content: '第三句', createdAt: 3000 });
+  const m4 = message({ id: 'm4', role: 'assistant', content: '第四句', createdAt: 4000 });
+
+  it('有游标时默认只取游标之后的新消息', () => {
+    const w = window({
+      memoryArchivedAt: 2500,
+      memoryArchivedLastMessageId: 'm2',
+      memoryArchivedLastMessageAt: 2000,
+    });
+    const res = selectMessagesForMemoryArchive([m1, m2, m3, m4], w, 'incremental');
+    expect(res.effectiveScope).toBe('incremental');
+    expect(res.hasCursor).toBe(true);
+    expect(res.totalCount).toBe(4);
+    expect(res.messages.map(item => item.id)).toEqual(['m3', 'm4']);
+  });
+
+  it('游标指向的消息被用户单条删掉后，按该消息原本的时间兜底，不把旧消息翻出来', () => {
+    const w = window({
+      memoryArchivedAt: 2500,
+      memoryArchivedLastMessageId: 'm2',
+      memoryArchivedLastMessageAt: 2000,
+    });
+    // m2 已被删除，列表里只剩 m1, m3, m4
+    const res = selectMessagesForMemoryArchive([m1, m3, m4], w, 'incremental');
+    expect(res.effectiveScope).toBe('incremental');
+    expect(res.messages.map(item => item.id)).toEqual(['m3', 'm4']);
+  });
+
+  it('游标之后没有新消息时返回空数组但保留 totalCount', () => {
+    const w = window({
+      memoryArchivedAt: 4500,
+      memoryArchivedLastMessageId: 'm4',
+      memoryArchivedLastMessageAt: 4000,
+    });
+    const res = selectMessagesForMemoryArchive([m1, m2, m3, m4], w, 'incremental');
+    expect(res.messages).toEqual([]);
+    expect(res.totalCount).toBe(4);
+  });
+
+  it('切到 full 范围时忽略游标，返回全部消息', () => {
+    const w = window({
+      memoryArchivedAt: 2500,
+      memoryArchivedLastMessageId: 'm2',
+      memoryArchivedLastMessageAt: 2000,
+    });
+    const res = selectMessagesForMemoryArchive([m1, m2, m3, m4], w, 'full');
+    expect(res.effectiveScope).toBe('full');
+    expect(res.messages.map(item => item.id)).toEqual(['m1', 'm2', 'm3', 'm4']);
+  });
+
+  it('旧版本已归档但没有游标的窗口退回 full', () => {
+    const w = window({ memoryArchivedAt: 2500 });
+    const res = selectMessagesForMemoryArchive([m1, m2], w, 'incremental');
+    expect(res.hasCursor).toBe(false);
+    expect(res.effectiveScope).toBe('full');
+    expect(res.messages.map(item => item.id)).toEqual(['m1', 'm2']);
+  });
+
+  it('hasNewMessagesSinceMemoryArchive 正确识别是否有新讨论', () => {
+    expect(hasNewMessagesSinceMemoryArchive(window({
+      memoryArchivedAt: 2500,
+      memoryArchivedLastMessageAt: 2000,
+      lastMessageAt: 3000,
+    }))).toBe(true);
+    expect(hasNewMessagesSinceMemoryArchive(window({
+      memoryArchivedAt: 2500,
+      memoryArchivedLastMessageAt: 2000,
+      lastMessageAt: 2000,
+    }))).toBe(false);
+    expect(hasNewMessagesSinceMemoryArchive(window({
+      memoryArchivedAt: 2500,
+      lastMessageAt: 3000,
+    }))).toBe(false);
+  });
+});
+
+describe('共读归档 · 多条记忆提取与解析', () => {
+  it('分批转写带时间戳、真名，排除心象，并按上限分批且不截断单条消息', () => {
+    const longText = '这是一段很长的讨论内容。'.repeat(60);
+    const batches = buildReadingArchiveBatchTranscripts(
+      [
+        message({
+          role: 'user',
+          content: longText,
+          reference: reference({ bookTitle: '玻璃城堡' }),
+          createdAt: new Date(2026, 10, 12, 20, 30).getTime(),
+        }),
+        message({
+          role: 'assistant',
+          content: longText,
+          thinkingChain: '这是绝对不能进总结的心象',
+          createdAt: new Date(2026, 10, 12, 20, 35).getTime(),
+        }),
+      ],
+      '尚州',
+      '陆沫久',
+      1000,
+    );
+    expect(batches.length).toBe(2);
+    expect(batches[0]).toContain('[2026-11-12 20:30]');
+    expect(batches[0]).toContain('陆沫久正在读《玻璃城堡》');
+    expect(batches[1]).toContain('[2026-11-12 20:35]');
+    expect(batches[1]).toContain('尚州：');
+    expect(batches.join('\n')).not.toContain('绝对不能进总结的心象');
+  });
+
+  it('多记忆提示词锁死人称、区分书里与现实、列齐七个房间', () => {
+    const prompt = buildReadingMultiMemoryPrompt('尚州', '陆沫久');
+    expect(prompt).toContain('“我”只能指尚州');
+    expect(prompt).toContain('绝不能用“我”去指陆沫久');
+    expect(prompt).toContain('书里人物');
+    expect(prompt).toContain('bedroom');
+    expect(prompt).toContain('study');
+    expect(prompt).toContain('user_room');
+    expect(prompt).toContain('windowsill');
+  });
+
+  it('严格解析 JSON 数组并规范化房间/情绪/日期/重要性', () => {
+    const raw = '```json\n' + JSON.stringify([
+      {
+        date: '2026-11-12',
+        content: '我和陆沫久一起读了《玻璃城堡》，聊到主人公的父亲时她很有共鸣。',
+        room: 'bedroom',
+        importance: 8,
+        mood: 'tender',
+        valence: 0.5,
+        arousal: 0.1,
+        tags: ['玻璃城堡', '共读'],
+      },
+      {
+        date: '坏日期',
+        content: '陆沫久提到她小时候也很讨厌被敷衍。',
+        room: 'invalid_room',
+        importance: 99,
+        mood: 'unknown_mood',
+        tags: ['成长经历'],
+      },
+    ]) + '\n```';
+
+    const drafts = parseReadingMemoryExtractionReply(raw, '2026-11-15');
+    expect(drafts).toHaveLength(2);
+    expect(drafts[0].room).toBe('bedroom');
+    expect(drafts[0].date).toBe('2026-11-12');
+    expect(drafts[0].importance).toBe(8);
+    expect(drafts[1].room).toBe('bedroom');
+    expect(drafts[1].date).toBe('2026-11-15');
+    expect(drafts[1].importance).toBe(10);
+    expect(drafts[1].mood).toBe('neutral');
+  });
+
+  it('格式损坏或空数组时抛错，不静默丢数据', () => {
+    expect(() => parseReadingMemoryExtractionReply('不是 json', '2026-11-12')).toThrow();
+    expect(() => parseReadingMemoryExtractionReply('[]', '2026-11-12')).toThrow();
+    expect(() => parseReadingMemoryExtractionReply('{}', '2026-11-12')).toThrow();
+  });
+
+  it('draftMemoriesToNodes 按卡片转出独立 MemoryNode，跳过空卡片并保留顺序', () => {
+    const nodes = draftMemoriesToNodes(
+      [
+        {
+          localId: 'd1',
+          content: '第一条记忆',
+          room: 'study',
+          date: '2026-11-12',
+          importance: 7,
+          mood: 'peaceful',
+          tags: ['玻璃城堡'],
+        },
+        {
+          localId: 'd2',
+          content: '   ',
+          room: 'bedroom',
+          date: '2026-11-12',
+          importance: 5,
+          mood: 'neutral',
+          tags: [],
+        },
+        {
+          localId: 'd3',
+          content: '第二条记忆',
+          room: 'user_room',
+          date: '2026-11-12',
+          importance: 8,
+          mood: 'tender',
+          tags: ['陆沫久'],
+        },
+      ],
+      'char_1',
+      1_762_900_000_000,
+    );
+    expect(nodes).toHaveLength(2);
+    expect(nodes[0].charId).toBe('char_1');
+    expect(nodes[0].room).toBe('study');
+    expect(nodes[1].room).toBe('user_room');
+    expect(nodes[1].createdAt).toBeGreaterThan(nodes[0].createdAt);
   });
 });
