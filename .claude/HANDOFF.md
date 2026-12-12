@@ -250,6 +250,24 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 共读室「写进记忆」改多条记忆卡片 + 增量游标：已做完（2026-12-12）
+
+**已合并进 `master`，久验过并点头合入，线上生效。**
+分支 `memory_palace_write_summary` **留着没删，她没说要删。**
+
+### 改了什么（零上游改动，全在共读室自身 7 个文件内）
+1. **一轮直接拆成多条记忆卡片（不再先压成一段 180 字再走外部搬家二次硬拆）**：
+   - `features/readingRoom/archive.ts`：新增 `buildReadingArchiveBatchTranscripts`（按 24,000 字分批、带时间戳与双方真名、排除心象和划线前后文）、`buildReadingMultiMemoryPrompt`、`parseReadingMemoryExtractionReply`、`extractReadingRoomMemories`、`commitReadingMemoriesToPalace`（确认后直接向量化入库 + 建时间/情绪关联 + 巩固 + 生成带 `palaceMemoryId` 的神经链接条目，不再跑第二轮副 LLM）。
+2. **预览页改成所见即所得的多条卡片**（`features/readingRoom/ReadingArchiveReview.tsx`）：每张卡片可改字、切房间（7 房间）、改日期、删除，支持「+ 手动加一条记忆」以及在「只整理新讨论 / 整理整个窗口」之间切换。
+3. **增量游标 + 删消息兜底**（`features/readingRoom/types.ts`、`features/readingRoom/discussion.ts`、`features/readingRoom/ReadingRoomSettings.tsx`、`apps/ReadingRoomApp.tsx`）：
+   - 写入成功后在窗口记录 `memoryArchivedLastMessageId` 和 `memoryArchivedLastMessageAt`（撤销归档不清除）；
+   - 有新讨论时按钮亮成橙色「有新讨论 · 写进记忆」，默认只提取上次写入后的新消息；若游标消息被单条删掉，按 `memoryArchivedLastMessageAt` 时间兜底；
+   - 旧版本已写过但无游标的窗口，首次弹窗确认按整窗跑一次并顺手记下位置；
+   - 暂不自动建事件盒（久确认先不加）。
+4. **验证**：共读室 7 个测试文件 **199 passed**（`utils/readingRoomArchive.test.ts` 45 条），`NODE_OPTIONS="--max-old-space-size=3072" vite build` 通过（`Static cache: 49 shell files (6.2 MiB), 1590 versioned resources`）。
+
+---
+
 ## ✅ AI 生图功能（OpenAI 兼容 + NovelAI 原生）：已做完（2026-12-11）
 
 **已合并进 `master`，久真机验过，线上生效。**
