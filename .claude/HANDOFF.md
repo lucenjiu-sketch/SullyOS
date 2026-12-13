@@ -250,6 +250,24 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 音乐 App「发现」页 + 歌曲评论区 + 乐评转发卡片：已做完（2026-12-13）
+
+**已合并进 `master`，久真机验过，线上生效。**
+分支 `feat/music-discover-comments` **留着没删，她没说要删。**
+
+### 她拍板的要点
+- **不加底栏，放顶部入口**：保留 `My Cloud` 原有「每日推荐」一键开播和底部迷你播放器布局，在顶部右上角搜索图标旁加一颗「发现」按钮（指南针图标），搜索页顶部同样带入口。
+- **「发现」页**：问候语 + 搜索框、每日推荐卡片（点卡片进完整列表挑歌、点 ▶ 播全部）、为你推荐的歌单（已登录走 `recommend/resource`，未登录或为空退回 `personalized`）、排行榜（`toplist/detail` 带前 3 首预览）、实时热搜（`search/hot/detail`，点热搜词直接跳去搜）。
+- **歌曲评论区 + 转发给角色**：播放网易云歌曲时，播放页「喜欢」旁加「评论」按钮（本地音乐/写歌生成的不显示），支持「最热 / 最新」切换和加载更多（不放发评论输入框，代理仅放行读评论）；每条评论带「转发」键，选角色（可附一句附言）后发成音乐评论卡片并**直接跳进和 TA 的聊天界面**。
+- **复用 `music_card` 通道**：`metadata.intent = 'comment_share'` + `metadata.comment`，不新增 `MessageType`，自动兼容聊天白框美化、备份恢复和 AI 上下文/记忆归档（`utils/messageFormat.ts` 已同步格式化）。
+
+### 改动清单（关键词 `musicDiscoverHelpers` / `comment_share` / `NeteaseDiscoverPage` 可 grep）
+- **全新文件（上游零冲突）**：`apps/music/musicDiscoverHelpers.ts`、`apps/music/NeteaseDiscoverPage.tsx`、`apps/music/SongCommentsModal.tsx`、`utils/musicDiscoverHelpers.test.ts`
+- **既有文件接线点**：`context/MusicContext.tsx`（`musicApi` 补 5 个已放行接口包装）、`apps/music/MusicUI.tsx`（`SubActions` 补 `onComments`）、`apps/music/NeteaseProfilePage.tsx`（顶部加「发现」按钮）、`apps/MusicApp.tsx`（挂 `discover` 视图、`playerBackView`、热搜直搜和评论弹窗）、`components/chat/MessageItem.tsx`（`music_card` 内渲染 `comment_share` 卡片）、`utils/messageFormat.ts`（`comment_share` 文本序列化）
+- **验证**：`utils/musicDiscoverHelpers.test.ts` **3 passed**，音乐与聊天白框回归 **66 passed**，`NODE_OPTIONS="--max-old-space-size=3072" vite build` 通过（`Static cache: 49 shell files (6.2 MiB), 1590 versioned resources`）。
+
+---
+
 ## ✅ 聊天表情包栏「颜文字」专区：已做完（2026-12-13）
 
 **已合并进 `master`，久真机验过，线上生效。**
