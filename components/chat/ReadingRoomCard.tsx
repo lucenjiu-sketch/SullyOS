@@ -45,7 +45,7 @@ const parseCardDate = (raw?: string): ParsedCardDate => {
   };
 };
 
-const SPINE_LETTERS = ['C', 'O', '·', 'R', 'E', 'A', 'D'];
+const SPINE_LETTERS = ['B', 'O', 'O', 'K', '', 'N', 'O', 'T', 'E'];
 
 /**
  * 私聊窗口居中展示的「精装手账书本」共读纪念小卡片。
@@ -62,7 +62,6 @@ const ReadingRoomCard: React.FC<ReadingRoomCardProps> = ({ card, fallbackContent
   const summary = typeof card?.summary === 'string' && card.summary.trim()
     ? card.summary.trim()
     : (fallbackContent || '').replace(/^\[共读记录\]\s*/, '').trim();
-  const chapterHint = typeof card?.chapterHint === 'string' ? card.chapterHint.trim() : '';
   const memoryCount = typeof card?.memoryCount === 'number' && card.memoryCount > 0
     ? card.memoryCount
     : 0;
@@ -94,16 +93,20 @@ const ReadingRoomCard: React.FC<ReadingRoomCardProps> = ({ card, fallbackContent
         >
           <div className="flex flex-col items-center gap-[3px]">
             {SPINE_LETTERS.map((letter, idx) => (
-              <span
-                key={`${letter}-${idx}`}
-                className="text-[8.5px] font-medium leading-none tracking-widest"
-                style={{
-                  color: 'rgba(84, 57, 36, 0.72)',
-                  fontFamily: 'Georgia, "Noto Serif SC", serif',
-                }}
-              >
-                {letter}
-              </span>
+              letter ? (
+                <span
+                  key={`${letter}-${idx}`}
+                  className="text-[8.5px] font-medium leading-none tracking-widest"
+                  style={{
+                    color: 'rgba(84, 57, 36, 0.72)',
+                    fontFamily: 'Georgia, "Noto Serif SC", serif',
+                  }}
+                >
+                  {letter}
+                </span>
+              ) : (
+                <span key={`gap-${idx}`} className="h-[6px]" />
+              )
             ))}
           </div>
         </div>
@@ -200,7 +203,7 @@ const ReadingRoomCard: React.FC<ReadingRoomCardProps> = ({ card, fallbackContent
               style={{ backgroundColor: 'rgba(181, 155, 128, 0.34)' }}
             />
 
-            {/* 书名（手写/楷体风） + 可选章节小标 */}
+            {/* 书名（手写/楷体风） + 靠左一小截短粗杠分隔 */}
             <div className="pr-5">
               <p
                 className="text-[16px] font-semibold leading-snug tracking-[0.03em] break-words"
@@ -211,17 +214,11 @@ const ReadingRoomCard: React.FC<ReadingRoomCardProps> = ({ card, fallbackContent
               >
                 {headline}
               </p>
-              {chapterHint && (
-                <p
-                  className="mt-0.5 truncate text-[10.5px]"
-                  style={{
-                    color: '#9c826b',
-                    fontFamily: '"Noto Serif SC", "Songti SC", serif',
-                  }}
-                >
-                  {chapterHint}
-                </p>
-              )}
+              <div
+                aria-hidden="true"
+                className="mt-2 h-[3px] w-8 rounded-full"
+                style={{ backgroundColor: 'rgba(181, 140, 104, 0.65)' }}
+              />
             </div>
 
             {/* 简短概括正文：每行文字下方带浅浅的虚线 */}
