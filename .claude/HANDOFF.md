@@ -250,6 +250,23 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 聊天表情包栏「颜文字」专区：已做完（2026-12-13）
+
+**已合并进 `master`，久真机验过，线上生效。**
+分支 `feat/kaomoji-panel` **留着没删，她没说要删。**
+
+### 她拍板的要点
+- **1A（光标插入）**：点颜文字直接插进聊天输入框当前光标处（未聚焦时追加到末尾），并把用过的颜文字置顶方便下次点。
+- **2A（仅存本机）**：存在 `localStorage`（`sullyos_kaomoji_v1`），不碰上游备份清单；管理模式提供「复制全部」「补回默认」，添加弹窗支持多行批量粘贴并自动去重。
+- 私聊和群聊共用 `ChatInputArea`，两边直接生效。
+
+### 改动清单（1 个上游接线点，关键词 `kaomojiStore` 可 grep）
+- **全新文件（上游零冲突）**：`utils/kaomojiStore.ts`、`utils/kaomojiStore.test.ts`、`components/chat/KaomojiPanel.tsx`（添加/复制兜底弹窗均经 `createPortal` 挂到 `document.body`，避免被聊天美化覆盖）
+- **既有文件接线点**：`components/chat/ChatInputArea.tsx`（顶部表情分组栏最左加「颜文字」标签、右侧铅笔切管理模式、主体切 `<KaomojiPanel />`）
+- **验证**：`utils/kaomojiStore.test.ts` **5 passed**，`NODE_OPTIONS="--max-old-space-size=3072" vite build` 通过（`Static cache: 49 shell files (6.2 MiB), 1590 versioned resources`）。
+
+---
+
 ## ✅ 共读室「写进记忆」改多条记忆卡片 + 增量游标：已做完（2026-12-12）
 
 **已合并进 `master`，久验过并点头合入，线上生效。**
