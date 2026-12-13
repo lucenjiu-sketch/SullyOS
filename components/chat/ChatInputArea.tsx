@@ -3,6 +3,8 @@ import AlbumPhotoPicker from './AlbumPhotoPicker';
 import EmojiExportDialog from './EmojiExportDialog';
 import EmojiHealthDialog from './EmojiHealthDialog';
 import EmojiImage from './EmojiImage';
+import KaomojiPanel from './KaomojiPanel';
+import { insertTextAtCursor } from '../../utils/kaomojiStore';
 import ChatCamera from './ChatCamera';
 import ChatVoiceInput from './ChatVoiceInput';
 import { Microphone } from '@phosphor-icons/react';
@@ -199,6 +201,25 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     const [pendingDeleteThemeId, setPendingDeleteThemeId] = useState<string | null>(null);
     const [emojiSelectionMode, setEmojiSelectionMode] = useState(false);
     const [selectedEmojis, setSelectedEmojis] = useState<Emoji[]>([]);
+    const [kaomojiTabActive, setKaomojiTabActive] = useState(false);
+    const [kaomojiManageMode, setKaomojiManageMode] = useState(false);
+
+    const handlePickKaomoji = (kaomoji: string) => {
+        const el = textareaRef.current;
+        const hasCaret = !!el && document.activeElement === el;
+        const { nextValue, nextCaret } = insertTextAtCursor(
+            input,
+            kaomoji,
+            hasCaret ? el.selectionStart : input.length,
+            hasCaret ? el.selectionEnd : input.length,
+        );
+        setInput(nextValue);
+        if (hasCaret && el) {
+            requestAnimationFrame(() => {
+                try { el.setSelectionRange(nextCaret, nextCaret); } catch {}
+            });
+        }
+    };
     // 手动分页避免旧版/第三方 WebView 不触发 IntersectionObserver，永远卡在「加载中」。
     const [emojiPaging, setEmojiPaging] = useState({category: activeCategory, page: 0});
     const [emojiPanelVisited, setEmojiPanelVisited] = useState(showPanel === 'emojis');
@@ -365,6 +386,8 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                 onPanelAction('send-emoji', item);
             }
         } else {
+            setKaomojiTabActive(false);
+            setKaomojiManageMode(false);
             onPanelAction('select-category', item.id);
         }
     };
@@ -870,6 +893,17 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                 {/* touch-action: pan-x —— 显式告诉浏览器"从分组 chip 上起手的触摸就是横向滚动"，
                                     防止 chip 的长按/点击手势让部分浏览器犹豫而吞掉滑动（分组多时滑不到末尾的 +） */}
                                 <div className={panelTopBarClass} style={{ touchAction: 'pan-x' }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setKaomojiTabActive(true);
+                                            setEmojiSelectionMode(false);
+                                        }}
+                                        data-active={kaomojiTabActive ? 'true' : undefined}
+                                        className={`px-3 py-1 text-xs rounded-full whitespace-nowrap shrink-0 transition-all select-none flex items-center gap-1 ${kaomojiTabActive ? activeCategoryClass : inactiveCategoryClass}`}
+                                    >
+                                        颜文字
+                                    </button>
                                     {categories.map(cat => (
                                         <button
                                             key={cat.id}
@@ -883,8 +917,8 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                             onMouseUp={handleTouchEnd}
                                             onMouseLeave={handleTouchEnd}
                                             onContextMenu={(e) => e.preventDefault()}
-                                            data-active={activeCategory === cat.id ? 'true' : undefined}
-                                            className={`px-3 py-1 text-xs rounded-full whitespace-nowrap shrink-0 transition-all select-none flex items-center gap-1 ${activeCategory === cat.id ? activeCategoryClass : inactiveCategoryClass}`}
+                                            data-active={!kaomojiTabActive && activeCategory === cat.id ? 'true' : undefined}
+                                            className={`px-3 py-1 text-xs rounded-full whitespace-nowrap shrink-0 transition-all select-none flex items-center gap-1 ${!kaomojiTabActive && activeCategory === cat.id ? activeCategoryClass : inactiveCategoryClass}`}
                                         >
                                             {cat.name}
                                             {cat.allowedCharacterIds && cat.allowedCharacterIds.length > 0 && (
@@ -894,7 +928,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                     ))}
                                     <button onClick={() => onPanelAction('add-category')} className={categoryAddButtonClass}>+</button>
                                 </div>
-                                {emojiSelectionMode ? (
+                                {(emojiSelectionMode || (kaomojiTabActive && kaomojiManageMode)) ? (
                                     <div
                                         className={`absolute inset-0 z-10 flex items-center justify-end px-3 ${
                                             isPixelStyle ? 'bg-[#eadfce]/70 backdrop-blur-[2px]' :
@@ -903,7 +937,11 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                         }`}
                                     >
                                         <button
-                                            onClick={(e) => { e.stopPropagation(); setEmojiSelectionMode(false); }}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (kaomojiTabActive) setKaomojiManageMode(false);
+                                                else setEmojiSelectionMode(false);
+                                            }}
                                             className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors shadow-sm ${
                                                 isPixelStyle ? 'bg-[#c99872] text-[#fff7ed] hover:bg-[#b07d57]' :
                                                 isDiscordStyle ? 'bg-slate-700 text-slate-300 hover:bg-slate-600' :
@@ -919,8 +957,17 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                     /* 编辑按钮占据独立列，滚动区在它左侧结束，末尾的 + 不会再被覆盖。 */
                                     <div className="flex h-10 shrink-0 items-center pl-1 pr-3">
                                         <button
-                                            onClick={(e) => { e.stopPropagation(); if (onManageEmojis) onManageEmojis(); else setEmojiSelectionMode(true); }}
-                                            aria-label="批量管理表情"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (kaomojiTabActive) {
+                                                    setKaomojiManageMode(true);
+                                                } else if (onManageEmojis) {
+                                                    onManageEmojis();
+                                                } else {
+                                                    setEmojiSelectionMode(true);
+                                                }
+                                            }}
+                                            aria-label={kaomojiTabActive ? '管理颜文字' : '批量管理表情'}
                                             className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors shadow-sm ${
                                                 isPixelStyle ? 'bg-[#c99872] text-[#fff7ed] hover:bg-[#b07d57]' :
                                                 isDiscordStyle ? 'bg-slate-700 text-slate-300 hover:bg-slate-600' :
@@ -934,6 +981,15 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                             </div>
 
                             <div className="flex-1 overflow-y-auto no-scrollbar p-4">
+                                {kaomojiTabActive ? (
+                                    <KaomojiPanel
+                                        manageMode={kaomojiManageMode}
+                                        isDiscordStyle={isDiscordStyle}
+                                        isPixelStyle={isPixelStyle}
+                                        onPick={handlePickKaomoji}
+                                    />
+                                ) : (
+                                <>
                                 {/* 4 列 → 5 列：面板缩略图整体缩小一档（吸收社区美化的共识密度）。
                                     已用自定义 CSS（.sully-chat-panel button img 定宽 !important）的用户不受影响。 */}
                                 <div className="grid grid-cols-5 gap-2">
@@ -1017,6 +1073,8 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                             ›
                                         </button>
                                     </div>
+                                )}
+                                </>
                                 )}
                             </div>
                         </div>
