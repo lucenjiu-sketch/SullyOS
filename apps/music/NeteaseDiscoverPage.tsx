@@ -234,34 +234,34 @@ const NeteaseDiscoverPage: React.FC<Props> = ({
       >
         <BokehBg />
         <MizuHeader
-          title={detail.title}
+          title={detail.title.length > 14 ? `${detail.title.slice(0, 14)}…` : detail.title}
           onBack={() => setDetail(null)}
-          right={
-            detail.songs.length > 0 ? (
+        />
+
+        <div className="flex-1 overflow-y-auto px-3 pt-2 pb-28 relative z-10 shizuku-scrollbar">
+          <div className="px-2 pb-2.5 flex items-center justify-between gap-2">
+            <div className="text-[11px] truncate flex-1" style={{ color: C.muted }}>
+              {detail.subtitle || (detail.songs.length > 0 ? `共 ${detail.songs.length} 首` : '')}
+            </div>
+            {detail.songs.length > 0 && (
               <button
+                type="button"
                 onClick={() => {
                   playSong(detail.songs[0], { alsoSetQueue: true, replaceQueue: detail.songs, startIdx: 0 });
                   onOpenPlayer();
                 }}
-                className="px-2.5 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 active:scale-95 transition-transform"
+                className="px-3 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1 shrink-0 whitespace-nowrap active:scale-95 transition-transform"
                 style={{
                   background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`,
                   color: '#fff',
+                  boxShadow: `0 2px 10px ${C.glow}35`,
                 }}
               >
                 <Play size={11} weight="fill" />
                 播放全部
               </button>
-            ) : undefined
-          }
-        />
-
-        <div className="flex-1 overflow-y-auto px-3 pt-2 pb-28 relative z-10 shizuku-scrollbar">
-          {detail.subtitle && (
-            <div className="px-2 pb-2 text-[11px]" style={{ color: C.muted }}>
-              {detail.subtitle}
-            </div>
-          )}
+            )}
+          </div>
 
           {isDetailLoading ? (
             <div className="py-16 text-center text-xs" style={{ color: C.muted }}>
@@ -452,7 +452,7 @@ const NeteaseDiscoverPage: React.FC<Props> = ({
                     className="w-28 shrink-0 text-left group active:scale-[0.97] transition-transform"
                   >
                     <div className="relative w-28 h-28 rounded-2xl overflow-hidden shadow-sm border border-white/60">
-                      <CoverArt src={pl.picUrl} size={112} radius={16} />
+                      <CoverArt value={pl.picUrl} className="w-28 h-28 object-cover rounded-2xl" iconSize={26} />
                       {pl.playCount > 0 && (
                         <span
                           className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-medium text-white backdrop-blur-sm"
@@ -503,7 +503,7 @@ const NeteaseDiscoverPage: React.FC<Props> = ({
                     className="w-full rounded-2xl p-3 shizuku-glass flex items-center gap-3 text-left active:scale-[0.99] transition-transform"
                   >
                     <div className="shrink-0">
-                      <CoverArt src={board.coverImgUrl} size={62} radius={14} />
+                      <CoverArt value={board.coverImgUrl} className="w-[62px] h-[62px] object-cover rounded-[14px]" iconSize={22} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">

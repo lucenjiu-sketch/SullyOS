@@ -123,7 +123,7 @@ const SongCommentsModal: React.FC<Props> = ({ song, onClose }) => {
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-8 relative z-10 shizuku-scrollbar space-y-3">
         {/* 当前歌曲信息卡 */}
         <div className="rounded-2xl p-3 shizuku-glass flex items-center gap-3">
-          <CoverArt src={song.albumPic} size={46} radius={12} />
+          <CoverArt value={song.albumPic} className="w-[46px] h-[46px] object-cover rounded-xl shrink-0" iconSize={18} />
           <div className="flex-1 min-w-0">
             <div className="text-sm font-semibold truncate" style={{ color: C.primary, fontFamily: `'Noto Serif','Georgia',serif` }}>
               {song.name}
