@@ -441,10 +441,96 @@ export function buildReadingArchiveBatchTranscripts(
   return batches;
 }
 
+export interface ReadingChatCardPayload {
+  /** 本次共读涉及的书名（按出现顺序去重，最多 3 本）。 */
+  bookTitles: string[];
+  /** 讨论窗口名（没读具体书时作为卡片主标题兜底）。 */
+  windowName: string;
+  /** 发进私聊的极简一句话概括（约 20～80 字，用户可改）。 */
+  summary: string;
+  /** 日期（YYYY-MM-DD）。 */
+  date: string;
+  /** 本次写进记忆的条数。 */
+  memoryCount: number;
+  /** 若本次讨论最后一条引用带章节名，顺手留作精致小副标。 */
+  chapterHint?: string;
+}
+
+export interface ReadingArchiveExtractionBundle {
+  drafts: ReadingArchiveDraftMemory[];
+  /** 副 LLM 顺带生成的极简私聊卡片一句话；没生成出来时由前端/兜底函数补齐。 */
+  chatCardSummary?: string;
+}
+
+/** 私聊共读卡片一句话的字符上限，保持轻巧不刷屏。 */
+const MAX_CHAT_CARD_SUMMARY_CHARS = 120;
+
+const tidyChatCardSummary = (raw: unknown): string | undefined => {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw
+    .replace(/\r\n/g, '\n')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_CHAT_CARD_SUMMARY_CHARS);
+  return cleaned || undefined;
+};
+
+/** 从本次参与整理的共读消息里提取涉及的书名（去重最多 3 本）及最后章节名。 */
+export function extractReadingCardBooks(
+  messages: ReadingDiscussionMessage[],
+): { bookTitles: string[]; lastChapter?: string } {
+  const seen = new Set<string>();
+  const bookTitles: string[] = [];
+  let lastChapter: string | undefined;
+  for (const message of messages) {
+    const title = message.reference?.bookTitle?.trim();
+    if (title && !seen.has(title)) {
+      seen.add(title);
+      if (bookTitles.length < 3) bookTitles.push(title);
+    }
+    const chapter = message.reference?.chapterTitle?.trim();
+    if (chapter) lastChapter = chapter;
+  }
+  return { bookTitles, lastChapter };
+}
+
+/** 副 LLM 未返回卡片简介或纯手写模式时的简洁兜底文案。 */
+export function buildFallbackChatCardSummary(
+  drafts: ReadingArchiveDraftMemory[],
+  bookTitles: string[],
+  windowName: string,
+): string {
+  const firstContent = drafts.find(item => item.content.trim())?.content.trim() || '';
+  if (firstContent) {
+    const firstSentence = firstContent.split(/[。！？\n]/).map(s => s.trim()).find(Boolean) || firstContent;
+    const clipped = firstSentence.length > 56 ? `${firstSentence.slice(0, 56)}…` : firstSentence;
+    return clipped;
+  }
+  if (bookTitles.length > 0) {
+    return `一起读了${bookTitles.map(title => `《${title}》`).join('、')}，聊了读后的想法。`;
+  }
+  return `一起在「${windowName}」共读并交流了想法。`;
+}
+
+/**
+ * 生成写进私聊消息 `content` 的极简纯文本。
+ * 既供模型上下文直读（省 token），也在无卡片渲染器时自然降级为一行可读文字。
+ */
+export function formatReadingChatCardContent(card: ReadingChatCardPayload): string {
+  const summary = card.summary.replace(/\s+/g, ' ').trim();
+  const titlePart = card.bookTitles.length > 0
+    ? `一起读了${card.bookTitles.map(title => `《${title}》`).join('、')}`
+    : `共读「${card.windowName}」`;
+  return summary
+    ? `[共读记录] ${titlePart}：${summary}`
+    : `[共读记录] ${titlePart}`;
+}
+
 /**
  * 共读室多条记忆提取的系统提示词。
  *
- * 直接从原始共读讨论拆成 1～N 条带房间的长期记忆，跳过「先压成一段 180 字再硬拆」。
+ * 直接从原始共读讨论拆成 1～N 条带房间的长期记忆，跳过「先压成一段 180 字再硬拆」，
+ * 并顺带生成一句极简的私聊纪念卡概括（零额外 API 请求）。
  */
 export function buildReadingMultiMemoryPrompt(characterName: string, userName: string): string {
   const user = userName?.trim() || '用户';
@@ -471,32 +557,41 @@ export function buildReadingMultiMemoryPrompt(characterName: string, userName: s
     '   - attic：明确仍未解决的矛盾、困惑或持续困扰',
     '   - windowsill：两人聊到的期盼、想一起做的事或未来愿望',
     '8. **其他字段**：importance 为 1–10 的整数；mood 从 happy, sad, angry, anxious, tender, excited, peaceful, confused, hurt, grateful, nostalgic, neutral 中选；valence 与 arousal 为 -1 到 1 的数字；tags 为 2–5 个关键词（建议含书名、人物或主题词）。',
+    '9. **私聊卡片一句话（chatCardSummary）**：另外写一句很简洁的话（20～55 字），概括这次一起读了哪部分内容或聊了什么主题，风格轻盈克制，不要堆砌长篇细节，用于放进私聊里的共读纪念小卡片。',
     '',
     '## 输出格式（严格要求）',
-    '- 只输出一个完整的 JSON 数组，不要有任何解释文字或多余内容。',
+    '- 只输出一个完整的 JSON 对象（包含 `chatCardSummary` 和 `memories`），不要有任何解释文字或多余内容。',
     '- 示例：',
-    '[',
-    '  {',
-    '    "date": "2026-11-12",',
-    '    "content": "第一人称的完整记忆正文",',
-    '    "room": "bedroom",',
-    '    "importance": 7,',
-    '    "mood": "tender",',
-    '    "valence": 0.6,',
-    '    "arousal": 0.1,',
-    '    "tags": ["书名", "关键词"]',
-    '  }',
-    ']',
+    '{',
+    '  "chatCardSummary": "一起读了《书名》第三章，聊了主人公面对选择时的纠结与彼此的想法。",',
+    '  "memories": [',
+    '    {',
+    '      "date": "2026-11-12",',
+    '      "content": "第一人称的完整记忆正文",',
+    '      "room": "bedroom",',
+    '      "importance": 7,',
+    '      "mood": "tender",',
+    '      "valence": 0.6,',
+    '      "arousal": 0.1,',
+    '      "tags": ["书名", "关键词"]',
+    '    }',
+    '  ]',
+    '}',
   ].join('\n');
 }
 
-/** 严格解析多记忆提取返回的 JSON 数组。格式坏了直接抛错，不静默丢数据。 */
-export function parseReadingMemoryExtractionReply(
+/**
+ * 严格解析多记忆提取返回（兼容 `{ chatCardSummary, memories: [...] }` 与旧版裸数组 `[...]`）。
+ * 格式坏了直接抛错，不静默丢数据。
+ */
+export function parseReadingMemoryExtractionWithCard(
   raw: string,
   fallbackDate: string,
-): ReadingArchiveDraftMemory[] {
+): ReadingArchiveExtractionBundle {
   const cleaned = raw.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1').trim();
-  if (!cleaned.startsWith('[') || !cleaned.endsWith(']')) {
+  const looksLikeArray = cleaned.startsWith('[') && cleaned.endsWith(']');
+  const looksLikeObject = cleaned.startsWith('{') && cleaned.endsWith('}');
+  if (!looksLikeArray && !looksLikeObject) {
     throw new Error('副 LLM 没有返回有效的记忆列表，请点「重新生成」再试一次');
   }
   let parsed: unknown;
@@ -505,12 +600,20 @@ export function parseReadingMemoryExtractionReply(
   } catch {
     throw new Error('副 LLM 返回的记忆格式解析失败，请点「重新生成」再试一次');
   }
-  if (!Array.isArray(parsed)) {
+
+  let rawList: unknown;
+  let chatCardSummary: string | undefined;
+  if (Array.isArray(parsed)) {
+    rawList = parsed;
+  } else if (parsed && typeof parsed === 'object' && Array.isArray((parsed as any).memories)) {
+    rawList = (parsed as any).memories;
+    chatCardSummary = tidyChatCardSummary((parsed as any).chatCardSummary);
+  } else {
     throw new Error('副 LLM 返回的记忆格式不是列表，请点「重新生成」再试一次');
   }
 
   const drafts: ReadingArchiveDraftMemory[] = [];
-  parsed.forEach((item, index) => {
+  (rawList as unknown[]).forEach((item, index) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return;
     const rawContent = typeof (item as any).content === 'string'
       ? tidySummary((item as any).content)
@@ -544,13 +647,21 @@ export function parseReadingMemoryExtractionReply(
   if (drafts.length === 0) {
     throw new Error('副 LLM 没有从这段讨论里提取出可保存的记忆，可以点「重新生成」再试一次');
   }
-  return drafts;
+  return { drafts, chatCardSummary };
 }
 
-/** 一次性从共读讨论原文提取 1～N 条待确认的记忆卡片。 */
-export const extractReadingRoomMemories = async (
+/** 严格解析多记忆提取返回的记忆列表（兼容既有调用方与单测）。 */
+export function parseReadingMemoryExtractionReply(
+  raw: string,
+  fallbackDate: string,
+): ReadingArchiveDraftMemory[] {
+  return parseReadingMemoryExtractionWithCard(raw, fallbackDate).drafts;
+}
+
+/** 一次性从共读讨论原文提取 1～N 条待确认记忆卡片 + 私聊小卡片极简概括。 */
+export const extractReadingRoomArchiveBundle = async (
   input: ReadingArchiveSummaryInput,
-): Promise<ReadingArchiveDraftMemory[]> => {
+): Promise<ReadingArchiveExtractionBundle> => {
   const { lightLLM, characterName, userName, windowName, messages, signal } = input;
   if (!isArchiveSummaryApiConfigured(lightLLM)) throw new Error(archiveSummaryApiHint());
   const batches = buildReadingArchiveBatchTranscripts(messages, characterName, userName);
@@ -561,6 +672,7 @@ export const extractReadingRoomMemories = async (
   const baseUrl = lightLLM.baseUrl.trim().replace(/\/+$/, '');
   const systemPrompt = buildReadingMultiMemoryPrompt(characterName, userName);
   const allDrafts: ReadingArchiveDraftMemory[] = [];
+  const cardSummaries: string[] = [];
 
   for (let index = 0; index < batches.length; index++) {
     const batchHeader = batches.length > 1
@@ -584,7 +696,7 @@ export const extractReadingRoomMemories = async (
             { role: 'system', content: systemPrompt },
             {
               role: 'user',
-              content: `这次共读的窗口叫「${windowName}」${batchHeader}。\n\n请把下面这段一起读书的经历，整理成 1 条或多条我会记住的长期记忆：\n\n${batches[index]}`,
+              content: `这次共读的窗口叫「${windowName}」${batchHeader}。\n\n请把下面这段一起读书的经历，整理成 1 条或多条我会记住的长期记忆，并附带一句简洁的私聊卡片概括：\n\n${batches[index]}`,
             },
           ],
         }),
@@ -597,11 +709,27 @@ export const extractReadingRoomMemories = async (
       throw new Error('副 LLM 输出达到长度上限被截断了，请点「重新生成」再试一次');
     }
     const reply = extractContent(data);
-    const parsed = parseReadingMemoryExtractionReply(reply, fallbackDate);
-    allDrafts.push(...parsed);
+    const parsed = parseReadingMemoryExtractionWithCard(reply, fallbackDate);
+    allDrafts.push(...parsed.drafts);
+    if (parsed.chatCardSummary) cardSummaries.push(parsed.chatCardSummary);
   }
 
-  return allDrafts;
+  const mergedCardSummary = cardSummaries.length > 0
+    ? tidyChatCardSummary(cardSummaries.join(' '))
+    : undefined;
+
+  return {
+    drafts: allDrafts,
+    chatCardSummary: mergedCardSummary,
+  };
+};
+
+/** 一次性从共读讨论原文提取 1～N 条待确认的记忆卡片。 */
+export const extractReadingRoomMemories = async (
+  input: ReadingArchiveSummaryInput,
+): Promise<ReadingArchiveDraftMemory[]> => {
+  const bundle = await extractReadingRoomArchiveBundle(input);
+  return bundle.drafts;
 };
 
 /** 把用户确认过的卡片转成记忆宫殿节点（纯函数，不碰网络与数据库）。 */

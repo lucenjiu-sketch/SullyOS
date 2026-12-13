@@ -1,16 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import {
   archiveSummaryApiHint,
+  buildFallbackChatCardSummary,
   buildReadingArchiveBatchTranscripts,
   buildReadingArchivePrompt,
   buildReadingArchiveTranscript,
   buildReadingMultiMemoryPrompt,
   draftMemoriesToNodes,
+  extractReadingCardBooks,
+  formatReadingChatCardContent,
   isArchiveSummaryApiConfigured,
   parseReadingMemoryExtractionReply,
+  parseReadingMemoryExtractionWithCard,
   readingArchiveFragmentId,
   wrapArchiveSummaryWithDate,
 } from '../features/readingRoom/archive';
+import { chatPreviewText, isVisibleChatMessage } from './chatMessageVisibility';
 import {
   hasNewMessagesSinceMemoryArchive,
   markWindowMemoryArchived,
@@ -542,5 +547,87 @@ describe('共读归档 · 多条记忆提取与解析', () => {
     expect(nodes[0].room).toBe('study');
     expect(nodes[1].room).toBe('user_room');
     expect(nodes[1].createdAt).toBeGreaterThan(nodes[0].createdAt);
+  });
+});
+
+describe('共读归档 · 私聊纪念小卡片', () => {
+  it('解析新版对象返回时同时拿到 chatCardSummary 与记忆卡片', () => {
+    const raw = JSON.stringify({
+      chatCardSummary: '一起读了《玻璃城堡》第三章，聊了主人公父亲让人又气又无奈的执念。',
+      memories: [
+        {
+          date: '2026-12-13',
+          content: '我和陆沫久一起读了《玻璃城堡》第三章，她觉得主角父亲既荒唐又令人心酸。',
+          room: 'bedroom',
+          importance: 7,
+          mood: 'tender',
+          tags: ['玻璃城堡'],
+        },
+      ],
+    });
+    const parsed = parseReadingMemoryExtractionWithCard(raw, '2026-12-13');
+    expect(parsed.drafts).toHaveLength(1);
+    expect(parsed.chatCardSummary).toBe('一起读了《玻璃城堡》第三章，聊了主人公父亲让人又气又无奈的执念。');
+  });
+
+  it('兼容旧版裸数组返回，chatCardSummary 为空时可由兜底函数生成', () => {
+    const raw = JSON.stringify([
+      {
+        date: '2026-12-13',
+        content: '我和陆沫久聊了《玻璃城堡》第三章。后面她又讲了自己的想法。',
+        room: 'study',
+        importance: 6,
+        mood: 'peaceful',
+      },
+    ]);
+    const parsed = parseReadingMemoryExtractionWithCard(raw, '2026-12-13');
+    expect(parsed.drafts).toHaveLength(1);
+    expect(parsed.chatCardSummary).toBeUndefined();
+    const fallback = buildFallbackChatCardSummary(parsed.drafts, ['玻璃城堡'], '讨论 1');
+    expect(fallback).toBe('我和陆沫久聊了《玻璃城堡》第三章');
+  });
+
+  it('extractReadingCardBooks 去重提取最多 3 本书名并取最后章节名', () => {
+    const extracted = extractReadingCardBooks([
+      message({ reference: reference({ bookTitle: '玻璃城堡', chapterTitle: '第一章' }) }),
+      message({ reference: reference({ bookTitle: '玻璃城堡', chapterTitle: '第三章' }) }),
+      message({ reference: reference({ bookTitle: '悉达多', chapterTitle: '河边' }) }),
+      message({ reference: reference({ bookTitle: '小王子', chapterTitle: 'B612' }) }),
+      message({ reference: reference({ bookTitle: '第四本书', chapterTitle: '尾声' }) }),
+    ]);
+    expect(extracted.bookTitles).toEqual(['玻璃城堡', '悉达多', '小王子']);
+    expect(extracted.lastChapter).toBe('尾声');
+  });
+
+  it('formatReadingChatCardContent 分别处理有书名与无书名场景', () => {
+    expect(formatReadingChatCardContent({
+      bookTitles: ['玻璃城堡'],
+      windowName: '夜读',
+      summary: '聊了主角的童年选择。',
+      date: '2026-12-13',
+      memoryCount: 2,
+    })).toBe('[共读记录] 一起读了《玻璃城堡》：聊了主角的童年选择。');
+
+    expect(formatReadingChatCardContent({
+      bookTitles: [],
+      windowName: '夜读',
+      summary: '随便聊了几句最近的书单。',
+      date: '2026-12-13',
+      memoryCount: 1,
+    })).toBe('[共读记录] 共读「夜读」：随便聊了几句最近的书单。');
+  });
+
+  it('私聊隐藏系统日志开启时，共读小卡片仍然可见且有正确预览文本', () => {
+    const readingMsg: any = {
+      id: 1,
+      charId: 'c1',
+      role: 'system',
+      type: 'reading_card',
+      content: '[共读记录] 一起读了《玻璃城堡》：聊了主角的童年选择。',
+      timestamp: Date.now(),
+      metadata: { source: 'reading_room' },
+    };
+    expect(isVisibleChatMessage(readingMsg, true)).toBe(true);
+    expect(chatPreviewText(readingMsg)).toBe('[共读记录]');
   });
 });

@@ -32,6 +32,7 @@ import TokenImg from '../os/TokenImg';
 import EmojiImage from './EmojiImage';
 import ChatImage from './ChatImage';
 import GeneratedImageBubble from './GeneratedImageBubble';
+import ReadingRoomCard from './ReadingRoomCard';
 import { SARSpeechSwitch } from '../sar/SARSpeechSwitch';
 import McdCard from './McdCard';
 import HtmlCard from './HtmlCard';
@@ -1518,6 +1519,24 @@ const MessageItem = React.memo(({
     // --- SYSTEM MESSAGE RENDERING ---
     if (isSystem) {
         const isCallSummary = m.metadata?.source === 'call-end-popup';
+
+        // 共读室写入记忆后附带的居中纪念小卡片
+        if (m.type === 'reading_card') {
+            return (
+                <div className={`flex items-center w-full ${selectionMode ? 'pl-8' : ''} animate-fade-in relative transition-[padding] duration-300`}>
+                    {selectionMode && (
+                        <div className="absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer z-20" onClick={() => onToggleSelect(m.id)}>
+                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary border-primary' : 'border-slate-300 bg-white/80'}`}>
+                                {isSelected && <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>}
+                            </div>
+                        </div>
+                    )}
+                    <div className="w-full px-4 my-3" {...interactionProps}>
+                        <ReadingRoomCard card={m.metadata?.readingCard} fallbackContent={m.content} />
+                    </div>
+                </div>
+            );
+        }
 
         // Guidebook end card — rendered as pretty card, not ugly system pill
         if (m.type === 'score_card') {
@@ -3925,6 +3944,7 @@ const MessageItem = React.memo(({
            prev.msg.metadata?.generatedImage?.activeIndex === next.msg.metadata?.generatedImage?.activeIndex &&
            prev.msg.metadata?.generatedImage?.images?.length === next.msg.metadata?.generatedImage?.images?.length &&
            prev.msg.metadata?.generatedImage?.prompt === next.msg.metadata?.generatedImage?.prompt &&
+           prev.msg.metadata?.readingCard === next.msg.metadata?.readingCard &&
            prev.thinkingChainOptions === next.thinkingChainOptions &&
            prev.msg.metadata?.sarModuleSurface?.surface === next.msg.metadata?.sarModuleSurface?.surface &&
            prev.isFirstInGroup === next.isFirstInGroup &&

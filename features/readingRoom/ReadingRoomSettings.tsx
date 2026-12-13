@@ -27,7 +27,7 @@ import {
   formatArchiveSummaryPreview,
   type ReadingArchiveDraftMemory,
 } from './archive';
-import ReadingArchiveReview from './ReadingArchiveReview';
+import ReadingArchiveReview, { type ReadingArchiveChatCardOption } from './ReadingArchiveReview';
 import { ReadingRoomStore } from './store';
 import type { ReadingDiscussionWindow } from './types';
 
@@ -63,6 +63,9 @@ export type ReadingArchiveExtractResult =
   | {
     status: 'manual' | 'ok';
     drafts: ReadingArchiveDraftMemory[];
+    chatCardSummary?: string;
+    chatCardBooks: string[];
+    chatCardChapter?: string;
     effectiveScope: ReadingArchiveScope;
     messageCount: number;
     totalCount: number;
@@ -92,6 +95,12 @@ interface Props {
   onCommitWindowMemories: (
     window: ReadingDiscussionWindow,
     drafts: ReadingArchiveDraftMemory[],
+    chatCard?: {
+      sendToChat: boolean;
+      summary: string;
+      bookTitles: string[];
+      chapterHint?: string;
+    },
   ) => Promise<string>;
   /** 成功的提示。走 App 的 toast。 */
   onNotify: (message: string) => void;
@@ -128,6 +137,9 @@ interface ArchiveFlow {
   canIncremental: boolean;
   lastMessage?: { id: string; createdAt: number };
   drafts?: ReadingArchiveDraftMemory[];
+  chatCardSummary?: string;
+  chatCardBooks: string[];
+  chatCardChapter?: string;
   error?: string;
   manual: boolean;
 }
@@ -277,6 +289,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
       messageCount: 0,
       totalMessageCount: 0,
       canIncremental: hasCursor,
+      chatCardBooks: [],
       manual: false,
     });
     try {
@@ -304,6 +317,9 @@ const ReadingRoomSettings: React.FC<Props> = ({
         canIncremental: result.hasCursor,
         lastMessage: result.lastMessage,
         drafts: result.drafts,
+        chatCardSummary: result.chatCardSummary,
+        chatCardBooks: result.chatCardBooks,
+        chatCardChapter: result.chatCardChapter,
         manual: result.status === 'manual',
       });
     } catch (error: any) {
@@ -317,6 +333,9 @@ const ReadingRoomSettings: React.FC<Props> = ({
         canIncremental: hasCursor,
         lastMessage: previous?.lastMessage,
         drafts: previous?.drafts,
+        chatCardSummary: previous?.chatCardSummary,
+        chatCardBooks: previous?.chatCardBooks ?? [],
+        chatCardChapter: previous?.chatCardChapter,
         error: error?.message || String(error),
         manual: false,
       }));
@@ -349,18 +368,34 @@ const ReadingRoomSettings: React.FC<Props> = ({
    *
    * 顺序是定的：**先写记忆，成功了才标记窗口并推进游标。**
    */
-  const handleArchiveConfirm = useCallback(async (finalDrafts: ReadingArchiveDraftMemory[]) => {
+  const handleArchiveConfirm = useCallback(async (
+    finalDrafts: ReadingArchiveDraftMemory[],
+    chatCardOption: ReadingArchiveChatCardOption,
+  ) => {
     if (!archiving || archiving.saving) return;
     const target = archiving.window;
     const lastMessage = archiving.lastMessage;
+    const bookTitles = archiving.chatCardBooks;
+    const chapterHint = archiving.chatCardChapter;
     setArchiving({ ...archiving, saving: true, error: undefined });
     let message: string;
     try {
-      message = await onCommitWindowMemories(target, finalDrafts);
+      message = await onCommitWindowMemories(target, finalDrafts, {
+        sendToChat: chatCardOption.sendToChat,
+        summary: chatCardOption.summary,
+        bookTitles,
+        chapterHint,
+      });
     } catch (error: any) {
       // 记忆没写进去。窗口保持原状，她改过的卡片留着，可以直接再点一次。
       setArchiving(previous => (previous && previous.window.id === target.id
-        ? { ...previous, saving: false, drafts: finalDrafts, error: error?.message || String(error) }
+        ? {
+          ...previous,
+          saving: false,
+          drafts: finalDrafts,
+          chatCardSummary: chatCardOption.summary,
+          error: error?.message || String(error),
+        }
         : previous));
       return;
     }
@@ -601,6 +636,8 @@ const ReadingRoomSettings: React.FC<Props> = ({
           generating={archiving.generating}
           saving={archiving.saving}
           drafts={archiving.drafts}
+          chatCardSummary={archiving.chatCardSummary}
+          chatCardBooks={archiving.chatCardBooks}
           scope={archiving.scope}
           messageCount={archiving.messageCount}
           totalMessageCount={archiving.totalMessageCount}
@@ -611,7 +648,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
             : undefined}
           onSwitchScope={nextScope => void runExtraction(archiving.window, nextScope)}
           onRegenerate={() => void runExtraction(archiving.window, archiving.scope)}
-          onConfirm={finalDrafts => void handleArchiveConfirm(finalDrafts)}
+          onConfirm={(finalDrafts, chatCardOption) => void handleArchiveConfirm(finalDrafts, chatCardOption)}
           onCancel={() => { if (!archiving.saving) setArchiving(null); }}
         />
       )}

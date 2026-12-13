@@ -21,13 +21,17 @@ import {
 } from '../features/readingRoom/discussion';
 import { runReadingTurn } from '../features/readingRoom/engine';
 import {
+  buildFallbackChatCardSummary,
   commitReadingMemoriesToPalace,
   createBlankReadingArchiveDraft,
-  extractReadingRoomMemories,
+  extractReadingCardBooks,
+  extractReadingRoomArchiveBundle,
+  formatReadingChatCardContent,
   formatReadingDateKey,
   isArchiveSummaryApiConfigured,
   readingArchiveFragmentId,
   type ReadingArchiveDraftMemory,
+  type ReadingChatCardPayload,
 } from '../features/readingRoom/archive';
 import { resolveTurnExcerpt } from '../features/readingRoom/requestContext';
 import ReadingView, { READING_FONT_SIZES, type ReadingFlipMode } from '../features/readingRoom/ReadingView';
@@ -563,10 +567,14 @@ const ReadingRoomApp: React.FC = () => {
     }
     const lastMsg = selected.messages[selected.messages.length - 1];
     const lastMessage = { id: lastMsg.id, createdAt: lastMsg.createdAt };
+    const { bookTitles: chatCardBooks, lastChapter: chatCardChapter } = extractReadingCardBooks(selected.messages);
     if (!isArchiveSummaryApiConfigured(memoryPalaceConfig.lightLLM)) {
       return {
         status: 'manual',
         drafts: [createBlankReadingArchiveDraft(formatReadingDateKey(lastMsg.createdAt))],
+        chatCardSummary: '',
+        chatCardBooks,
+        chatCardChapter,
         effectiveScope: selected.effectiveScope,
         messageCount: selected.messages.length,
         totalCount: selected.totalCount,
@@ -574,7 +582,7 @@ const ReadingRoomApp: React.FC = () => {
         lastMessage,
       };
     }
-    const drafts = await extractReadingRoomMemories({
+    const bundle = await extractReadingRoomArchiveBundle({
       lightLLM: memoryPalaceConfig.lightLLM,
       characterName: char.name,
       userName: userProfile.name,
@@ -583,7 +591,11 @@ const ReadingRoomApp: React.FC = () => {
     });
     return {
       status: 'ok',
-      drafts,
+      drafts: bundle.drafts,
+      chatCardSummary: bundle.chatCardSummary
+        || buildFallbackChatCardSummary(bundle.drafts, chatCardBooks, window.name),
+      chatCardBooks,
+      chatCardChapter,
       effectiveScope: selected.effectiveScope,
       messageCount: selected.messages.length,
       totalCount: selected.totalCount,
@@ -593,7 +605,8 @@ const ReadingRoomApp: React.FC = () => {
   }, [characters, memoryPalaceConfig.lightLLM, userProfile.name]);
 
   /**
-   * 第四期 · 把用户确认过的记忆卡片直接写入记忆宫殿（零二次副 LLM 调用）或神经链接。
+   * 第四期 · 把用户确认过的记忆卡片直接写入记忆宫殿（零二次副 LLM 调用）或神经链接，
+   * 成功后按开关顺手发一张简洁共读小卡片到该角色的私聊窗口。
    *
    * - 开了记忆宫殿：直接向量化去重入库 + 建关联 + 巩固，并用带 palaceMemoryId 的条目同步进神经链接；
    * - 没开记忆宫殿：把确认好的每条卡片存进神经链接（mood = 'reading'）。
@@ -601,6 +614,12 @@ const ReadingRoomApp: React.FC = () => {
   const handleCommitWindowMemories = useCallback(async (
     window: ReadingDiscussionWindow,
     drafts: ReadingArchiveDraftMemory[],
+    chatCard?: {
+      sendToChat: boolean;
+      summary: string;
+      bookTitles: string[];
+      chapterHint?: string;
+    },
   ): Promise<string> => {
     const char = characters.find(item => item.id === window.charId);
     if (!char) throw new Error('这个窗口的角色找不到了');
@@ -608,6 +627,39 @@ const ReadingRoomApp: React.FC = () => {
       .map(item => ({ ...item, content: item.content.trim() }))
       .filter(item => item.content.length > 0);
     if (validDrafts.length === 0) throw new Error('没有可以写进记忆的内容');
+
+    const maybeSendChatCard = async (savedCount: number): Promise<string> => {
+      if (!chatCard?.sendToChat) return '';
+      const summaryText = chatCard.summary.trim()
+        || buildFallbackChatCardSummary(validDrafts, chatCard.bookTitles, window.name);
+      if (!summaryText) return '';
+      const cardDate = validDrafts[validDrafts.length - 1]?.date
+        || formatReadingDateKey(window.lastMessageAt || Date.now());
+      const payload: ReadingChatCardPayload = {
+        bookTitles: chatCard.bookTitles,
+        windowName: window.name,
+        summary: summaryText,
+        date: cardDate,
+        memoryCount: Math.max(1, savedCount),
+        chapterHint: chatCard.chapterHint,
+      };
+      try {
+        await DB.saveMessage({
+          charId: char.id,
+          role: 'system',
+          type: 'reading_card',
+          content: formatReadingChatCardContent(payload),
+          metadata: {
+            source: 'reading_room',
+            readingCard: payload,
+          },
+        });
+        return '，并已发了一张共读小卡片到私聊';
+      } catch (error) {
+        console.warn('[ReadingRoom] 私聊共读卡片发送失败（记忆已成功写入）', error);
+        return '（记忆已存好，但私聊小卡片没发出去）';
+      }
+    };
 
     if (char.memoryPalaceEnabled) {
       const embedding = memoryPalaceConfig.embedding;
@@ -638,11 +690,12 @@ const ReadingRoomApp: React.FC = () => {
         }));
       }
       trackEvent('共读归档写入记忆', { 目标: '记忆宫殿+神经链接' });
+      const cardNote = await maybeSendChatCard(committed.stored || validDrafts.length);
       if (committed.stored === 0 && committed.skipped > 0) {
-        return `这 ${committed.skipped} 条共读记忆和${char.name}已有的记忆高度相似，已自动去重跳过`;
+        return `这 ${committed.skipped} 条共读记忆和${char.name}已有的记忆高度相似，已自动去重跳过${cardNote}`;
       }
       const skipNote = committed.skipped > 0 ? `（另有 ${committed.skipped} 条高度相似已跳过）` : '';
-      return `已经把 ${committed.stored} 条共读记忆存进${char.name}的记忆宫殿和神经链接了${skipNote}`;
+      return `已经把 ${committed.stored} 条共读记忆存进${char.name}的记忆宫殿和神经链接了${skipNote}${cardNote}`;
     }
 
     const now = Date.now();
@@ -657,7 +710,8 @@ const ReadingRoomApp: React.FC = () => {
       memories: [...(current.memories || []), ...incoming],
     }));
     trackEvent('共读归档写入记忆', { 目标: '神经链接' });
-    return `已经把 ${incoming.length} 条共读记忆存进${char.name}的神经链接了`;
+    const cardNote = await maybeSendChatCard(incoming.length);
+    return `已经把 ${incoming.length} 条共读记忆存进${char.name}的神经链接了${cardNote}`;
   }, [apiConfig, characters, memoryPalaceConfig.embedding, updateCharacter]);
 
   /** 换角色要把窗口一起清掉：窗口挂在角色下，留着上个角色的窗口 id 就错了。 */

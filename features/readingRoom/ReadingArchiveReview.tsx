@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowClockwise, Brain, Plus, Trash, WarningCircle, X } from '@phosphor-icons/react';
+import { ArrowClockwise, BookOpen, Brain, Plus, Trash, WarningCircle, X } from '@phosphor-icons/react';
 import type { MemoryRoom } from '../../utils/memoryPalace/types';
 import {
+  buildFallbackChatCardSummary,
   createBlankReadingArchiveDraft,
   formatReadingDateKey,
   READING_ARCHIVE_ROOMS,
@@ -25,6 +26,11 @@ import type { ReadingDiscussionWindow } from './types';
  * 不再调第二轮副 LLM 拆分。用户可以逐条改字、改房间、改日期、删除或手动加一条。
  */
 
+export interface ReadingArchiveChatCardOption {
+  sendToChat: boolean;
+  summary: string;
+}
+
 export interface ReadingArchiveReviewProps {
   window: ReadingDiscussionWindow;
   characterName: string;
@@ -36,6 +42,10 @@ export interface ReadingArchiveReviewProps {
   saving: boolean;
   /** 提取出来（或手写模式初始）的记忆卡片列表。 */
   drafts?: ReadingArchiveDraftMemory[];
+  /** 副 LLM 顺带生成的极简私聊卡片一句话。 */
+  chatCardSummary?: string;
+  /** 本次讨论涉及的书名列表（展示在私聊卡片预览区）。 */
+  chatCardBooks?: string[];
   /** 本次实际整理的范围：增量（上次之后）还是整窗。 */
   scope: ReadingArchiveScope;
   /** 本次参与提取的讨论消息条数。 */
@@ -50,8 +60,8 @@ export interface ReadingArchiveReviewProps {
   manualHint?: string;
   onSwitchScope: (nextScope: ReadingArchiveScope) => void;
   onRegenerate: () => void;
-  /** 确认写入。参数是用户最终看到（可能改过、删过或增过）的有效卡片列表。 */
-  onConfirm: (finalDrafts: ReadingArchiveDraftMemory[]) => void;
+  /** 确认写入。参数是用户最终看到（可能改过、删过或增过）的有效卡片列表，以及是否发私聊小卡片的选项。 */
+  onConfirm: (finalDrafts: ReadingArchiveDraftMemory[], chatCard: ReadingArchiveChatCardOption) => void;
   onCancel: () => void;
 }
 
@@ -62,6 +72,8 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
   generating,
   saving,
   drafts,
+  chatCardSummary,
+  chatCardBooks = [],
   scope,
   messageCount,
   totalMessageCount,
@@ -74,6 +86,8 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
   onCancel,
 }) => {
   const [items, setItems] = useState<ReadingArchiveDraftMemory[]>(drafts ?? []);
+  const [sendChatCard, setSendChatCard] = useState<boolean>(true);
+  const [cardSummary, setCardSummary] = useState<string>(chatCardSummary ?? '');
 
   /**
    * 跟踪上一次收到的 `drafts` 引用，**只在它真的换了的时候**覆盖列表。
@@ -83,8 +97,16 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
   useEffect(() => {
     if (drafts === lastDraftsRef.current) return;
     lastDraftsRef.current = drafts;
-    if (drafts !== undefined) setItems(drafts);
-  }, [drafts]);
+    if (drafts !== undefined) {
+      setItems(drafts);
+      setCardSummary(
+        chatCardSummary?.trim()
+          || (drafts.some(d => d.content.trim())
+            ? buildFallbackChatCardSummary(drafts, chatCardBooks, discussionWindow.name)
+            : ''),
+      );
+    }
+  }, [chatCardBooks, chatCardSummary, discussionWindow.name, drafts]);
 
   const busy = generating || saving;
   const validItems = items
@@ -116,8 +138,13 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
 
   const handleConfirm = useCallback(() => {
     if (!canConfirm) return;
-    onConfirm(validItems);
-  }, [canConfirm, onConfirm, validItems]);
+    const resolvedSummary = cardSummary.trim()
+      || buildFallbackChatCardSummary(validItems, chatCardBooks, discussionWindow.name);
+    onConfirm(validItems, {
+      sendToChat: sendChatCard,
+      summary: resolvedSummary,
+    });
+  }, [canConfirm, cardSummary, chatCardBooks, discussionWindow.name, onConfirm, sendChatCard, validItems]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center">
@@ -269,6 +296,63 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
               >
                 <Plus size={12} weight="bold" /> 手动加一条记忆
               </button>
+
+              {/* 私聊简洁共读小卡片选项 */}
+              <div className="rounded-xl bg-[#f5ecdc]/85 p-3 ring-1 ring-[#e4d5bc]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <BookOpen size={14} weight="bold" className="shrink-0 text-[#9c5a2b]" />
+                    <span className="text-[11.5px] font-semibold text-stone-800">
+                      写入后发一张小卡片到私聊
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={sendChatCard}
+                    disabled={saving}
+                    onClick={() => setSendChatCard(prev => !prev)}
+                    className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+                      sendChatCard ? 'bg-orange-600' : 'bg-stone-300'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                        sendChatCard ? 'translate-x-4' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {sendChatCard && (
+                  <div className="mt-2.5 flex flex-col gap-1.5">
+                    {chatCardBooks.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {chatCardBooks.map(title => (
+                          <span
+                            key={title}
+                            className="rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-[#7a4b26] ring-1 ring-[#e2d2b8]"
+                          >
+                            《{title}》
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <textarea
+                      value={cardSummary}
+                      onChange={event => setCardSummary(event.target.value)}
+                      disabled={saving}
+                      maxLength={120}
+                      rows={2}
+                      className="w-full resize-none rounded-lg bg-white/90 px-2.5 py-1.5 text-[12px] leading-relaxed text-stone-800 outline-none ring-1 ring-[#e2d2b8] focus:ring-2 focus:ring-orange-400 disabled:opacity-60"
+                      placeholder="一句话简洁写明一起读了什么（留空会自动取第一条记忆的一句话）…"
+                    />
+                    <p className="text-[10px] leading-relaxed text-stone-500">
+                      小卡片会居中显示在私聊里，只含这句简洁概括，不会自动触发角色回复。
+                    </p>
+                  </div>
+                )}
+              </div>
 
               <p className="px-1 text-[10px] leading-relaxed text-stone-400">
                 {palaceEnabled

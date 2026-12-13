@@ -268,6 +268,25 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ⏳ 共读室写入记忆后发送私聊居中纪念小卡片：已推送分支，待真机验收（2026-12-13）
+
+**分支 `feat/reading-room-chat-card`（从最新 `origin/master` `c6b59854` 开出）已推送，待久真机验收后再决定是否合入 `master`。**
+
+### 她拍板的要点
+- **居中藏书票风格**：写入记忆宫殿/神经链接成功后，按预览页开关自动发一张居中纪念小卡片到对应角色的私聊窗口（复古米纸渐变 + 内嵌书页框 + 右上角燕尾书签丝带 + 书名/章节 + 借书卡虚线 + 极简一句话 + 右下朱砂小方印「共读」）。
+- **零额外请求、极简文案**：提取记忆卡片时顺带由副 LLM 生成一句 20～55 字的 `chatCardSummary`（兼容旧版裸数组返回与纯手写兜底），在预览页底部可开关、可直接改字；发进私聊不自动触发角色回复，也不随「撤销归档」删掉。
+
+### 改动清单（3 个上游接线点，关键词 `reading_card` / `ReadingRoomCard` 可 grep）
+- **全新文件（上游零冲突）**：`components/chat/ReadingRoomCard.tsx`
+- **共读室自身文件**：`features/readingRoom/archive.ts`、`features/readingRoom/ReadingArchiveReview.tsx`、`features/readingRoom/ReadingRoomSettings.tsx`、`apps/ReadingRoomApp.tsx`、`utils/readingRoomArchive.test.ts`
+- **既有上游文件接线点**：
+  - `types.ts`（`MessageType` 加 `'reading_card'`）
+  - `utils/chatMessageVisibility.ts`（`chatPreviewText` 返回 `'[共读记录]'`，`isVisibleChatMessage` 在开启隐藏系统日志时保留 `reading_card`）
+  - `components/chat/MessageItem.tsx`（`isSystem` 分支居中渲染 `<ReadingRoomCard />` + `React.memo` 比对 `readingCard`）
+- **验证**：`utils/readingRoomArchive.test.ts` + `utils/chatMessageVisibility.test.ts` **65 passed**，`NODE_OPTIONS="--max-old-space-size=3072" npx vite build` 通过（`Static cache: 49 shell files (6.2 MiB), 1590 versioned resources`）。
+
+---
+
 ## ✅ 聊天表情包栏「颜文字」专区：已做完（2026-12-13）
 
 **已合并进 `master`，久真机验过，线上生效。**
