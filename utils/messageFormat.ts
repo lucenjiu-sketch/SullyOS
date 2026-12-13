@@ -212,8 +212,16 @@ export function normalizeMessageContent(
     // "[音乐卡片]" 这种没信息量的占位，丢掉"谁因为什么歌做了什么"的语义
     if (type === 'music_card') {
         const song = msg.metadata?.song as { name?: string; artists?: string } | undefined;
-        const intent = msg.metadata?.intent as 'join' | 'add' | 'join_and_add' | undefined;
+        const intent = msg.metadata?.intent as 'join' | 'add' | 'join_and_add' | 'comment_share' | undefined;
         const addedTo = msg.metadata?.addedToPlaylistTitle as string | undefined;
+        if (intent === 'comment_share' && msg.metadata?.comment?.content) {
+            const c = msg.metadata.comment as { content: string; userName?: string; likedCount?: number; note?: string };
+            const sender = msg.role === 'user' ? userName : charName;
+            const songDesc = song?.name ? (song.artists ? `《${song.name}》— ${song.artists}` : `《${song.name}》`) : '一首歌';
+            const authorPart = c.userName ? `（来自「${c.userName}」${c.likedCount ? `，${c.likedCount}赞` : ''}）` : '';
+            const notePart = c.note ? `，附言：「${c.note}」` : '';
+            return `[音乐评论卡片] ${sender}分享了 ${songDesc} 的一条网易云评论${authorPart}：「${c.content}」${notePart}`;
+        }
         if (song?.name) {
             const songDesc = song.artists ? `《${song.name}》— ${song.artists}` : `《${song.name}》`;
             const action =

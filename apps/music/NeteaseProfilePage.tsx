@@ -9,7 +9,7 @@ import { useMusic, musicApi, toHttps, Song } from '../../context/MusicContext';
 import {
   C, Sparkle, MizuHeader, BokehBg, MiniPlayer, CoverArt,
 } from './MusicUI';
-import { MagnifyingGlass, Gear, User as UserIcon, MusicNote } from '@phosphor-icons/react';
+import { MagnifyingGlass, Gear, User as UserIcon, MusicNote, Compass } from '@phosphor-icons/react';
 import NeteaseLoginPanel from './NeteaseLoginPanel';
 import TokenImg from '../../components/os/TokenImg';
 import { isBlobRef } from '../../utils/blobRef';
@@ -34,6 +34,7 @@ interface RecordItem {
 interface Props {
   onBack: () => void;
   onOpenPlayer: () => void;
+  onOpenDiscover?: () => void;
   onOpenSearch?: () => void;
   onOpenSettings?: () => void;
   onOpenLocal?: () => void;
@@ -166,7 +167,7 @@ const LocalAlbumCard: React.FC<LocalAlbumCardProps> = ({ songs, expanded, setExp
   </div>
 );
 
-const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearch, onOpenSettings, onOpenLocal, onVisitChar }) => {
+const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenDiscover, onOpenSearch, onOpenSettings, onOpenLocal, onVisitChar }) => {
   const { addToast, characters, userProfile } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
   const {
@@ -367,7 +368,22 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
       <div className="flex flex-col h-full relative"
         style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
         <BokehBg />
-        <MizuHeader title="My Cloud" onBack={onBack} />
+        <MizuHeader
+          title="My Cloud"
+          onBack={onBack}
+          right={
+            onOpenDiscover ? (
+              <button
+                onClick={onOpenDiscover}
+                className="p-1.5 rounded-full transition-all"
+                style={{ color: C.primary }}
+                title="发现"
+              >
+                <Compass size={17} weight="bold" />
+              </button>
+            ) : undefined
+          }
+        />
         <div className="relative z-10 flex-1 overflow-y-auto pb-24 px-3 pt-3 shizuku-scrollbar">
           {/* 本地专辑卡 */}
           {localAlbumSongs.length > 0 && (
@@ -432,6 +448,16 @@ const NeteaseProfilePage: React.FC<Props> = ({ onBack, onOpenPlayer, onOpenSearc
         onBack={onBack}
         right={
           <div className="flex items-center gap-1">
+            {onOpenDiscover && (
+              <button
+                onClick={onOpenDiscover}
+                className="p-1.5 rounded-full transition-all"
+                style={{ color: C.primary }}
+                title="发现"
+              >
+                <Compass size={17} weight="bold" />
+              </button>
+            )}
             {onOpenSearch && (
               <button
                 onClick={onOpenSearch}

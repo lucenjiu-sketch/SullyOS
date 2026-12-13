@@ -350,6 +350,12 @@ export const musicApi = {
   recommendSongs(cfg: MusicCfg) {
     return musicApi.call(cfg, '/recommend/songs', {});
   },
+  recommendResource(cfg: MusicCfg) {
+    return musicApi.call(cfg, '/recommend/resource', {});
+  },
+  personalized(cfg: MusicCfg, limit = 12) {
+    return musicApi.call(cfg, '/personalized', { limit });
+  },
   personalFm(cfg: MusicCfg) {
     return musicApi.call(cfg, '/personal_fm', {});
   },
@@ -358,6 +364,15 @@ export const musicApi = {
   },
   toplist(cfg: MusicCfg) {
     return musicApi.call(cfg, '/toplist', {});
+  },
+  toplistDetail(cfg: MusicCfg) {
+    return musicApi.call(cfg, '/toplist/detail', {});
+  },
+  searchHotDetail(cfg: MusicCfg) {
+    return musicApi.call(cfg, '/search/hot/detail', {});
+  },
+  songComments(cfg: MusicCfg, id: number, limit = 20, offset = 0) {
+    return musicApi.call(cfg, '/comment/music', { id, limit, offset });
   },
   loginQrKey(cfg: MusicCfg) {
     return musicApi.call(cfg, '/login/qr/key', {});

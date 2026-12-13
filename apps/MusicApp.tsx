@@ -4,13 +4,15 @@ import { useOS } from '../context/OSContext';
 import { useMusic, musicApi, normalizeCookie, toHttps, Song } from '../context/MusicContext';
 import { DB } from '../utils/db';
 import { trackEvent } from '../utils/analytics';
-import { Gear, User as UserIcon, Crosshair, Play as PlayIcon, Pause as PauseIcon } from '@phosphor-icons/react';
+import { Gear, User as UserIcon, Crosshair, Play as PlayIcon, Pause as PauseIcon, Compass } from '@phosphor-icons/react';
 import {
   C, Sparkle, CrossStar, MizuHeader, SearchBar, SongRow, MiniPlayer,
   VinylDisc, GlassProgress, PlayControls, BokehBg,
   SubActions, FIELD_BORDER,
 } from './music/MusicUI';
 import NeteaseProfilePage from './music/NeteaseProfilePage';
+import NeteaseDiscoverPage from './music/NeteaseDiscoverPage';
+import SongCommentsModal from './music/SongCommentsModal';
 import CharVisitPage from './music/CharVisitPage';
 import LocalLibraryPage from './music/LocalLibraryPage';
 import { shareOrDownloadBlob } from '../utils/shareExport';
@@ -24,7 +26,7 @@ const fmtTime = (s: number) => {
   return `${m}:${ss.toString().padStart(2, '0')}`;
 };
 
-type View = 'search' | 'settings' | 'player' | 'profile' | 'visit_char' | 'local';
+type View = 'search' | 'discover' | 'settings' | 'player' | 'profile' | 'visit_char' | 'local';
 
 // ========================= 主组件 =========================
 // 音质档位：值是网易云接口的枚举，按钮上显示中文
@@ -123,7 +125,16 @@ const MusicApp: React.FC = () => {
   // ── 手动对轴 modal state ──
   const [showLyricSync, setShowLyricSync] = useState(false);
   const [syncDraft, setSyncDraft] = useState<number[]>([]);
+  const [showComments, setShowComments] = useState(false);
+  const [playerBackView, setPlayerBackView] = useState<View>(homeView);
   const [visitCharId, setVisitCharId] = useState<string | null>(null);
+  const openPlayerFrom = useCallback((from: View) => {
+    setPlayerBackView(from);
+    setView('player');
+  }, []);
+  useEffect(() => {
+    if (!current || current.local) setShowComments(false);
+  }, [current]);
   useAppShortcut(ShortcutAppID.Music, intent => {
     if (!neteaseOn) { setView('local'); return; }
     setVisitCharId(intent.characterId || null);
@@ -149,8 +160,9 @@ const MusicApp: React.FC = () => {
   }, [activeLyricIdx, view]);
 
   // ── 搜索 ──
-  const doSearch = useCallback(async () => {
-    const kw = keyword.trim(); if (!kw) return;
+  const doSearch = useCallback(async (overrideKw?: string) => {
+    const kw = (typeof overrideKw === 'string' ? overrideKw : keyword).trim(); if (!kw) return;
+    if (typeof overrideKw === 'string') setKeyword(kw);
     setSearching(true);
     trackEvent('搜索一首歌');
     try {
@@ -185,6 +197,14 @@ const MusicApp: React.FC = () => {
         onClose={closeApp}
         right={
           <div className="flex items-center gap-1">
+            <button
+              onClick={() => setView('discover')}
+              className="p-1.5 rounded-full transition-all"
+              style={{ color: C.primary }}
+              title="发现"
+            >
+              <Compass size={17} weight="bold" />
+            </button>
             <button
               onClick={() => setView('profile')}
               className="p-1.5 rounded-full transition-all"
@@ -267,7 +287,7 @@ const MusicApp: React.FC = () => {
           artists={current.artists}
           albumPic={current.albumPic}
           playing={playing}
-          onTap={() => { setView('player'); trackEvent('打开播放页'); }}
+          onTap={() => { openPlayerFrom('search'); trackEvent('打开播放页'); }}
           onPrev={() => { prevSong(); trackEvent('切歌（上一首/下一首）', { direction: 'prev' }); }}
           onToggle={togglePlay}
           onNext={() => { nextSong(); trackEvent('切歌（上一首/下一首）', { direction: 'next' }); }}
@@ -297,7 +317,7 @@ const MusicApp: React.FC = () => {
       <div className="flex flex-col h-full relative"
         style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 60%, ${C.bgDeep} 100%)` }}>
         <BokehBg />
-        <MizuHeader title="正在播放" onBack={() => setView(neteaseOn ? 'search' : 'local')} />
+        <MizuHeader title="正在播放" onBack={() => setView(neteaseOn ? playerBackView : 'local')} />
 
         <div className="flex-1 flex flex-col items-center px-5 pt-4 pb-3 relative z-10 overflow-hidden">
           <div className="shrink-0 mt-1 relative">
@@ -473,6 +493,7 @@ const MusicApp: React.FC = () => {
               }}
               showDownload={!!(current.local && current.localAssetKey)}
               onDownload={downloadCurrentLocal}
+              onComments={neteaseOn && !current.local ? () => setShowComments(true) : undefined}
               playMode={playMode}
               onCyclePlayMode={cyclePlayMode}
             />
@@ -646,12 +667,25 @@ const MusicApp: React.FC = () => {
   return (
     <div className="absolute inset-0 overflow-hidden">
       {neteaseOn && view === 'search' && renderSearch()}
+      {neteaseOn && view === 'discover' && (
+        <NeteaseDiscoverPage
+          onBack={() => setView('profile')}
+          onOpenPlayer={() => openPlayerFrom('discover')}
+          onOpenSearch={() => setView('search')}
+          onSearchKeyword={(kw) => {
+            setView('search');
+            void doSearch(kw);
+          }}
+          onOpenSettings={() => setView('settings')}
+        />
+      )}
       {view === 'player' && renderPlayer()}
       {neteaseOn && view === 'settings' && renderSettings()}
       {neteaseOn && view === 'profile' && (
         <NeteaseProfilePage
           onBack={closeApp}
-          onOpenPlayer={() => setView('player')}
+          onOpenPlayer={() => openPlayerFrom('profile')}
+          onOpenDiscover={() => setView('discover')}
           onOpenSearch={() => setView('search')}
           onOpenSettings={() => setView('settings')}
           onOpenLocal={() => setView('local')}
@@ -661,7 +695,13 @@ const MusicApp: React.FC = () => {
       {view === 'local' && (
         <LocalLibraryPage
           onBack={neteaseOn ? () => setView('profile') : closeApp}
-          onOpenPlayer={() => setView('player')}
+          onOpenPlayer={() => openPlayerFrom('local')}
+        />
+      )}
+      {showComments && neteaseOn && current && !current.local && (
+        <SongCommentsModal
+          song={current}
+          onClose={() => setShowComments(false)}
         />
       )}
       {/* 手动对轴 modal — 全屏覆盖，不开新 view */}
