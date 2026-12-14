@@ -1383,6 +1383,8 @@ ${voiceActingGuide()}`;
                         : '';
                     if (visionDesc) {
                         content = `${baseText}\n配图内容（仅作画面参考）：\n${visionDesc}`;
+                    } else if (options?.useVisionDescriptions && xhsImages.length > 0) {
+                        content = `${baseText}\n配图描述暂不可用，请不要猜测。`;
                     } else if (
                         !options?.useVisionDescriptions
                         && shouldAttachXhsCardImages(index, historySlice.length, xhsImages)

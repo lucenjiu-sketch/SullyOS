@@ -228,6 +228,9 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
         gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
         gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
         gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(prog) || 'link error');
+        }
         gl.useProgram(prog);
         gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -245,7 +248,24 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
       }
     }
 
-    const fallbackCtx = !glReady ? canvas.getContext('2d') : null;
+    // 同一个 canvas 一旦拿到 WebGL 上下文，就无法再获取 2D 上下文；
+    // 若设备支持 WebGL 但着色器编译/链接失败，新建一张透明 2D 备用画布叠在上方。
+    let fallbackCanvas: HTMLCanvasElement | null = null;
+    let fallbackCtx: CanvasRenderingContext2D | null = null;
+    if (!glReady) {
+      if (!gl) {
+        fallbackCtx = canvas.getContext('2d');
+      } else if (canvas.parentElement) {
+        fallbackCanvas = document.createElement('canvas');
+        fallbackCanvas.style.position = 'absolute';
+        fallbackCanvas.style.inset = '0';
+        fallbackCanvas.style.width = '100%';
+        fallbackCanvas.style.height = '100%';
+        fallbackCanvas.style.pointerEvents = 'none';
+        canvas.parentElement.appendChild(fallbackCanvas);
+        fallbackCtx = fallbackCanvas.getContext('2d');
+      }
+    }
     let W = 1;
     let H = 1;
     let dpr = 1;
@@ -382,6 +402,10 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
       H = Math.max(1, r.height);
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
+      if (fallbackCanvas) {
+        fallbackCanvas.width = canvas.width;
+        fallbackCanvas.height = canvas.height;
+      }
       if (gl && glReady) {
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.uniform2f(U.uRes, canvas.width, canvas.height);
@@ -578,6 +602,10 @@ const TouchSpaceOverlay: React.FC<TouchSpaceOverlayProps> = ({
         canvas.removeEventListener('pointermove', move);
         canvas.removeEventListener('pointerup', up);
         canvas.removeEventListener('pointercancel', up);
+        if (fallbackCanvas && fallbackCanvas.parentElement) {
+          fallbackCanvas.parentElement.removeChild(fallbackCanvas);
+          fallbackCanvas = null;
+        }
       },
     };
 

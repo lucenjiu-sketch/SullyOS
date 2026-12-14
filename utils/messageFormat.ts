@@ -19,6 +19,7 @@ import { formatTransferRecord } from './transferFormat';
 import { formatStatCount } from './videoParser';
 import {secretNoteContext} from './secretNote';
 import {friendFeedShareContext} from './friendFeedShareContext';
+import {getXhsCardImageRefs} from './xhsCardImages';
 import { formatSARModuleEventsForContext } from './vrWorld/sarModuleRuntime';
 
 /**
@@ -309,7 +310,13 @@ export function normalizeMessageContent(
         ].filter(Boolean).join(' · ');
         const details = (stats ? '\n互动：' + stats : '') + commentsPart;
         if (desc) return `${head}\n笔记正文：\n${desc}${details}`;
-        // 只有标题（没部署 MCP / 没抓到正文）：角色至少知道是哪篇笔记，但别假装读过正文。
+        const hasAttachedImages = getXhsCardImageRefs(note).length > 0
+            || (typeof msg.metadata?.visionDescription === 'string' && msg.metadata.visionDescription.trim().length > 0);
+        // 纯图片帖（无正文但已附带配图）：不要说“图片没抓到”，避免和实际传入的多模态配图打架。
+        if (hasAttachedImages) {
+            return `${head}${details}\n（注：这篇笔记没有文字正文，请直接结合附带的配图回应。）`;
+        }
+        // 只有标题（没部署 MCP / 没抓到正文和图）：角色至少知道是哪篇笔记，但别假装读过正文。
         if (title) return `${head}${details}\n（注：只拿到了笔记标题，正文/图片没抓到；可用原链接调用已配置的解析工具。别假装读过正文。）`;
         return `${head}${details}\n（注：这篇笔记的内容没能获取到。）`;
     }

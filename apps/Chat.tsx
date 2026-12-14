@@ -2345,32 +2345,49 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [pendingTouch, setPendingTouch] = useState<string | null>(null);
     const [touchQueueCount, setTouchQueueCount] = useState(0);
     const touchQueueRef = useRef<string[]>([]);
+    const touchSendingRef = useRef(false);
 
     useEffect(() => {
         setTouchSpaceOpen(false);
         setPendingTouch(null);
         touchQueueRef.current = [];
+        touchSendingRef.current = false;
         setTouchQueueCount(0);
     }, [activeCharacterId]);
 
     const sendRealtimeTouch = useCallback(async (packet: string) => {
         if (!char || !packet.trim()) return;
+        const targetCharId = char.id;
         const trimmed = packet.trim();
-        await DB.saveMessage({
-            charId: char.id,
-            role: 'user',
-            type: 'text',
-            content: trimmed,
-        } as any);
-        const recent = await DB.getRecentMessagesByCharId(char.id, Math.max(200, visibleCountRef.current));
-        setMessages(recent);
-        triggerAI(recent);
+        touchSendingRef.current = true;
+        try {
+            await DB.saveMessage({
+                charId: targetCharId,
+                role: 'user',
+                type: 'text',
+                content: trimmed,
+            } as any);
+            const recent = await DB.getRecentMessagesByCharId(targetCharId, Math.max(200, visibleCountRef.current));
+            // 异步期间若用户已切换角色，只落库不串改当前会话界面也不误触发旧角色回复。
+            if (activeCharIdRef.current !== targetCharId) return;
+            setMessagesFromGen(recent);
+            triggerAI(recent);
+        } catch (err) {
+            console.warn('[TouchSpace] 实时触感发送失败:', err);
+            if (activeCharIdRef.current === targetCharId) {
+                touchQueueRef.current.unshift(trimmed);
+                setTouchQueueCount(touchQueueRef.current.length);
+                addToast('触感发送失败，已放回队列稍后重试', 'error');
+            }
+        } finally {
+            touchSendingRef.current = false;
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [char, triggerAI]);
+    }, [char, triggerAI, setMessagesFromGen, addToast]);
 
     const handleRealtimeTouchBatch = useCallback((packet: string) => {
         if (!char || !packet.trim()) return;
-        if (isTypingRef.current || instantChatPending) {
+        if (isTypingRef.current || instantChatPending || touchSendingRef.current) {
             touchQueueRef.current.push(packet);
             setTouchQueueCount(touchQueueRef.current.length);
             return;
@@ -2379,7 +2396,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }, [char, instantChatPending, sendRealtimeTouch]);
 
     useEffect(() => {
-        if (isTyping || instantChatPending || !char || touchQueueRef.current.length === 0) return;
+        if (isTyping || instantChatPending || touchSendingRef.current || !char || touchQueueRef.current.length === 0) return;
         const merged = mergeTouchPackets(touchQueueRef.current.splice(0));
         setTouchQueueCount(0);
         if (merged) void sendRealtimeTouch(merged);

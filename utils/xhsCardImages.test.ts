@@ -10,6 +10,8 @@ import {
 } from './xhsCardImages';
 import { normalizeNote } from './xhsMcpClient';
 import { isAllowedXhsImageUrl } from '../api/imagegen/proxy';
+import { normalizeMessageContent } from './messageFormat';
+import { materializeVisionDescriptions } from './visionApi';
 
 describe('小红书卡片配图 · 提取、白名单与活跃窗口策略', () => {
   it('extractXhsImageUrls 从 image_list 去重提取最多 4 张图并统一转 https', () => {
@@ -99,5 +101,41 @@ describe('小红书卡片配图 · 提取、白名单与活跃窗口策略', () 
     expect(isXhsCardImageExpired(now - 5 * dayMs, now, XHS_CARD_IMAGE_RETENTION_DAYS)).toBe(true);
     expect(isXhsCardImageExpired(now - 7 * dayMs, now, XHS_CARD_IMAGE_RETENTION_DAYS)).toBe(true);
     expect(isXhsCardImageExpired(undefined, now, XHS_CARD_IMAGE_RETENTION_DAYS)).toBe(false);
+  });
+
+  it('无正文但已附带配图的小红书卡片，不再提示“正文/图片没抓到”', () => {
+    const text = normalizeMessageContent({
+      id: 1,
+      charId: 'c1',
+      role: 'user',
+      type: 'xhs_card',
+      content: '好看的晚霞',
+      timestamp: Date.now(),
+      metadata: {
+        xhsNote: {
+          title: '好看的晚霞',
+          desc: '',
+          imageRefs: ['blobref:sunset_1'],
+        },
+      },
+    } as any, '尚州', '陆沫久');
+    expect(text).not.toContain('正文/图片没抓到');
+    expect(text).toContain('没有文字正文');
+    expect(text).toContain('附带的配图');
+  });
+
+  it('独立识图开启但配置不完整时，仅含带配图的 xhs_card 也会明确报错而非静默跳过', async () => {
+    const xhsMsg: any = {
+      id: 2,
+      charId: 'c1',
+      role: 'user',
+      type: 'xhs_card',
+      content: '穿搭分享',
+      timestamp: Date.now(),
+      metadata: { xhsNote: { title: '穿搭分享', imageRefs: ['blobref:img_1'] } },
+    };
+    await expect(
+      materializeVisionDescriptions([xhsMsg], { enabled: true, baseUrl: '', apiKey: '', model: '' }),
+    ).rejects.toThrow('识图 API 已开启');
   });
 });

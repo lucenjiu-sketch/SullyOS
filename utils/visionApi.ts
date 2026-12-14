@@ -160,7 +160,12 @@ export async function materializeVisionDescriptions(
 ): Promise<Message[]> {
   if (config?.enabled !== true) return messages;
   if (!isVisionApiReady(config)) {
-    if (messages.every(m => m.type !== 'image' && m.type !== 'friend_feed_share_card')) return messages;
+    const hasVisionTarget = messages.some((m) => (
+      m.type === 'image'
+      || m.type === 'friend_feed_share_card'
+      || (m.type === 'xhs_card' && getXhsCardImageRefs(m.metadata?.xhsNote).length > 0)
+    ));
+    if (!hasVisionTarget) return messages;
     throw new Error('识图 API 已开启，但 URL、Key 或 Model 尚未填写完整');
   }
 
