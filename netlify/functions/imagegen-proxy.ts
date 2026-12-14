@@ -4,7 +4,7 @@
  * 通过自定义路径 `/api/imagegen/proxy` 对前端透明，无需改 `netlify.toml`。
  */
 
-import { fetchPublicWithRedirectValidation } from '../../api/imagegen/proxy';
+import { fetchPublicWithRedirectValidation, fetchXhsImageUpstream } from '../../api/imagegen/proxy';
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -28,6 +28,31 @@ export default async (req: Request): Promise<Response> => {
   }
 
   const url = new URL(req.url);
+  if (req.method === 'GET' && url.searchParams.get('xhs') === '1') {
+    const rawUrl = (url.searchParams.get('url') || '').trim();
+    try {
+      const result = await fetchXhsImageUpstream(rawUrl);
+      if (!result.buffer) {
+        return new Response(JSON.stringify({ error: result.error || '拉取图片失败' }), {
+          status: result.status,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(result.buffer, {
+        status: 200,
+        headers: {
+          ...CORS_HEADERS,
+          'Content-Type': result.contentType,
+          'Cache-Control': 'public, max-age=3600, no-transform',
+        },
+      });
+    } catch (err: any) {
+      return new Response(JSON.stringify({ error: err?.message || '小红书图片转发失败' }), {
+        status: 502,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+      });
+    }
+  }
   const rawTarget = (req.headers.get('x-imagegen-target') || url.searchParams.get('target') || '').trim();
 
   try {

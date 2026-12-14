@@ -217,6 +217,76 @@ export async function fetchPublicWithRedirectValidation(
   throw new Error('Too many redirects');
 }
 
+const XHS_MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MiB
+const XHS_ALLOWED_HOST_SUFFIXES = ['xhscdn.com', 'xiaohongshu.com'];
+
+/** 仅放行小红书官方图床域名，防止开放式图片代理滥用。 */
+export function isAllowedXhsImageUrl(rawUrl: string): boolean {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+  return XHS_ALLOWED_HOST_SUFFIXES.some(
+    (suffix) => host === suffix || host.endsWith(`.${suffix}`),
+  );
+}
+
+/** 经公网 IP/重定向校验拉取小红书图床图片（复用本函数避免超过 Vercel Hobby 12 函数上限）。 */
+export async function fetchXhsImageUpstream(rawUrl: string): Promise<{
+  status: number;
+  contentType: string;
+  buffer?: ArrayBuffer;
+  error?: string;
+}> {
+  if (!isAllowedXhsImageUrl(rawUrl)) {
+    return { status: 400, contentType: 'application/json', error: '仅允许转发小红书官方图床图片地址' };
+  }
+
+  const upstream = await fetchPublicWithRedirectValidation(rawUrl, {
+    method: 'GET',
+    headers: {
+      Referer: 'https://www.xiaohongshu.com/',
+      'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+      Accept: 'image/avif,image/webp,image/apng,image/jpeg,image/png,image/*,*/*;q=0.8',
+    },
+  });
+
+  if (!upstream.ok) {
+    return {
+      status: upstream.status,
+      contentType: 'application/json',
+      error: `小红书图床返回 HTTP ${upstream.status}`,
+    };
+  }
+
+  const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.startsWith('image/')) {
+    return { status: 415, contentType: 'application/json', error: '目标返回的不是图片内容' };
+  }
+
+  const declaredLen = Number(upstream.headers.get('content-length') || '0');
+  if (declaredLen > XHS_MAX_IMAGE_BYTES) {
+    return { status: 413, contentType: 'application/json', error: '图片体积超出限制' };
+  }
+
+  const buffer = await upstream.arrayBuffer();
+  if (buffer.byteLength === 0 || buffer.byteLength > XHS_MAX_IMAGE_BYTES) {
+    return {
+      status: buffer.byteLength === 0 ? 502 : 413,
+      contentType: 'application/json',
+      error: buffer.byteLength === 0 ? '图片数据为空' : '图片体积超出限制',
+    };
+  }
+
+  return { status: 200, contentType, buffer };
+}
+
 export default async function handler(req: any, res: any) {
   setCors(res);
 
@@ -224,6 +294,28 @@ export default async function handler(req: any, res: any) {
     res.status(204).end();
     return;
   }
+
+  // 小红书笔记配图专用转发分支：GET /api/imagegen/proxy?xhs=1&url=...
+  if (req.method === 'GET' && String(req.query?.xhs || '') === '1') {
+    const rawUrl = typeof req.query?.url === 'string' ? req.query.url.trim() : '';
+    try {
+      const result = await fetchXhsImageUpstream(rawUrl);
+      if (!result.buffer) {
+        res.status(result.status).json({ error: result.error || '拉取图片失败' });
+        return;
+      }
+      res.status(200);
+      res.setHeader('Content-Type', result.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=3600, no-transform');
+      res.send(Buffer.from(result.buffer));
+    } catch (err: any) {
+      if (!res.headersSent) {
+        res.status(502).json({ error: err?.message || '小红书图片转发失败' });
+      }
+    }
+    return;
+  }
+
   if (req.method !== 'GET' && req.method !== 'POST') {
     res.status(405).json({ error: 'Method Not Allowed' });
     return;

@@ -7,7 +7,7 @@ import {
   XHS_CARD_MAX_IMAGES,
 } from './xhsCardImages';
 import { normalizeNote } from './xhsMcpClient';
-import { isAllowedXhsImageUrl } from '../api/xhs/image';
+import { isAllowedXhsImageUrl } from '../api/imagegen/proxy';
 
 describe('小红书卡片配图 · 提取、白名单与活跃窗口策略', () => {
   it('extractXhsImageUrls 从 image_list 去重提取最多 4 张图并统一转 https', () => {

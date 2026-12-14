@@ -112,7 +112,7 @@ async function fetchSingleXhsImageBlob(url: string): Promise<Blob | null> {
   const controller = new AbortController();
   const timer = globalThis.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const proxyUrl = `/api/xhs/image?url=${encodeURIComponent(url)}`;
+    const proxyUrl = `/api/imagegen/proxy?xhs=1&url=${encodeURIComponent(url)}`;
     const res = await fetch(proxyUrl, {
       method: 'GET',
       headers: { Accept: 'image/*' },
