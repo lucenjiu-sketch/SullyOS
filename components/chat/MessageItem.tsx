@@ -33,6 +33,7 @@ import EmojiImage from './EmojiImage';
 import ChatImage from './ChatImage';
 import GeneratedImageBubble from './GeneratedImageBubble';
 import ReadingRoomCard from './ReadingRoomCard';
+import XhsCardMedia from './XhsCardMedia';
 import { SARSpeechSwitch } from '../sar/SARSpeechSwitch';
 import McdCard from './McdCard';
 import HtmlCard from './HtmlCard';
@@ -2194,42 +2195,8 @@ const MessageItem = React.memo(({
         return commonLayout(
             <a href={noteUrl} target="_blank" rel="noopener noreferrer"
                 className="sully-chat-card-face block no-underline w-64 bg-white rounded-xl overflow-hidden shadow-sm border border-slate-100 cursor-pointer active:opacity-90 transition-opacity">
-                {/* Cover image */}
-                {note.coverUrl ? (
-                    <div className="sully-chat-card-media relative w-full h-36 bg-slate-100 overflow-hidden">
-                        <img
-                            src={note.coverUrl}
-                            alt=""
-                            className="w-full h-full object-cover"
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            crossOrigin="anonymous"
-                            onError={(e: any) => {
-                                // 图片加载失败时显示占位图（保持卡片高度）
-                                const img = e.target;
-                                const container = img.parentElement;
-                                if (!container) return;
-                                img.style.display = 'none';
-                                // 避免重复插入占位
-                                if (container.querySelector('.xhs-cover-fallback')) return;
-                                const fallback = document.createElement('div');
-                                fallback.className = 'xhs-cover-fallback w-full h-full bg-gradient-to-br from-red-50 to-pink-100 flex items-center justify-center';
-                                fallback.innerHTML = `<div class="text-center"><div class="mb-1"><img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4d5.png" alt="" class="w-6 h-6 mx-auto" /></div><div class="text-[10px] text-red-300 font-medium">${note.title ? '封面加载失败' : '小红书笔记'}</div></div>`;
-                                container.appendChild(fallback);
-                            }}
-                        />
-                        {note.type === 'video' && (
-                            <div className="absolute top-2 right-2 bg-black/50 rounded-full px-1.5 py-0.5 flex items-center gap-0.5">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3 text-white"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" /></svg>
-                                <span className="text-[9px] text-white font-medium">视频</span>
-                            </div>
-                        )}
-                    </div>
-                ) : (
-                    <div className="sully-chat-card-banner h-14 bg-gradient-to-r from-red-400 to-pink-500 flex items-center justify-center">
-                        <span className="text-white/80 text-xs font-medium tracking-wide">小红书笔记</span>
-                    </div>
-                )}
+                {/* Cover / Multi-image media */}
+                <XhsCardMedia note={note} selectionMode={selectionMode} />
                 <div className="p-3">
                     {/* Title */}
                     <div className="font-bold text-sm text-slate-800 line-clamp-2 leading-snug mb-1.5">{note.title || '无标题笔记'}</div>
@@ -3945,6 +3912,7 @@ const MessageItem = React.memo(({
            prev.msg.metadata?.generatedImage?.images?.length === next.msg.metadata?.generatedImage?.images?.length &&
            prev.msg.metadata?.generatedImage?.prompt === next.msg.metadata?.generatedImage?.prompt &&
            prev.msg.metadata?.readingCard === next.msg.metadata?.readingCard &&
+           prev.msg.metadata?.xhsNote?.imageRefs?.length === next.msg.metadata?.xhsNote?.imageRefs?.length &&
            prev.thinkingChainOptions === next.thinkingChainOptions &&
            prev.msg.metadata?.sarModuleSurface?.surface === next.msg.metadata?.sarModuleSurface?.surface &&
            prev.isFirstInGroup === next.isFirstInGroup &&

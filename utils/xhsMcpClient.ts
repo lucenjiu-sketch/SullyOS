@@ -13,6 +13,7 @@
 import { classifyFetchFailure, parseTargetUrl, summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 import { formatUnknownError } from './errorSelfCheck';
 import { buildXhsNoteLink } from './xhsNoteLink';
+import { extractXhsImageUrls } from './xhsCardImages';
 
 export interface McpToolResult {
     success: boolean;
@@ -1044,6 +1045,7 @@ export const normalizeNote = (n: any): {
     url?: string;
     platform?: 'xhs' | 'rednote';
     coverUrl?: string;
+    imageUrls?: string[];
     type?: string;
 } => {
     const card = n.noteCard || n.note_card || n.notecard;
@@ -1053,6 +1055,8 @@ export const normalizeNote = (n: any): {
         : coverObj?.urlDefault || coverObj?.url_default || coverObj?.url || coverObj?.urlPre
         || coverObj?.info_list?.[0]?.url || undefined;
     const coverUrl = rawCoverUrl?.replace(/^http:\/\//, 'https://');
+    const extractedImages = extractXhsImageUrls(n);
+    const imageUrls = extractedImages.length > 0 ? extractedImages : (coverUrl ? [coverUrl] : undefined);
     // 点赞数：支持 interactInfo.likedCount (profile notes) 和 interact_info.liked_count (search results)
     const interact = n.interact_info || n.interactInfo
         || card?.interact_info || card?.interactInfo || {};
@@ -1078,6 +1082,7 @@ export const normalizeNote = (n: any): {
         shareCount: parseXhsCount(shareCountRaw),
         xsecToken, xsecSource, url, platform,
         coverUrl,
+        imageUrls,
         type: n.type || card?.type || undefined,
     };
 };

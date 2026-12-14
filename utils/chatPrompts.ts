@@ -42,6 +42,7 @@ import { groupTopicSummaryText } from './groupChat/topicBoxes';
 import { getDailyScheduleForChar } from './dailySchedule';
 import { formatRelativeAge } from './groupChat/relativeTime';
 import { isBlobRef } from './blobRef';
+import { getXhsCardImageRefs, shouldAttachXhsCardImages } from './xhsCardImages';
 import { voiceLanguagePromptLabel } from './voiceLanguage';
 import { resolveRpPromptToggles } from './rpPromptToggles';
 import { normalizeVoiceTags } from './sanitize';
@@ -1374,7 +1375,30 @@ ${voiceActingGuide()}`;
 
                     content = `${timeStr} [用户分享了 Spark 笔记]\n楼主: ${postAuthorTag}\n标题: ${post.title}\n内容: ${post.content}\n热评: ${commentsSample}${identityHint}${authorshipLine}\n(请根据你的性格对这个帖子发表看法，比如吐槽、感兴趣或者不屑)`;
                 }
-                else if (m.type === 'contract_card' || (m.type as string) === 'xhs_card' || (m.type as string) === 'webpage_card') {
+                else if ((m.type as string) === 'xhs_card') {
+                    const baseText = `${timeStr} ${normalizeMessageContent(m, char?.name || '你', userProfile?.name || '用户')}`.trimStart();
+                    const xhsImages = getXhsCardImageRefs(m.metadata?.xhsNote);
+                    const visionDesc = options?.useVisionDescriptions && typeof m.metadata?.visionDescription === 'string'
+                        ? m.metadata.visionDescription.trim()
+                        : '';
+                    if (visionDesc) {
+                        content = `${baseText}\n配图内容（仅作画面参考）：\n${visionDesc}`;
+                    } else if (
+                        !options?.useVisionDescriptions
+                        && shouldAttachXhsCardImages(index, historySlice.length, xhsImages)
+                    ) {
+                        return {
+                            role: m.role,
+                            content: [
+                                { type: 'text', text: baseText },
+                                ...xhsImages.map((url: string) => ({ type: 'image_url', image_url: { url } })),
+                            ],
+                        };
+                    } else {
+                        content = baseText;
+                    }
+                }
+                else if (m.type === 'contract_card' || (m.type as string) === 'webpage_card') {
                     content = `${timeStr} ${normalizeMessageContent(m, char?.name || '你', userProfile?.name || '用户')}`;
                 }
                 else if ((m.type as string) === 'vr_card') {
