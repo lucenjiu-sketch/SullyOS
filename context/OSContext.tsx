@@ -162,6 +162,7 @@ import { setMinimaxRegion } from '../utils/minimaxEndpoint';
 import { setElevenLabsModel, setFishS3Directions, setTtsProvider, setVoicePromptOverrides } from '../utils/ttsProvider';
 import { setActiveImageGenConfig } from '../utils/imageGenTypes';
 import { cleanupGeneratedImages } from '../utils/imageGen';
+import { cleanupExpiredXhsCardImages } from '../utils/xhsCardImages';
 import { fishS3DirectionsActive } from '../utils/fishAudioTts';
 import { DEFAULT_ELEVENLABS_MODEL } from '../utils/elevenLabsModels';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -2832,6 +2833,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     const days = apiConfig.imageGen.autoCleanupDays || 5;
     void cleanupGeneratedImages({ mode: 'expired', days }).catch(() => {});
   }, [isDataLoaded, apiConfig.imageGen?.autoCleanupEnabled, apiConfig.imageGen?.autoCleanupDays]);
+
+  const xhsCardImageAutoCleanedRef = useRef(false);
+  useEffect(() => {
+    if (!isDataLoaded || xhsCardImageAutoCleanedRef.current) return;
+    xhsCardImageAutoCleanedRef.current = true;
+    void cleanupExpiredXhsCardImages({ days: 5 }).catch(() => {});
+  }, [isDataLoaded]);
   // 鱼声 S3 表演指引同理：聊天 / 电话拼提示词时靠单例知道该给哪份指南。
   useEffect(() => {
     setFishS3Directions(fishS3DirectionsActive(apiConfig));

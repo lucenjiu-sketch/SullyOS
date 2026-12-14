@@ -8,7 +8,9 @@
  *    聊远后自动退回纯文字，避免老帖子图片反复烧 token
  */
 
-import { isBlobRef, putImageBlob } from './blobRef';
+import type { Message } from '../types';
+import { deleteBlobRefIfUnreferenced, isBlobRef, putImageBlob } from './blobRef';
+import { DB, openDB } from './db';
 import { processImageToBlob } from './file';
 
 /** 单张小红书卡片最多抓取并附带的图片张数。 */
@@ -23,6 +25,22 @@ export const XHS_CARD_IMAGE_QUALITY = 0.78;
  * 超出后自动退回纯文字（标题/正文/评论），不重复消耗图片 token。
  */
 export const XHS_CARD_IMAGE_ACTIVE_WINDOW = 6;
+
+/** 小红书卡片本地压缩图的默认保留天数，过期后自动清理释放手机与备份空间。 */
+export const XHS_CARD_IMAGE_RETENTION_DAYS = 5;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 判断一条小红书卡片消息的本地缓存图是否已超过保留天数。 */
+export function isXhsCardImageExpired(
+  timestamp: number | undefined,
+  nowMs: number = Date.now(),
+  days: number = XHS_CARD_IMAGE_RETENTION_DAYS,
+): boolean {
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || timestamp <= 0) return false;
+  const thresholdMs = Math.max(1, days) * DAY_MS;
+  return nowMs - timestamp >= thresholdMs;
+}
 
 const FETCH_TIMEOUT_MS = 10_000;
 
@@ -162,4 +180,71 @@ export async function fetchAndCompressXhsImages(
   }));
 
   return results.filter((ref): ref is string => Boolean(ref));
+}
+
+async function readAllXhsCardMessagesWithImages(): Promise<Message[]> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('messages', 'readonly');
+    const store = tx.objectStore('messages');
+    const req = store.getAll();
+    req.onsuccess = () => {
+      const all = (req.result || []) as Message[];
+      resolve(all.filter((m) => (
+        m
+        && m.type === 'xhs_card'
+        && Array.isArray(m.metadata?.xhsNote?.imageRefs)
+        && m.metadata.xhsNote.imageRefs.length > 0
+      )));
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/**
+ * 后台静默清理超过 5 天的小红书卡片本地压缩缓存图。
+ * 严格只处理 `type === 'xhs_card'` 的 `metadata.xhsNote.imageRefs`：
+ * 清理后卡片的标题、正文、评论、原帖链接与封面地址全部保留，无引用的本地 blob 从图片池彻底删掉。
+ */
+export async function cleanupExpiredXhsCardImages(options?: {
+  days?: number;
+  nowMs?: number;
+}): Promise<{ updatedMessageCount: number; deletedRefCount: number }> {
+  const days = Math.max(1, options?.days ?? XHS_CARD_IMAGE_RETENTION_DAYS);
+  const nowMs = options?.nowMs ?? Date.now();
+  const cards = await readAllXhsCardMessagesWithImages();
+  let updatedMessageCount = 0;
+  const refsToDelete = new Set<string>();
+
+  for (const msg of cards) {
+    if (!isXhsCardImageExpired(msg.timestamp, nowMs, days)) continue;
+    const oldRefs: unknown[] = Array.isArray(msg.metadata?.xhsNote?.imageRefs)
+      ? msg.metadata.xhsNote.imageRefs
+      : [];
+    if (oldRefs.length === 0) continue;
+
+    await DB.updateMessageMetadata(msg.id, (prev: any) => {
+      if (!prev?.xhsNote) return prev;
+      const nextNote = { ...prev.xhsNote };
+      delete nextNote.imageRefs;
+      return { ...prev, xhsNote: nextNote };
+    });
+
+    updatedMessageCount += 1;
+    for (const ref of oldRefs) {
+      if (typeof ref === 'string' && isBlobRef(ref)) refsToDelete.add(ref);
+    }
+  }
+
+  let deletedRefCount = 0;
+  for (const ref of refsToDelete) {
+    try {
+      const deleted = await deleteBlobRefIfUnreferenced(ref);
+      if (deleted) deletedRefCount += 1;
+    } catch {
+      // 单条 blob 删除失败不影响其余清理
+    }
+  }
+
+  return { updatedMessageCount, deletedRefCount };
 }

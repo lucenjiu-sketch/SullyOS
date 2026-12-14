@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   extractXhsImageUrls,
   getXhsCardImageRefs,
+  isXhsCardImageExpired,
   shouldAttachXhsCardImages,
   XHS_CARD_IMAGE_ACTIVE_WINDOW,
+  XHS_CARD_IMAGE_RETENTION_DAYS,
   XHS_CARD_MAX_IMAGES,
 } from './xhsCardImages';
 import { normalizeNote } from './xhsMcpClient';
@@ -88,5 +90,14 @@ describe('小红书卡片配图 · 提取、白名单与活跃窗口策略', () 
     expect(isAllowedXhsImageUrl('http://127.0.0.1/secret.png')).toBe(false);
     expect(isAllowedXhsImageUrl('https://xhscdn.com.evil.com/a.jpg')).toBe(false);
     expect(isAllowedXhsImageUrl('file:///etc/passwd')).toBe(false);
+  });
+
+  it('isXhsCardImageExpired 准确按 5 天判断是否过期', () => {
+    const dayMs = 24 * 60 * 60 * 1000;
+    const now = 1_765_000_000_000;
+    expect(isXhsCardImageExpired(now - 4 * dayMs, now, XHS_CARD_IMAGE_RETENTION_DAYS)).toBe(false);
+    expect(isXhsCardImageExpired(now - 5 * dayMs, now, XHS_CARD_IMAGE_RETENTION_DAYS)).toBe(true);
+    expect(isXhsCardImageExpired(now - 7 * dayMs, now, XHS_CARD_IMAGE_RETENTION_DAYS)).toBe(true);
+    expect(isXhsCardImageExpired(undefined, now, XHS_CARD_IMAGE_RETENTION_DAYS)).toBe(false);
   });
 });
