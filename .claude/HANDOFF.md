@@ -268,16 +268,43 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
-## ⏳ 共读室写入记忆后发送私聊居中纪念小卡片：已推送分支，待真机验收（2026-12-13）
+## ✅ 私聊小红书卡片支持读图（最多 4 张压缩图 + 活跃窗口省 token + 5 天自动清理）：已做完（2026-12-14）
 
-**分支 `feat/reading-room-chat-card`（从最新 `origin/master` `c6b59854` 开出）已推送，待久真机验收后再决定是否合入 `master`。**
+**已合并进 `master`（`ac8b458d`），久真机验过并点头合入，线上生效。**
+分支 `feat/xhs-card-images` **留着没删，她没说要删。**
 
 ### 她拍板的要点
-- **居中藏书票风格**：写入记忆宫殿/神经链接成功后，按预览页开关自动发一张居中纪念小卡片到对应角色的私聊窗口（复古米纸渐变 + 内嵌书页框 + 右上角燕尾书签丝带 + 书名/章节 + 借书卡虚线 + 极简一句话 + 右下朱砂小方印「共读」）。
+- **样式 A（收在小红书卡片内，最多 4 张）**：配了小红书 Lite / MCP 时，发链接顺手通过同域代理（`/api/imagegen/proxy?xhs=1&url=...`，复用 `api/imagegen/proxy.ts` 以遵守 Vercel Hobby 最多 12 个 Serverless Functions 上限）抓取帖子前 4 张图，按私聊标准压缩到最长边 600px JPEG 存入本地图片池（`blobref:`），存进 `xhsNote.imageRefs`。
+- **卡片展示**：1～4 张图在卡片顶部以单图/2栏/1+2/2×2 拼图展示，点图可全屏查看并切图（`createPortal` 挂 `document.body`），卡片下方照旧点击跳原帖；抓图失败自动退回原封面/纯文字卡片，不阻塞发送。
+- **省 token 与空间策略**：发给对话模型时，仅在距上下文末尾 6 条内（约 3 个来回）附带压缩图片；聊远后自动只发文字摘要；开启独立识图时自动走 `visionApi` 并缓存 `visionDescription`。启动数据加载完成后后台静默清理超过 5 天的小红书卡片缓存图并回收无引用 blob，保留卡片文字与原帖链接。
+
+### 改动清单（6 个上游接线点，关键词 `xhsCardImages` / `XhsCardMedia` 可 grep）
+- **全新文件（上游零冲突）**：`utils/xhsCardImages.ts`、`utils/xhsCardImages.test.ts`、`components/chat/XhsCardMedia.tsx`
+- **既有个人文件复用（上游零冲突）**：`api/imagegen/proxy.ts`、`netlify/functions/imagegen-proxy.ts`（新增 `GET ?xhs=1&url=...` 分支，**注意 Vercel Hobby 免费版 `api/` 最多 12 个文件，目前已 12/12 占满，切勿再新建 `api/` 下的第 13 个函数文件**）
+- **既有上游文件接线点**：
+  - `utils/xhsMcpClient.ts`（`normalizeNote` 多保留 `imageUrls`）
+  - `apps/Chat.tsx`（小红书 Lite 抓详情后调 `fetchAndCompressXhsImages` 写入 `note.imageRefs`）
+  - `components/chat/MessageItem.tsx`（`xhs_card` 顶部替换为 `<XhsCardMedia />` + memo 比对 `imageRefs?.length`）
+  - `utils/chatPrompts.ts`（`xhs_card` 在活跃窗口内附带 `image_url`，开识图时拼 `visionDescription`；识图全失败时补「配图描述暂不可用，请不要猜测」）
+  - `utils/messageFormat.ts`（无正文但已有配图/识图描述的 `xhs_card`，提示改为结合配图回应，不再说「正文/图片没抓到」）
+  - `utils/visionApi.ts`（独立识图配置检查与执行均纳入带 `imageRefs` 的 `xhs_card`）
+  - `context/OSContext.tsx`（启动加载完成后静默调用 `cleanupExpiredXhsCardImages({ days: 5 })`）
+- **后续加固（`fix/xhs-vision-and-touch-guards` → `master` `298e1d5e`，分支留着没删）**：同步修掉上述小红书纯图提示与识图检查，并加固了触感空间 `apps/Chat.tsx` 实时发送的同步锁 `touchSendingRef`、切角色防串（`activeCharIdRef` + `setMessagesFromGen`）、落库失败回队提示，以及 `TouchSpaceOverlay.tsx` WebGL `LINK_STATUS` 检查与独立 2D 备用画布降级。
+- **验证**：`xhsCardImages` / `messageFormat.cards` / `chatShareLinks` / `touchSpaceTranslate` **26 passed**，`NODE_OPTIONS="--max-old-space-size=3072" npx vite build` 通过（`Static cache: 49 shell files (6.2 MiB), 1590 versioned resources`）。
+
+---
+
+## ✅ 共读室写入记忆后发送私聊居中纪念小卡片：已做完（2026-12-13）
+
+**已合并进 `master`（`e2ed2c07`），久真机验过并点头合入，线上生效。**
+分支 `feat/reading-room-chat-card` **留着没删，她没说要删。**
+
+### 她拍板的要点
+- **居中精装手账书本风格**：写入记忆宫殿/神经链接成功后，按预览页开关自动发一张居中纪念小卡片到对应角色的私聊窗口（暖焦糖燕麦硬壳书封 + 左侧书脊竖排 `B O O K   N O T E` + 奶油纸翻页厚度与书脊阴影 + 右上燕尾书签与四角星 + 衬线大号日期 + 楷体书名与靠左短粗杠 + 每行带浅虚线的宋体极简概括）。
 - **零额外请求、极简文案**：提取记忆卡片时顺带由副 LLM 生成一句 20～55 字的 `chatCardSummary`（兼容旧版裸数组返回与纯手写兜底），在预览页底部可开关、可直接改字；发进私聊不自动触发角色回复，也不随「撤销归档」删掉。
 
 ### 改动清单（3 个上游接线点，关键词 `reading_card` / `ReadingRoomCard` 可 grep）
-- **全新文件（上游零冲突）**：`components/chat/ReadingRoomCard.tsx`
+- **全新文件（上游零冲突）**：`components/chat/ReadingRoomCard.tsx`、`components/chat/ReadingRoomCard.css`
 - **共读室自身文件**：`features/readingRoom/archive.ts`、`features/readingRoom/ReadingArchiveReview.tsx`、`features/readingRoom/ReadingRoomSettings.tsx`、`apps/ReadingRoomApp.tsx`、`utils/readingRoomArchive.test.ts`
 - **既有上游文件接线点**：
   - `types.ts`（`MessageType` 加 `'reading_card'`）
