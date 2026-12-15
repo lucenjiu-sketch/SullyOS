@@ -250,6 +250,27 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 外部 API 翻译支持三种显示样式（含气泡内展开与点击切换）：已做完（2026-12-15）
+
+**已合并进 `master`，久真机验过并点头合入，线上生效。**
+分支 `sulleyos_api_translation_bubble_style` **留着没删，她没说要删。**
+
+### 她拍板的要点
+- **方案 A（拆成两层）**：「聊天设置 → 翻译与语音 → 消息翻译」拆成「翻译方式（角色自带双语 / 外部 API 翻译）」+「译文显示（点击切换 / 同时展开 / 外挂字幕）」，两种方式共用全部三种样式。
+- **点击切换默认保持原文**：外部 API 翻译选「点击切换」时，长按气泡点「翻译这轮」翻完后保持原文，翻好的气泡右下角出现「翻译」按钮，点一下切译文、再点切回原文。
+- **兼容与补齐**：复用既有 `chat_translate_style_${charId}` 存 `'external'`（外挂字幕）/ `'external_bubble'`（气泡内同时展开）/ `'external_collapsed'`（气泡内点击切换），不新增 localStorage 键，不影响备份迁移；旧角色选过 `'external'` 自动对应「外部 API + 外挂字幕」；顺手补齐外部 API 外挂字幕下的「字幕设置与预览」入口。
+
+### 改动清单（均在既有外部翻译改动点内，关键词 `isExternalTranslationStyle` / `isSubtitleTranslationStyle` / `external_bubble` 可 grep）
+- `utils/chatTranslationStyle.ts`：扩展 `ChatTranslationStyle`（`external_bubble` / `external_collapsed`），新增 `isExternalTranslationStyle`、`isSubtitleTranslationStyle`、`splitChatTranslationMode`、`composeChatTranslationMode`
+- `components/chat/TranslationStylePicker.tsx`：拆成「翻译方式」与「译文显示」两组单选
+- `components/chat/ChatModals.tsx`：外挂字幕入口改为 `isSubtitleTranslationStyle(translationStyle, !!translationExpanded)`
+- `apps/Chat.tsx`：`ChatSubtitleLayer` 开关与长按菜单 `onTranslateTurn` 改用新 helper
+- `components/chat/MessageItem.tsx`：外部 API 译文接入 `showExternalBubble`（复用气泡内分隔线排版）与 `showExternalCollapsed`（复用气泡内右下角「翻译/原文」切换）
+- `utils/chatTurnTranslation.test.ts`：新增 4 条单测覆盖三种样式归一化、不注入双语提示词、字幕开关与两层组合
+- **验证**：`chatTurnTranslation` / `chatTranslationBackup` / `reportedIssuesRegression.wiring` / `independentUserImport` **51 passed**，`NODE_OPTIONS="--max-old-space-size=3072" vite build` 通过（`Static cache: 49 shell files (6.2 MiB), 1590 versioned resources`）。
+
+---
+
 ## ✅ 音乐 App「发现」页 + 歌曲评论区 + 乐评转发卡片：已做完（2026-12-13）
 
 **已合并进 `master`，久真机验过，线上生效。**
