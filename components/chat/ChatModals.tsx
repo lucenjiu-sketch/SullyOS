@@ -10,7 +10,7 @@ import ChatInputSettings from './ChatInputSettings';
 import ChatSettingsSection from './ChatSettingsSection';
 import TranslationStylePicker from './TranslationStylePicker';
 import TransferAmountInput from './TransferAmountInput';
-import { DEFAULT_SUBTITLE_SETTINGS, type ChatTranslationStyle, type ChatTranslationMode, type ChatSubtitleSettings } from '../../utils/chatTranslationStyle';
+import { DEFAULT_SUBTITLE_SETTINGS, isSelfTranslationStyle, isSubtitleTranslationStyle, type ChatTranslationStyle, type ChatTranslationMode, type ChatSubtitleSettings } from '../../utils/chatTranslationStyle';
 import SubtitleSettingsDialog from './SubtitleSettingsDialog';
 import SecretNote from './SecretNote';
 import { DEFAULT_RP_PROMPT_TOGGLES, type RpPromptToggles } from '../../utils/rpPromptToggles';
@@ -631,8 +631,8 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                         inputPlaceholder="自定义，如 中文（繁體）"
                                         onSelect={onSetTranslateLang}
                                     />
-                                    <TranslationStylePicker value={translationExpanded ? translationStyle : 'collapsed'} onChange={onSetTranslationMode} />
-                                    {translationExpanded && translationStyle === 'subtitle' && <button type="button" onClick={() => setSubtitleSettingsOpen(true)}
+                                    <TranslationStylePicker value={translationExpanded ? translationStyle : isSelfTranslationStyle(translationStyle) ? 'collapsed' : translationStyle} onChange={onSetTranslationMode} />
+                                    {isSubtitleTranslationStyle(translationStyle, !!translationExpanded) && <button type="button" onClick={() => setSubtitleSettingsOpen(true)}
                                         className="flex min-h-11 w-full items-center justify-between border-t border-slate-100 py-2 text-left text-[11px] text-primary">
                                         <span>字幕设置与预览<span className="mt-0.5 block text-[10px] text-slate-400">字号、颜色与字体</span></span><span aria-hidden="true">›</span>
                                     </button>}

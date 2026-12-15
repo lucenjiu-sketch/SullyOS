@@ -5,6 +5,14 @@ import {
     type TurnTranslationUnit,
 } from './chatTurnTranslation';
 import { buildChatOutputStylePrompt } from './chatOutputStylePrompt';
+import {
+    composeChatTranslationMode,
+    isExternalTranslationStyle,
+    isSelfTranslationStyle,
+    isSubtitleTranslationStyle,
+    normalizeChatTranslationStyle,
+    splitChatTranslationMode,
+} from './chatTranslationStyle';
 
 function msg(id: number, role: Message['role'], content: string, type: Message['type'] = 'text'): Message {
     return { id, charId: 'c1', role, type, content, timestamp: id };
@@ -156,5 +164,53 @@ describe('外部 API 模式不给角色注入双语提示词', () => {
             translationConfig: { enabled: true, sourceLang: 'English', targetLang: '中文', selfTranslate: true },
         });
         expect(bilingualActive).toBe(true);
+    });
+});
+
+describe('外部 API 翻译三种显示样式与设置拆分', () => {
+    it('normalizeChatTranslationStyle 保留外部 API 三种样式，非法值回退 bubble', () => {
+        expect(normalizeChatTranslationStyle('external')).toBe('external');
+        expect(normalizeChatTranslationStyle('external_bubble')).toBe('external_bubble');
+        expect(normalizeChatTranslationStyle('external_collapsed')).toBe('external_collapsed');
+        expect(normalizeChatTranslationStyle('subtitle')).toBe('subtitle');
+        expect(normalizeChatTranslationStyle('bubble')).toBe('bubble');
+        expect(normalizeChatTranslationStyle('unknown')).toBe('bubble');
+    });
+
+    it('外部 API 三种样式均不给角色注入双语提示词，且均归为外部翻译', () => {
+        for (const style of ['external', 'external_bubble', 'external_collapsed'] as const) {
+            expect(isSelfTranslationStyle(style)).toBe(false);
+            expect(isExternalTranslationStyle(style)).toBe(true);
+        }
+        for (const style of ['bubble', 'subtitle'] as const) {
+            expect(isSelfTranslationStyle(style)).toBe(true);
+            expect(isExternalTranslationStyle(style)).toBe(false);
+        }
+    });
+
+    it('仅外挂字幕样式开启字幕浮层（角色自带外挂字幕 & 外部 API 外挂字幕）', () => {
+        expect(isSubtitleTranslationStyle('subtitle', true)).toBe(true);
+        expect(isSubtitleTranslationStyle('subtitle', false)).toBe(false);
+        expect(isSubtitleTranslationStyle('bubble', true)).toBe(false);
+        expect(isSubtitleTranslationStyle('external', true)).toBe(true);
+        expect(isSubtitleTranslationStyle('external', false)).toBe(true);
+        expect(isSubtitleTranslationStyle('external_bubble', true)).toBe(false);
+        expect(isSubtitleTranslationStyle('external_collapsed', true)).toBe(false);
+    });
+
+    it('翻译方式与译文显示两层拆分/组合一一对应，旧 external 对应外部 API + 外挂字幕', () => {
+        expect(splitChatTranslationMode('collapsed')).toEqual({ external: false, display: 'collapsed' });
+        expect(splitChatTranslationMode('bubble')).toEqual({ external: false, display: 'bubble' });
+        expect(splitChatTranslationMode('subtitle')).toEqual({ external: false, display: 'subtitle' });
+        expect(splitChatTranslationMode('external')).toEqual({ external: true, display: 'subtitle' });
+        expect(splitChatTranslationMode('external_bubble')).toEqual({ external: true, display: 'bubble' });
+        expect(splitChatTranslationMode('external_collapsed')).toEqual({ external: true, display: 'collapsed' });
+
+        expect(composeChatTranslationMode(false, 'collapsed')).toBe('collapsed');
+        expect(composeChatTranslationMode(false, 'bubble')).toBe('bubble');
+        expect(composeChatTranslationMode(false, 'subtitle')).toBe('subtitle');
+        expect(composeChatTranslationMode(true, 'subtitle')).toBe('external');
+        expect(composeChatTranslationMode(true, 'bubble')).toBe('external_bubble');
+        expect(composeChatTranslationMode(true, 'collapsed')).toBe('external_collapsed');
     });
 });

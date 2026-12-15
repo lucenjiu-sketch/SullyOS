@@ -47,7 +47,7 @@ export type {ThinkingChainStyleId,ThinkingChainStyleSpec} from '../../utils/psyc
 import {ChatCardSurface} from './ChatCardSurface';
 import {FriendFeedNote} from './FriendFeedNote';
 import { ChatTranslationText } from './ChatSubtitleLayer';
-import type { ChatTranslationStyle } from '../../utils/chatTranslationStyle';
+import { isExternalTranslationStyle, type ChatTranslationStyle } from '../../utils/chatTranslationStyle';
 import FriendFeedShareCard from './FriendFeedShareCard';
 import ThinkingActionsMenu from './ThinkingActionsMenu';
 import { readThinkingTranslation, thinkingTranslationPairs, type ThinkingTranslation } from '../../utils/thinkingTranslation';
@@ -3501,16 +3501,23 @@ const MessageItem = React.memo(({
     const langBContent = hasBilingual ? stripJunk(effectiveRawContent.substring(bilingualIdx + '%%BILINGUAL%%'.length)) : '';
 
     // Display: 默认点击切换；可选“直接展开”时，上方原文 + 下方译文同时显示。
-    const showExpandedTranslation = Boolean(translationEnabled && translationExpanded && hasBilingual && langBContent);
-    // 外部 API 整轮翻译：译文存在 metadata，不走 %%BILINGUAL%%，也不参与「点击切换原文/译文」。
-    const externalTranslation = translationStyle === 'external'
+    const isExternalStyle = isExternalTranslationStyle(translationStyle);
+    const showExpandedTranslation = Boolean(translationEnabled && !isExternalStyle && translationExpanded && hasBilingual && langBContent);
+    // 外部 API 整轮翻译：译文存在 metadata，不走 %%BILINGUAL%%；支持外挂字幕、气泡内同时展开、气泡内点击切换。
+    const externalTranslation = isExternalStyle
         ? readTurnTranslation(m.content, m.metadata?.turnTranslation) : undefined;
     const showExternalSubtitle = Boolean(translationEnabled && translationStyle === 'external' && externalTranslation);
+    const showExternalBubble = Boolean(translationEnabled && translationStyle === 'external_bubble' && externalTranslation);
+    const showExternalCollapsed = Boolean(translationEnabled && translationStyle === 'external_collapsed' && externalTranslation);
     const displayContent = userVoice ? '' : showExpandedTranslation
         ? langAContent
-        : (isShowingTarget && langBContent) ? langBContent : langAContent;
-    const showTranslateButton = translationEnabled && translationStyle !== 'external'
-        && !showExpandedTranslation && hasBilingual && langBContent;
+        : showExternalCollapsed
+            ? (isShowingTarget ? externalTranslation! : langAContent)
+            : (!isExternalStyle && isShowingTarget && langBContent) ? langBContent : langAContent;
+    const showTranslateButton = Boolean(
+        showExternalCollapsed
+        || (translationEnabled && !isExternalStyle && !showExpandedTranslation && hasBilingual && langBContent)
+    );
 
     // Check if raw content has a <语音> tag (voice-only message that hasn't been TTS'd yet).
     // 未闭合的开标签也算 (历史坏数据: 语音块曾被 chunkText 切碎, 开标签落单) —
@@ -3665,6 +3672,12 @@ const MessageItem = React.memo(({
                     <div className="mt-2.5 pt-2 border-t border-current/15">
                         <div className="mb-1 text-[9px] font-bold tracking-[0.16em] opacity-40 select-none">翻译</div>
                         {renderContent(langBContent)}
+                    </div>
+                )}
+                {showExternalBubble && (
+                    <div className="mt-2.5 pt-2 border-t border-current/15">
+                        <div className="mb-1 text-[9px] font-bold tracking-[0.16em] opacity-40 select-none">翻译</div>
+                        {renderContent(externalTranslation!)}
                     </div>
                 )}
             </ChatTranslationText>
