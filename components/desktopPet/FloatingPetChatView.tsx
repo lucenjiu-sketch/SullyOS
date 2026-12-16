@@ -751,6 +751,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                   height: canvas,
                   '--canvas': `${canvas}px`,
                   '--side': `${(localPos.x < 0.5 ? -sideShift : sideShift)}%`,
+                  '--side-abs': `${sideShift}%`,
                 } as React.CSSProperties
               }
             >
@@ -784,7 +785,17 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                 </button>
               )}
 
-              {!balloonText && isTyping && !chatOpen && <div className="fpc-typing-tag">正在输入…</div>}
+              {!balloonText && isTyping && !chatOpen && (
+                <div
+                  className={
+                    'fpc-typing-tag ' +
+                    (posX > 0.5 ? 'from-right ' : '') +
+                    (balloonBelow ? 'below' : '')
+                  }
+                >
+                  正在输入…
+                </div>
+              )}
 
               <button
                 type="button"
@@ -803,7 +814,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                     animate
                     liveOnly
                     showEffects={!tucked}
-                    talking={Boolean(currentReplyBubble) || isTyping}
+                    talking={Boolean(currentReplyBubble) && !tucked}
                     peekSide={currentMotion === 'peek' && posX > 0.5 ? -1 : 1}
                     motion={currentMotion}
                     motionSeq={action.seq}

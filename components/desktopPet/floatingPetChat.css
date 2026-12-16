@@ -108,6 +108,20 @@
   transition: none;
 }
 
+/* 贴边分片小人冒气泡时保持紧贴屏幕边缘，避免被 .peek.speaking 拉离边界露出缝隙 */
+.fpc-stage .pet-at.peek[data-docked].speaking {
+  transform: translateX(var(--side));
+}
+
+/* 贴边状态下，头顶气泡往屏幕内侧微调，确保完整显示不被边缘裁切 */
+.fpc-stage .pet-at.peek[data-docked] .fpc-reply-balloon.from-right {
+  right: calc(var(--side-abs, 38%) + 6px);
+}
+
+.fpc-stage .pet-at.peek[data-docked] .fpc-reply-balloon:not(.from-right) {
+  left: calc(var(--side-abs, 38%) + 6px);
+}
+
 /* 回复头顶轮播气泡：复用原版定位逻辑，补充角标 */
 .fpc-reply-balloon {
   pointer-events: auto;
@@ -127,16 +141,33 @@
 .fpc-typing-tag {
   position: absolute;
   bottom: calc(100% + 4px);
-  left: 50%;
-  transform: translateX(-50%);
+  left: 4px;
   padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.92);
   color: #475569;
   font-size: 11px;
   white-space: nowrap;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
   pointer-events: none;
+}
+
+.fpc-typing-tag.from-right {
+  left: auto;
+  right: 4px;
+}
+
+.fpc-stage .pet-at.peek[data-docked] .fpc-typing-tag.from-right {
+  right: calc(var(--side-abs, 38%) + 8px);
+}
+
+.fpc-stage .pet-at.peek[data-docked] .fpc-typing-tag:not(.from-right) {
+  left: calc(var(--side-abs, 38%) + 8px);
+}
+
+.fpc-typing-tag.below {
+  bottom: auto;
+  top: calc(100% + 4px);
 }
 
 /* 小巧半透明、带尖角指向小人的迷你聊天气泡窗（不挡小人） */
