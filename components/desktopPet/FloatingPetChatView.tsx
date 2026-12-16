@@ -38,6 +38,9 @@ import './floatingPetChat.css';
 const RECENT_MESSAGE_LIMIT = 24;
 const DOUBLE_TAP_WINDOW_MS = 260;
 const DOCK_DRAG_SLOP = 5;
+const NATIVE_PET_CANVAS_PX = 136;
+const NATIVE_PET_ACTOR_WIDTH_PX = Math.round((260 / 472) * NATIVE_PET_CANVAS_PX);
+const NATIVE_PEEK_ANIMATION_MS = 2650;
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const liveSize = (size: number) => size * 1.05;
@@ -744,7 +747,17 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
 
   // 双悬浮窗模式：原生小人窗口的姿态状态
   const [nativePetMode, setNativePetMode] = useState<'free' | 'mini:left' | 'mini:right' | 'hang'>('free');
+  const [nativePeeking, setNativePeeking] = useState(false);
+  const [nativePeekSeq, setNativePeekSeq] = useState(0);
+  const nativePeekTimerRef = useRef<number | undefined>(undefined);
   const nativeBubbleCardRef = useRef<HTMLButtonElement>(null);
+
+  const clearNativePeekTimer = useCallback(() => {
+    window.clearTimeout(nativePeekTimerRef.current);
+    nativePeekTimerRef.current = undefined;
+  }, []);
+
+  useEffect(() => () => clearNativePeekTimer(), [clearNativePeekTimer]);
 
   // 接收安卓原生宿主的事件（pet 窗口接动作，bubble 窗口接气泡与双击开小窗）
   useEffect(() => {
@@ -752,26 +765,43 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     window.__sullyPetNativeEvent = (evt: string, payload?: string) => {
       if (options.nativeRole === 'pet') {
         if (evt === 'drag') {
+          clearNativePeekTimer();
+          setNativePeeking(false);
           setNativePetMode('free');
           playMotion('lift', null);
         } else if (evt === 'release') {
+          clearNativePeekTimer();
+          setNativePeeking(false);
           setNativePetMode('free');
           playMotion('release', 1800);
         } else if (evt === 'dizzy') {
+          clearNativePeekTimer();
+          setNativePeeking(false);
           setNativePetMode('free');
           playMotion('dizzy', 2600);
         } else if (evt === 'hang') {
+          clearNativePeekTimer();
+          setNativePeeking(false);
           setNativePetMode('hang');
           playMotion('hang', null);
         } else if (evt === 'mini:left' || evt === 'mini:right') {
+          clearNativePeekTimer();
+          setNativePeeking(false);
           setNativePetMode(evt);
           playMotion('idle', null);
         } else if (evt === 'peek') {
-          // 轻点贴边小人时，播一次原版探头动画看你一眼，随后恢复安静歪头贴边
-          playMotion('peek', 2200);
+          // 轻点贴边小人时，播一次原版探头动画看你一眼，播完自动恢复安静扒边
+          clearNativePeekTimer();
+          setNativePeeking(true);
+          setNativePeekSeq(s => s + 1);
+          nativePeekTimerRef.current = window.setTimeout(() => {
+            setNativePeeking(false);
+          }, NATIVE_PEEK_ANIMATION_MS);
         } else if (evt === 'poke') {
           playMotion('happy', 1600);
         } else if (evt === 'free') {
+          clearNativePeekTimer();
+          setNativePeeking(false);
           setNativePetMode('free');
           playMotion('idle', null);
         }
@@ -805,7 +835,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     return () => {
       delete window.__sullyPetNativeEvent;
     };
-  }, [options.nativeRole, petState, playMotion]);
+  }, [options.nativeRole, petState, playMotion, clearNativePeekTimer]);
 
   const handleExitPreview = () => {
     window.location.href = buildExitFloatingPetOverlayUrl(window.location.href);
@@ -835,36 +865,61 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
   // 安卓双悬浮窗 - 窗口 1：纯透明 Q 版小人本体
   if (options.nativeRole === 'pet') {
     const isMini = nativePetMode === 'mini:left' || nativePetMode === 'mini:right';
-    // 贴边时保持安静待机（由安卓外壳稳稳藏一半露半个脑袋），不再反复播放一探一探的 peek 循环
-    const nativeMotion: Motion | string =
-      nativePetMode === 'hang'
-        ? 'hang'
+    const isHang = nativePetMode === 'hang';
+    const isSegmented = Boolean(petChar && segmentedProject(petChar));
+    // 分片素体直接复用原版 .pet-at.peek 机制：不带 data-peeking 时静静扒边停在首帧，点击加上 data-peeking 探头一次再缩回
+    const useOriginalPeek = isMini && isSegmented;
+    const nativeMotion: Motion | string = isHang
+      ? 'hang'
+      : useOriginalPeek
+        ? 'peek'
         : action.motion !== 'idle'
           ? action.motion
           : 'idle';
     const nativePeekSide: 1 | -1 = nativePetMode === 'mini:right' ? -1 : 1;
-    const miniClass =
-      action.motion === 'peek'
-        ? ''
-        : nativePetMode === 'mini:right'
-          ? ' is-mini-right'
-          : nativePetMode === 'mini:left'
-            ? ' is-mini-left'
-            : '';
+    const rootClass = [
+      'fpc-native-pet-root',
+      isHang ? 'is-hang' : '',
+      nativePetMode === 'mini:left' ? 'is-mini-left' : '',
+      nativePetMode === 'mini:right' ? 'is-mini-right' : '',
+      isMini && !isSegmented ? 'is-static-mini' : '',
+      nativePeeking ? 'is-peeking' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const stageStyle = {
+      width: `${useOriginalPeek ? NATIVE_PET_ACTOR_WIDTH_PX : NATIVE_PET_CANVAS_PX}px`,
+      height: `${NATIVE_PET_CANVAS_PX}px`,
+      '--canvas': `${NATIVE_PET_CANVAS_PX}px`,
+      '--side': '0%',
+    } as React.CSSProperties;
+
     return (
-      <div className={`fpc-native-pet-root${miniClass}`}>
-        {petChar && (
-          <PetFigure
-            char={petChar}
-            animate
-            liveOnly
-            showEffects={!isMini}
-            talking={false}
-            peekSide={nativePeekSide}
-            motion={nativeMotion}
-            motionSeq={action.seq}
-          />
-        )}
+      <div className={rootClass}>
+        <div
+          className={`fpc-native-pet-stage pet-at${useOriginalPeek ? ' peek' : ''}`}
+          data-canvas={NATIVE_PET_CANVAS_PX}
+          data-docked={useOriginalPeek ? '' : undefined}
+          data-peeking={useOriginalPeek && nativePeeking ? '' : undefined}
+          style={stageStyle}
+        >
+          <span className="pet-actor">
+            <span className="pet-facing">
+              {petChar && (
+                <PetFigure
+                  char={petChar}
+                  animate
+                  liveOnly
+                  showEffects={!isMini}
+                  talking={false}
+                  peekSide={nativePeekSide}
+                  motion={nativeMotion}
+                  motionSeq={useOriginalPeek ? nativePeekSeq : action.seq}
+                />
+              )}
+            </span>
+          </span>
+        </div>
       </div>
     );
   }

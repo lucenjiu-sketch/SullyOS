@@ -471,24 +471,72 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  padding: 18% 12% 10%;
-  box-sizing: border-box;
   background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: visible;
   pointer-events: none;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* 贴左右边时保持微微歪头探出半个脑袋的可爱姿势，不反复一探一探循环乱动 */
-.fpc-native-pet-root.is-mini-right {
-  transform: rotate(-18deg) translateX(-4%);
+.fpc-native-pet-stage.pet-at {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 1;
+  transition: none;
 }
 
-.fpc-native-pet-root.is-mini-left {
-  transform: rotate(18deg) translateX(4%);
+/* 顶部倒挂时脚尖紧贴屏幕顶边，不留顶部空隙 */
+.fpc-native-pet-root.is-hang .fpc-native-pet-stage.pet-at {
+  top: 0;
+  bottom: auto;
+}
+
+/* 分片素体贴边：锚定到对应屏幕边缘，由原版 peek 动作的 clip 平面自然扒边露头 */
+.fpc-native-pet-root.is-mini-left .fpc-native-pet-stage.pet-at.peek {
+  left: 0;
+  right: auto;
+  bottom: 4px;
+  transform: none;
+  opacity: 1;
+}
+
+.fpc-native-pet-root.is-mini-right .fpc-native-pet-stage.pet-at.peek {
+  right: 0;
+  left: auto;
+  bottom: 4px;
+  transform: none;
+  opacity: 1;
+}
+
+/* 非分片纯图片小人贴边兜底：半身藏边，轻点时探出一点 */
+.fpc-native-pet-root.is-static-mini.is-mini-left .fpc-native-pet-stage.pet-at {
+  left: 0;
+  right: auto;
+  transform: translateX(-44%) rotate(12deg);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fpc-native-pet-root.is-static-mini.is-mini-left.is-peeking .fpc-native-pet-stage.pet-at {
+  transform: translateX(-10%) rotate(16deg);
+}
+
+.fpc-native-pet-root.is-static-mini.is-mini-right .fpc-native-pet-stage.pet-at {
+  right: 0;
+  left: auto;
+  transform: translateX(44%) rotate(-12deg);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fpc-native-pet-root.is-static-mini.is-mini-right.is-peeking .fpc-native-pet-stage.pet-at {
+  transform: translateX(10%) rotate(-16deg);
+}
+
+.fpc-native-pet-root .pet-actor {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 .fpc-native-pet-root .pet-figure,
@@ -497,6 +545,7 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  overflow: visible;
 }
 
 .fpc-native-bubble-root {
