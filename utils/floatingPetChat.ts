@@ -36,6 +36,10 @@ export interface SullyPetShellBridge {
   setOverlayEnabled?: (enabled: boolean) => boolean;
   clearWebCache?: () => void;
   reloadAll?: () => void;
+  beginFileExport?: (fileName: string, mimeType: string) => string;
+  appendFileExportChunk?: (token: string, base64Chunk: string) => boolean;
+  finishFileExport?: (token: string) => boolean;
+  abortFileExport?: (token: string) => void;
 }
 
 export interface SullyPetOverlayNativeBridge {

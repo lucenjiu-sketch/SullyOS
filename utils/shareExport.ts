@@ -32,6 +32,32 @@ export interface ShareOrDownloadBlobOptions {
 }
 
 const NATIVE_WRITE_CHUNK_SIZE = 3 * 1024 * 1024;
+const PET_SHELL_EXPORT_CHUNK_SIZE = 2 * 1024 * 1024;
+
+async function exportBlobViaPetShell(blob: Blob, fileName: string, mimeType?: string): Promise<boolean> {
+    if (typeof window === 'undefined') return false;
+    const bridge = window.__SullyPetShellBridge;
+    if (!bridge?.beginFileExport || !bridge.appendFileExportChunk || !bridge.finishFileExport) {
+        return false;
+    }
+    const resolvedMime = mimeType || blob.type || 'application/octet-stream';
+    const token = bridge.beginFileExport(fileName, resolvedMime);
+    if (!token) throw new Error('无法创建手机下载文件');
+    try {
+        for (let start = 0; start < blob.size; start += PET_SHELL_EXPORT_CHUNK_SIZE) {
+            const chunk = blob.slice(start, Math.min(start + PET_SHELL_EXPORT_CHUNK_SIZE, blob.size));
+            const base64 = await blobToBase64(chunk);
+            const ok = bridge.appendFileExportChunk(token, base64);
+            if (!ok) throw new Error('写入备份文件分块失败');
+        }
+        const saved = bridge.finishFileExport(token);
+        if (!saved) throw new Error('保存到手机下载目录失败');
+        return true;
+    } catch (err) {
+        try { bridge.abortFileExport?.(token); } catch { /* 忽略清理异常 */ }
+        throw err;
+    }
+}
 
 let androidShareOpen = false;
 
@@ -119,6 +145,10 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
         return openShareCardDialog(options, options.card);
     }
 
+    if (await exportBlobViaPetShell(blob, fileName, blob.type)) {
+        return 'downloaded';
+    }
+
     const nativePlatform = Capacitor.isNativePlatform();
     let nativeFailure: unknown = null;
     if (nativePlatform) {
@@ -203,6 +233,10 @@ export async function shareOrDownloadFile(options: ShareOrDownloadOptions): Prom
 export async function shareOrDownloadFile(options: ShareOrDownloadOptions): Promise<'shared' | 'downloaded' | 'cancelled'> {
     const { content, fileName, mimeType = 'application/json', shareTitle = fileName } = options;
     if (options.card) return shareOrDownloadBlob({ blob: new Blob([content], { type: mimeType }), fileName, shareTitle, card: options.card });
+
+    if (await exportBlobViaPetShell(new Blob([content], { type: mimeType }), fileName, mimeType)) {
+        return 'downloaded';
+    }
 
     // 1) 原生平台：写缓存 → 取 URI → 调起系统分享面板。
     const nativePlatform = Capacitor.isNativePlatform();
