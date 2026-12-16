@@ -220,9 +220,9 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     }
   }, [chatOpen]);
 
-  // 点击小窗外部空白处自动收起小窗（不拦截点击小人本身）
+  // 点击小窗外部空白处自动收起小窗（仅网页预览模式需要；安卓双悬浮窗由原生 ACTION_OUTSIDE 负责）
   useEffect(() => {
-    if (!chatOpen) return;
+    if (!chatOpen || options.nativeRole !== 'none') return;
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
@@ -232,7 +232,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
-  }, [chatOpen]);
+  }, [chatOpen, options.nativeRole]);
 
   const playMotion = useCallback((motion: Motion | string, holdMs: number | null = 1600) => {
     window.clearTimeout(motionTimerRef.current);
@@ -760,9 +760,9 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
           playMotion('hang', null);
         } else if (evt === 'mini:left' || evt === 'mini:right') {
           setNativePetMode(evt);
-          playMotion('peek', null);
+          playMotion('idle', null);
         } else if (evt === 'peek') {
-          playMotion('peek', 2200);
+          playMotion('happy', 1500);
         } else if (evt === 'poke') {
           playMotion('happy', 1600);
         } else if (evt === 'free') {
@@ -828,14 +828,13 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
   // 安卓双悬浮窗 - 窗口 1：纯透明 Q 版小人本体
   if (options.nativeRole === 'pet') {
     const isMini = nativePetMode === 'mini:left' || nativePetMode === 'mini:right';
+    // 贴边时保持安静待机（由安卓外壳稳稳藏一半露半个脑袋），不再反复播放一探一探的 peek 循环
     const nativeMotion: Motion | string =
       nativePetMode === 'hang'
         ? 'hang'
-        : isMini
-          ? 'peek'
-          : action.motion !== 'idle'
-            ? action.motion
-            : 'idle';
+        : action.motion !== 'idle'
+          ? action.motion
+          : 'idle';
     const nativePeekSide: 1 | -1 = nativePetMode === 'mini:right' ? -1 : 1;
     return (
       <div className="fpc-native-pet-root">
@@ -860,7 +859,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     return (
       <div className="fpc-native-bubble-root">
         {chatOpen && rawChar ? (
-          <div className="fpc-native-chat-fill">
+          <div ref={popoverRef} className="fpc-native-chat-fill">
             <div className="fpc-chat-header">
               <div className="fpc-char-select-wrap">
                 <MiniCharAvatar value={rawChar.avatar} name={rawChar.name} />
