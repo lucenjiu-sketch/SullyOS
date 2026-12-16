@@ -11,6 +11,7 @@ import { subscribePageForeground } from '../utils/pageForeground';
 import {homePhoneAppearance,HOME_PHONE_BUBBLES} from './room3d/homePhoneAppearance';
 
 import { publishReplyDisplay, stopReplyRuns } from '../utils/chatReplyCancellation';
+import { requestRemoteReplyStop, useCrossWindowReplySync } from '../utils/floatingPetReplySync';
 import { stopInstantChat } from '../utils/amsgInstantChat';
 import {resolvePsycheAppearance} from '../utils/psycheAppearance';
 import { readThinkingTranslation, translateThinkingMessage } from '../utils/thinkingTranslation';
@@ -566,8 +567,30 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         updateCharacter,
         updateUserProfile,
     });
-    const isTypingRef = useRef(isTyping);
-    isTypingRef.current = isTyping;
+    const isRemoteTyping = useCrossWindowReplySync({
+        charId: char?.id,
+        isLocalTyping: isTyping,
+        onRemoteStop: (targetCharId) => {
+            cancelChatSendProgress(targetCharId);
+            stopReplyRuns(targetCharId);
+            void stopInstantChat(targetCharId).catch(() => {});
+        },
+        onRemoteStarted: (targetCharId) => {
+            if (activeCharIdRef.current !== targetCharId) return;
+            void loadRefreshMessages(targetCharId).then(next => {
+                if (activeCharIdRef.current === targetCharId) setMessagesFromGen(next);
+            }).catch(() => {});
+        },
+        onRemoteFinished: (targetCharId) => {
+            if (activeCharIdRef.current !== targetCharId) return;
+            void loadRefreshMessages(targetCharId).then(next => {
+                if (activeCharIdRef.current === targetCharId) setMessagesFromGen(next);
+            }).catch(() => {});
+        },
+    });
+    const isReplyingAny = isTyping || instantChatPending || isRemoteTyping;
+    const isTypingRef = useRef(isTyping || isRemoteTyping);
+    isTypingRef.current = isTyping || isRemoteTyping;
 
     // --- Voice TTS for chat messages ---
     interface VoiceData { url: string; originalText: string; spokenText?: string; lang?: string; favorite?: boolean; recording?: StreamedVoice; }
@@ -1192,7 +1215,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
     }, [isTyping, instantChatPending, messages]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const canReroll = !isTyping && messages.length > 0 && messages[messages.length - 1].role === 'assistant';
+    const canReroll = !isReplyingAny && messages.length > 0 && messages[messages.length - 1].role === 'assistant';
 
     // --- Translation: pure frontend toggle (no API calls, bilingual data is already in message content) ---
     const handleTranslateToggle = useCallback((msgId: number) => {
@@ -2084,9 +2107,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 顶栏 ⚡ 手动触发（也是「发完后自动生成」到点时调的那一下）。
     const handleManualTrigger = () => {
         autoReply.cancel();
-        if (isTyping || instantChatPending) {
+        if (isReplyingAny) {
             cancelChatSendProgress(char.id);
             stopReplyRuns(char.id);
+            if (isRemoteTyping) requestRemoteReplyStop(char.id);
             void stopInstantChat(char.id).catch(error => {
                 console.warn('[Chat] remote stop failed', error);
                 addToast('已停止接收回复，但云端取消失败，后台操作可能仍在执行', 'error');
@@ -4384,14 +4408,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
              {homePhone ? <header className="home-phone-chat-header">
                  <span className="home-phone-chat-avatar" aria-hidden="true">{char.name.slice(0, 1)}</span>
-                 <div><strong>{chatCharacterDisplayName(char)}</strong><small>{isTyping || instantChatPending ? '正在输入…' : '在家，也想给你发消息'}</small></div>
-                 <button onClick={handleManualTrigger} disabled={isTyping} aria-label="让对方回复">↗</button>
+                 <div><strong>{chatCharacterDisplayName(char)}</strong><small>{isReplyingAny ? '正在输入…' : '在家，也想给你发消息'}</small></div>
+                 <button onClick={handleManualTrigger} disabled={isReplyingAny} aria-label="让对方回复">↗</button>
              </header> : <ChatHeader
                 selectionMode={selectionMode}
                 selectedCount={selectedMsgIds.size + Array.from(selectedThinkingMsgIds).filter(id => !selectedMsgIds.has(id)).length}
                 onCancelSelection={() => { setSelectionMode(false); setSelectedMsgIds(new Set()); setSelectedThinkingMsgIds(new Set()); }}
                 activeCharacter={char}
-                isTyping={isTyping || instantChatPending}
+                isTyping={isReplyingAny}
                 isSummarizing={isSummarizing}
                 isEmotionEvaluating={emotionStatus === 'evaluating'}
                 isMemoryPalaceProcessing={!!memoryPalaceStatus}
@@ -4400,7 +4424,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 tokenBreakdown={tokenBreakdown}
                 onClose={closeApp}
                 onTriggerAI={handleManualTrigger}
-                triggerIcon={isTyping || instantChatPending ? 'stop' : 'lightning'}
+                triggerIcon={isReplyingAny ? 'stop' : 'lightning'}
                 hideTrigger={inputPreferences.sendButtonGenerates}
                 onShowCharsPanel={() => setShowPanel('chars')}
                 onDeleteBuff={(buffId) => {
@@ -4616,7 +4640,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     </>
                 )}
                 {/* instantChatPending：这一轮在云端跑，本机可以关页面，指示灯靠落盘记录活着。 */}
-                {(isTyping || instantChatPending || recallStatus || searchStatus || diaryStatus) && !selectionMode && (
+                {(isReplyingAny || recallStatus || searchStatus || diaryStatus) && !selectionMode && (
                     <div className="flex items-end gap-3 px-3 mb-6 animate-fade-in">
                         <button type="button" onClick={openCharacterProfile} aria-label={`查看${char.name}的角色名片`} className="shrink-0"><TokenImg value={char.avatar} className={chatPendingAvatarClass} /></button>
                         <div className="bg-white px-4 py-3 rounded-2xl shadow-sm">
@@ -4713,7 +4737,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     compactHome={!!homePhone}
                     awayMessageOn={!!char?.awayMessage?.enabled}
                     input={input} setInput={handleInputChange}
-                    isTyping={isTyping || instantChatPending} selectionMode={selectionMode}
+                    isTyping={isReplyingAny} selectionMode={selectionMode}
                     showPanel={showPanel} setShowPanel={setShowPanel}
                     onSend={handleSendCallback}
                     voiceConfig={apiConfig}
@@ -4905,7 +4929,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onClose={() => setTouchSpaceOpen(false)}
                 onAttach={handleAttachTouch}
                 onRealtimeBatch={handleRealtimeTouchBatch}
-                isReplying={isTyping || instantChatPending}
+                isReplying={isReplyingAny}
                 queuedCount={touchQueueCount}
                 charName={char?.name}
             />

@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, CaretDown, Image as ImageIcon, PaperPlaneRight, X } from '@phosphor-icons/react';
+import { ArrowLeft, CaretDown, Image as ImageIcon, PaperPlaneRight, Stop, X } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { useChatAI } from '../../hooks/useChatAI';
+import { stopReplyRuns } from '../../utils/chatReplyCancellation';
+import { cancelChatSendProgress } from '../../utils/chatSendProgress';
+import { stopInstantChat } from '../../utils/amsgInstantChat';
+import { requestRemoteReplyStop, useCrossWindowReplySync } from '../../utils/floatingPetReplySync';
 import { DB } from '../../utils/db';
 import { processImageToBlob } from '../../utils/file';
 import { putImageBlobDeduped, useBlobRefUrl } from '../../utils/blobRef';
@@ -336,6 +340,42 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     updateUserProfile,
   });
 
+  const stopLocalReply = useCallback((targetCharId: string) => {
+    cancelChatSendProgress(targetCharId);
+    stopReplyRuns(targetCharId);
+    void stopInstantChat(targetCharId).catch(() => {});
+  }, []);
+
+  const refreshCharMessages = useCallback((targetCharId: string) => {
+    if (activeCharIdRef.current !== targetCharId) return;
+    void DB.getRecentMessagesByCharId(targetCharId, RECENT_MESSAGE_LIMIT).then(recent => {
+      if (activeCharIdRef.current !== targetCharId) return;
+      for (const m of recent) {
+        if (typeof m.id === 'number') knownAssistantIdsRef.current.add(m.id);
+      }
+      setMessages(recent);
+    });
+  }, []);
+
+  const isRemoteTyping = useCrossWindowReplySync({
+    charId: options.nativeRole === 'pet' ? undefined : rawChar?.id,
+    isLocalTyping: isTyping,
+    onRemoteStop: stopLocalReply,
+    onRemoteStarted: refreshCharMessages,
+    onRemoteFinished: refreshCharMessages,
+  });
+
+  const isAnyTyping = isTyping || isRemoteTyping;
+
+  const handleStopReply = useCallback(() => {
+    const charId = activeCharIdRef.current;
+    if (!charId) return;
+    stopLocalReply(charId);
+    if (isRemoteTyping) {
+      requestRemoteReplyStop(charId);
+    }
+  }, [isRemoteTyping, stopLocalReply]);
+
   // 头顶回复气泡一条一条轮着冒
   const currentReplyBubble = bubbleQueue[bubbleIndex] || null;
   useEffect(() => {
@@ -355,7 +395,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
   useEffect(() => {
     if (!chatOpen) return;
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [chatOpen, messages.length, streamingBubbles.length, isTyping]);
+  }, [chatOpen, messages.length, streamingBubbles.length, isAnyTyping]);
 
   // 原版尺寸与贴边 / 倒挂计算
   const scalePx = petState ? resolvePetScalePx(petState) : 96;
@@ -665,7 +705,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
   };
 
   const handleSend = async () => {
-    if (!rawChar || isSending || isTyping) return;
+    if (!rawChar || isSending || isAnyTyping) return;
     const text = inputText.trim();
     const shot = pendingShot;
     if (!text && !shot) return;
@@ -860,19 +900,19 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
   useEffect(() => {
     if (options.nativeRole !== 'bubble') return;
     const bridge = window.__SullyPetOverlayBridge;
-    const shouldShow = Boolean(chatOpen || balloonText || isTyping);
+    const shouldShow = Boolean(chatOpen || balloonText || isAnyTyping);
     try {
       bridge?.setBubbleVisible?.(shouldShow);
       if (chatOpen) {
         bridge?.setBubbleHeight?.(256);
-      } else if (balloonText || isTyping) {
+      } else if (balloonText || isAnyTyping) {
         const measured = nativeBubbleCardRef.current?.offsetHeight;
         bridge?.setBubbleHeight?.(Math.max(64, Math.min(180, (measured || 76) + 16)));
       }
     } catch {
       // 忽略
     }
-  }, [options.nativeRole, chatOpen, balloonText, isTyping]);
+  }, [options.nativeRole, chatOpen, balloonText, isAnyTyping]);
 
   // 安卓双悬浮窗 - 窗口 1：纯透明 Q 版小人本体
   if (options.nativeRole === 'pet') {
@@ -998,7 +1038,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                   <div className="fpc-msg-bubble">{text}</div>
                 </div>
               ))}
-              {isTyping && streamingBubbles.length === 0 && (
+              {isAnyTyping && streamingBubbles.length === 0 && (
                 <div className="fpc-msg-row is-assistant">
                   <div className="fpc-msg-bubble">正在输入…</div>
                 </div>
@@ -1029,7 +1069,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
               <button
                 type="button"
                 className="fpc-shot-btn"
-                disabled={isSending || isTyping}
+                disabled={isSending || isAnyTyping}
                 onClick={() => void handlePickLatestScreenshot()}
                 title="发送刚截的图"
               >
@@ -1050,15 +1090,27 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                   }
                 }}
               />
-              <button
-                type="button"
-                className="fpc-send-btn"
-                aria-label="发送"
-                disabled={isSending || isTyping || (!inputText.trim() && !pendingShot)}
-                onClick={() => void handleSend()}
-              >
-                <PaperPlaneRight size={14} weight="fill" />
-              </button>
+              {isAnyTyping ? (
+                <button
+                  type="button"
+                  className="fpc-send-btn is-stop"
+                  aria-label="停止回复"
+                  title="停止回复"
+                  onClick={handleStopReply}
+                >
+                  <Stop size={13} weight="fill" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="fpc-send-btn"
+                  aria-label="发送"
+                  disabled={isSending || (!inputText.trim() && !pendingShot)}
+                  onClick={() => void handleSend()}
+                >
+                  <PaperPlaneRight size={14} weight="fill" />
+                </button>
+              )}
             </div>
           </div>
         ) : balloonText ? (
@@ -1081,7 +1133,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
               </div>
             )}
           </button>
-        ) : isTyping ? (
+        ) : isAnyTyping ? (
           <button
             ref={nativeBubbleCardRef}
             type="button"
@@ -1181,7 +1233,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                 </button>
               )}
 
-              {!balloonText && isTyping && !chatOpen && (
+              {!balloonText && isAnyTyping && !chatOpen && (
                 <div
                   className={
                     'fpc-typing-tag ' +
@@ -1292,7 +1344,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                   <div className="fpc-msg-bubble">{text}</div>
                 </div>
               ))}
-              {isTyping && streamingBubbles.length === 0 && (
+              {isAnyTyping && streamingBubbles.length === 0 && (
                 <div className="fpc-msg-row is-assistant">
                   <div className="fpc-msg-bubble">正在输入…</div>
                 </div>
@@ -1323,7 +1375,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
               <button
                 type="button"
                 className="fpc-shot-btn"
-                disabled={isSending || isTyping}
+                disabled={isSending || isAnyTyping}
                 onClick={() => void handlePickLatestScreenshot()}
                 title="发送刚截的图"
               >
@@ -1344,15 +1396,27 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                   }
                 }}
               />
-              <button
-                type="button"
-                className="fpc-send-btn"
-                aria-label="发送"
-                disabled={isSending || isTyping || (!inputText.trim() && !pendingShot)}
-                onClick={() => void handleSend()}
-              >
-                <PaperPlaneRight size={14} weight="fill" />
-              </button>
+              {isAnyTyping ? (
+                <button
+                  type="button"
+                  className="fpc-send-btn is-stop"
+                  aria-label="停止回复"
+                  title="停止回复"
+                  onClick={handleStopReply}
+                >
+                  <Stop size={13} weight="fill" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="fpc-send-btn"
+                  aria-label="发送"
+                  disabled={isSending || (!inputText.trim() && !pendingShot)}
+                  onClick={() => void handleSend()}
+                >
+                  <PaperPlaneRight size={14} weight="fill" />
+                </button>
+              )}
             </div>
           </div>
         </div>

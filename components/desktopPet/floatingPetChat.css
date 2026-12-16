@@ -460,6 +460,10 @@
   flex-shrink: 0;
 }
 
+.fpc-send-btn.is-stop {
+  background: #ef4444;
+}
+
 .fpc-send-btn:disabled {
   background: rgba(148, 163, 184, 0.45);
   cursor: not-allowed;
