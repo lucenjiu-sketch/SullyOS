@@ -5,6 +5,7 @@ import {
   buildFloatingPetOverlayUrl,
   clampDockPosition,
   computeBubbleDisplayMs,
+  computeMiniChatPopoverLayout,
   extractNewAssistantBubbles,
   formatMessageForPetBubble,
   parseFloatingPetOverlayOptions,
@@ -72,5 +73,31 @@ describe('floatingPetChat utils', () => {
     expect(formatMessageForPetBubble({ role: 'assistant', type: 'image', content: 'img:1' })).toBe('[发来一张图片]');
     expect(computeBubbleDisplayMs('嗯')).toBe(3600);
     expect(computeBubbleDisplayMs('很长'.repeat(80))).toBe(6800);
+  });
+
+  it('positions mini chat popover beside pet without covering it', () => {
+    // 小人在屏幕偏下方右侧 -> 小窗弹在上方，尖角指向右侧小人
+    const above = computeMiniChatPopoverLayout({
+      petCenterX: 340,
+      petTop: 520,
+      petBottom: 650,
+      viewportWidth: 390,
+      viewportHeight: 844,
+    });
+    expect(above.placement).toBe('above');
+    expect(above.top + above.maxHeight).toBeLessThanOrEqual(520);
+    expect(above.left + above.width).toBeLessThanOrEqual(380);
+    expect(above.arrowLeft).toBeGreaterThan(150);
+
+    // 小人在屏幕顶部倒挂 -> 小窗弹在下方，尖角朝上指向小人
+    const below = computeMiniChatPopoverLayout({
+      petCenterX: 195,
+      petTop: 0,
+      petBottom: 130,
+      viewportWidth: 390,
+      viewportHeight: 844,
+    });
+    expect(below.placement).toBe('below');
+    expect(below.top).toBeGreaterThanOrEqual(130);
   });
 });

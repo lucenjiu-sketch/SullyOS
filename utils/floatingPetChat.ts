@@ -170,3 +170,52 @@ export function dataUrlToFile(dataUrl: string, fileName = 'screenshot.jpg', fall
   }
   return new File([bytes], fileName, { type: mime });
 }
+
+export interface MiniChatPopoverLayout {
+  left: number;
+  top: number;
+  width: number;
+  maxHeight: number;
+  /** above: 小窗在小人上方（尖角朝下）；below: 小窗在小人下方（尖角朝上） */
+  placement: 'above' | 'below';
+  /** 尖角相对小窗左边的像素偏移 */
+  arrowLeft: number;
+}
+
+/** 计算紧贴小人旁边、不遮挡小人的迷你气泡聊天窗位置 */
+export function computeMiniChatPopoverLayout(input: {
+  petCenterX: number;
+  petTop: number;
+  petBottom: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  topSafeOffset?: number;
+}): MiniChatPopoverLayout {
+  const margin = 10;
+  const gap = 10;
+  const topSafe = input.topSafeOffset ?? 56;
+  const bottomSafe = 16;
+  const width = Math.min(264, Math.max(216, input.viewportWidth - margin * 2));
+  const preferredHeight = 248;
+
+  const spaceAbove = input.petTop - topSafe - gap;
+  const spaceBelow = input.viewportHeight - bottomSafe - input.petBottom - gap;
+
+  const placement: 'above' | 'below' =
+    spaceAbove >= preferredHeight || spaceAbove >= spaceBelow ? 'above' : 'below';
+
+  const availableHeight = placement === 'above' ? spaceAbove : spaceBelow;
+  const maxHeight = Math.max(176, Math.min(preferredHeight, Math.floor(availableHeight)));
+
+  const rawLeft = input.petCenterX - width / 2;
+  const left = Math.max(margin, Math.min(input.viewportWidth - width - margin, Math.round(rawLeft)));
+
+  const top =
+    placement === 'above'
+      ? Math.max(topSafe, Math.round(input.petTop - maxHeight - gap))
+      : Math.min(input.viewportHeight - maxHeight - bottomSafe, Math.round(input.petBottom + gap));
+
+  const arrowLeft = Math.max(22, Math.min(width - 22, Math.round(input.petCenterX - left)));
+
+  return { left, top, width, maxHeight, placement, arrowLeft };
+}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CaretDown, Image as ImageIcon, PaperPlaneRight, X } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
 import { useChatAI } from '../../hooks/useChatAI';
@@ -6,29 +6,41 @@ import { DB } from '../../utils/db';
 import { processImageToBlob } from '../../utils/file';
 import { putImageBlobDeduped, useBlobRefUrl } from '../../utils/blobRef';
 import { readPets, usePetReader } from '../../utils/desktopPet/petSubscription';
+import { changePets } from '../../utils/desktopPet/store';
 import { usePetLooks } from '../../utils/desktopPet/usePetLooks';
-import { stagePet } from '../../utils/desktopPet/state';
+import {
+  pat,
+  resolvePetScalePx,
+  resolvePetTheme,
+  stagePet,
+  touchRecentPet,
+  type Motion,
+} from '../../utils/desktopPet/state';
+import { localReaction } from '../../utils/desktopPet/localReactions';
+import { segmentedProject } from '../../utils/desktopPet/runtime';
 import PetFigure from './PetFigure';
 import type { CharacterProfile, Message } from '../../types';
 import {
   buildExitFloatingPetOverlayUrl,
-  clampDockPosition,
   computeBubbleDisplayMs,
+  computeMiniChatPopoverLayout,
   dataUrlToFile,
   extractNewAssistantBubbles,
-  loadFloatingPetPosition,
   loadSavedFloatingPetCharId,
   saveFloatingPetCharId,
-  saveFloatingPetPosition,
   type FloatingPetBubbleItem,
-  type FloatingPetDockPosition,
   type FloatingPetOverlayOptions,
 } from '../../utils/floatingPetChat';
+import './desktopPet.css';
 import './floatingPetChat.css';
 
-const PET_BOX_SIZE = 112;
 const RECENT_MESSAGE_LIMIT = 24;
-const DOUBLE_TAP_WINDOW_MS = 320;
+const DOUBLE_TAP_WINDOW_MS = 260;
+const DOCK_DRAG_SLOP = 5;
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const liveSize = (size: number) => size * 1.05;
+const drawingUnit = (size: number) => (liveSize(size) * 3.5) / 788;
 
 const MiniMessageImage: React.FC<{ value: string }> = ({ value }) => {
   const url = useBlobRefUrl(value);
@@ -42,11 +54,7 @@ const MiniCharAvatar: React.FC<{ value?: string; name: string }> = ({ value, nam
   return <img className="fpc-char-avatar" src={url} alt={name} />;
 };
 
-const FallbackPetAvatar: React.FC<{ value?: string; name: string }> = ({ value, name }) => {
-  const url = useBlobRefUrl(value);
-  if (!url) return <div className="fpc-pet-fallback-avatar" />;
-  return <img className="fpc-pet-fallback-avatar" src={url} alt={name} />;
-};
+type PetDrag = { x: number; y: number; edgeDock: boolean; released?: boolean };
 
 export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions }> = ({ options }) => {
   const {
@@ -64,8 +72,10 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
 
   const { state: petState } = usePetReader(readPets);
 
-  // 单角色选择：URL 参数 > 上次记住的角色 > 随行桌宠当前第一位出勤角色 > 角色列表第一位
-  const [selectedCharId, setSelectedCharId] = useState<string>(() => options.charId || loadSavedFloatingPetCharId() || '');
+  // 单角色选择：URL 参数 > 上次记住的角色 > 随行桌宠第一位出勤角色 > 角色列表第一位
+  const [selectedCharId, setSelectedCharId] = useState<string>(
+    () => options.charId || loadSavedFloatingPetCharId() || '',
+  );
 
   useEffect(() => {
     if (!characters.length) return;
@@ -89,7 +99,28 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     return petState ? stagePet(target, petState) : target;
   }, [lookedChars, rawChar, petState]);
 
-  // 聊天记录与头顶轮播气泡队列
+  // 桌宠原版位置 / 藏边 / 动作 / 原版台词状态
+  const [localPos, setLocalPos] = useState<{ x: number; y: number; peek: boolean }>(() => ({
+    x: 0.96,
+    y: 0.56,
+    peek: false,
+  }));
+  const [drag, setDrag] = useState<PetDrag | null>(null);
+  const [action, setAction] = useState<{ motion: Motion | string; seq: number }>({ motion: 'idle', seq: 0 });
+  const [reactionText, setReactionText] = useState<string | null>(null);
+
+  // 同步原版桌宠存档的坐标和藏边状态
+  const savedPetRecord = rawChar && petState ? petState.pets[rawChar.id] : undefined;
+  useEffect(() => {
+    if (!savedPetRecord || !petState) return;
+    setLocalPos({
+      x: clamp01(savedPetRecord.x),
+      y: clamp01(savedPetRecord.y),
+      peek: Boolean(petState.peek),
+    });
+  }, [savedPetRecord?.x, savedPetRecord?.y, petState?.peek, rawChar?.id]);
+
+  // 聊天记录与头顶轮播回复队列
   const [messages, setMessages] = useState<Message[]>([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [inputText, setInputText] = useState('');
@@ -97,13 +128,69 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
   const [isSending, setIsSending] = useState(false);
   const [bubbleQueue, setBubbleQueue] = useState<FloatingPetBubbleItem[]>([]);
   const [bubbleIndex, setBubbleIndex] = useState(0);
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 390,
+    h: typeof window !== 'undefined' ? window.visualViewport?.height || window.innerHeight : 844,
+  }));
 
-  const knownAssistantIdsRef = useRef<Set<number>>(new Set());
-  const initializedCharRef = useRef<string | null>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const actorBoxRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const knownAssistantIdsRef = useRef<Set<number>>(new Set());
+  const initializedCharRef = useRef<string | null>(null);
   const activeCharIdRef = useRef<string>('');
   activeCharIdRef.current = rawChar?.id || '';
+
+  const actionSeqRef = useRef(0);
+  const motionTimerRef = useRef<number | undefined>(undefined);
+  const reactionTimerRef = useRef<number | undefined>(undefined);
+  const singleTapTimerRef = useRef<number | undefined>(undefined);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+
+  const touchRef = useRef<{
+    pointer: number;
+    x: number;
+    y: number;
+    dock: 'left' | 'right' | null;
+    spanX: number;
+    spanY: number;
+    scale: number;
+    originX: number;
+    originY: number;
+    width: number;
+    crown: boolean;
+    mode: 'press' | 'pet' | 'lift' | 'cancelled';
+    lastX: number;
+    dir: number;
+    reversals: number;
+    reveal?: Animation;
+  } | null>(null);
+
+  const clearTimers = useCallback(() => {
+    window.clearTimeout(motionTimerRef.current);
+    window.clearTimeout(reactionTimerRef.current);
+    window.clearTimeout(singleTapTimerRef.current);
+  }, []);
+
+  useEffect(() => () => clearTimers(), [clearTimers]);
+
+  // 监听视口尺寸（兼容手机输入法弹出）
+  useEffect(() => {
+    const updateViewport = () => {
+      setViewport({
+        w: window.innerWidth,
+        h: window.visualViewport?.height || window.innerHeight,
+      });
+    };
+    window.addEventListener('resize', updateViewport);
+    window.visualViewport?.addEventListener('resize', updateViewport);
+    return () => {
+      window.removeEventListener('resize', updateViewport);
+      window.visualViewport?.removeEventListener('resize', updateViewport);
+    };
+  }, []);
 
   // 通知未来安卓外壳小窗展开状态
   useEffect(() => {
@@ -114,7 +201,46 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     }
   }, [chatOpen]);
 
-  // 切换角色或首次挂载时读取最近消息，并标记为“已读旧消息”，避免旧回复冒在头顶
+  // 点击小窗外部空白处自动收起小窗（不拦截点击小人本身）
+  useEffect(() => {
+    if (!chatOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (popoverRef.current?.contains(target)) return;
+      if (target.closest('.pet-actor') || target.closest('.fpc-reply-balloon')) return;
+      setChatOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [chatOpen]);
+
+  const playMotion = useCallback((motion: Motion | string, holdMs: number | null = 1600) => {
+    window.clearTimeout(motionTimerRef.current);
+    const seq = ++actionSeqRef.current;
+    setAction({ motion, seq });
+    if (holdMs !== null && motion !== 'idle' && motion !== 'lift' && motion !== 'hang') {
+      motionTimerRef.current = window.setTimeout(() => {
+        setAction(prev => (prev.seq === seq ? { ...prev, motion: 'idle' } : prev));
+      }, holdMs);
+    }
+  }, []);
+
+  const showReaction = useCallback(
+    (text: string | null, motion: Motion | string = 'happy', holdMs = 3200) => {
+      window.clearTimeout(reactionTimerRef.current);
+      if (text) {
+        setReactionText(text);
+        reactionTimerRef.current = window.setTimeout(() => setReactionText(null), holdMs);
+      } else {
+        setReactionText(null);
+      }
+      playMotion(motion, holdMs);
+    },
+    [playMotion],
+  );
+
+  // 切换角色或首次挂载时读取最近消息
   useEffect(() => {
     const charId = rawChar?.id;
     if (!charId) return;
@@ -122,6 +248,8 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     initializedCharRef.current = null;
     setBubbleQueue([]);
     setBubbleIndex(0);
+    setReactionText(null);
+    setAction({ motion: 'idle', seq: ++actionSeqRef.current });
 
     void DB.getRecentMessagesByCharId(charId, RECENT_MESSAGE_LIMIT).then(recent => {
       if (cancelled) return;
@@ -139,7 +267,6 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     };
   }, [rawChar?.id]);
 
-  // 清理本地缩略图 ObjectURL
   useEffect(() => {
     return () => {
       if (pendingShot?.previewUrl) URL.revokeObjectURL(pendingShot.previewUrl);
@@ -162,6 +289,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
         for (const b of freshBubbles) {
           if (typeof b.messageId === 'number') knownAssistantIdsRef.current.add(b.messageId);
         }
+        setReactionText(null);
         setBubbleQueue(prev => [...prev, ...freshBubbles]);
       }
     }
@@ -185,11 +313,11 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     updateUserProfile,
   });
 
-  // 头顶气泡一条一条轮着冒
-  const currentBubble = bubbleQueue[bubbleIndex] || null;
+  // 头顶回复气泡一条一条轮着冒
+  const currentReplyBubble = bubbleQueue[bubbleIndex] || null;
   useEffect(() => {
-    if (!currentBubble) return;
-    const ms = computeBubbleDisplayMs(currentBubble.text);
+    if (!currentReplyBubble) return;
+    const ms = computeBubbleDisplayMs(currentReplyBubble.text);
     const timer = window.setTimeout(() => {
       if (bubbleIndex + 1 < bubbleQueue.length) {
         setBubbleIndex(i => i + 1);
@@ -199,100 +327,285 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
       }
     }, ms);
     return () => window.clearTimeout(timer);
-  }, [currentBubble, bubbleIndex, bubbleQueue.length]);
+  }, [currentReplyBubble, bubbleIndex, bubbleQueue.length]);
 
-  // 小窗打开或新消息到达时自动滚到底部
   useEffect(() => {
     if (!chatOpen) return;
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [chatOpen, messages.length, streamingBubbles.length, isTyping]);
 
-  // 桌宠位置：拖动 + 松手自动贴左右边
-  const [dockPos, setDockPos] = useState<FloatingPetDockPosition>(() => loadFloatingPetPosition());
-  const [dragCoord, setDragCoord] = useState<{ left: number; top: number } | null>(null);
-  const dragStateRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    originLeft: number;
-    originTop: number;
-    moved: boolean;
-  } | null>(null);
-  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  // 原版尺寸与贴边 / 倒挂计算
+  const scalePx = petState ? resolvePetScalePx(petState) : 96;
+  const theme = petState ? resolvePetTheme(petState) : 'mist';
+  const split = Boolean(petChar && segmentedProject(petChar));
+  const unit = drawingUnit(scalePx);
+  const canvas = split ? 472 * unit : liveSize(scalePx);
+  const actorWidth = split ? 260 * unit : liveSize(scalePx);
+  const sideShift = Math.min(38, Math.max(0, 100 * (1 - 44 / actorWidth)));
 
-  const computeAnchoredCoord = useCallback((pos: FloatingPetDockPosition) => {
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 844;
-    const left = pos.side === 'left' ? 4 : Math.max(4, vw - PET_BOX_SIZE - 4);
-    const top = Math.max(56, Math.min(vh - PET_BOX_SIZE - 24, Math.round(vh * pos.yRatio)));
-    return { left, top };
-  }, []);
+  const isDragging = Boolean(drag && !drag.released);
+  const tucked = Boolean(localPos.peek && !isDragging);
+  const posX = isDragging && drag ? drag.x : tucked ? (localPos.x < 0.5 ? 0 : 1) : localPos.x;
+  const posY = isDragging && drag ? drag.y : localPos.y;
 
-  const anchoredCoord = computeAnchoredCoord(dockPos);
-  const activeLeft = dragCoord ? dragCoord.left : anchoredCoord.left;
-  const activeTop = dragCoord ? dragCoord.top : anchoredCoord.top;
+  const isHanging = !isDragging && !tucked && action.motion === 'hang' && split;
+  const currentMotion: Motion | string = isDragging
+    ? 'lift'
+    : tucked
+      ? 'peek'
+      : action.motion !== 'idle'
+        ? action.motion
+        : currentReplyBubble
+          ? 'tilt'
+          : 'idle';
 
-  const handlePetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragStateRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      originLeft: anchoredCoord.left,
-      originTop: anchoredCoord.top,
-      moved: false,
-    };
-  };
+  const isPeekingOut = Boolean(tucked && (action.motion === 'peek' || chatOpen || currentReplyBubble));
+  const ledge = isHanging ? 'hang' : undefined;
 
-  const handlePetPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragStateRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) > 8) {
-      drag.moved = true;
+  // 对齐顶部倒挂 CSS 变量（与原版 DesktopPetStage 一致）
+  useLayoutEffect(() => {
+    const actor = actorBoxRef.current;
+    if (!actor) return;
+    if (isHanging) {
+      actor.style.setProperty('--ledge-left', actor.style.left);
+      actor.style.setProperty('--ledge-top', '0px');
+      actor.style.setProperty('--dock-pad', '0px');
+      actor.style.setProperty('--ledge-hit-height', `${canvas}px`);
+      actor.dataset.onSurface = '';
+    } else {
+      delete actor.dataset.onSurface;
     }
-    if (!drag.moved) return;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const nextLeft = Math.max(0, Math.min(vw - PET_BOX_SIZE, drag.originLeft + dx));
-    const nextTop = Math.max(48, Math.min(vh - PET_BOX_SIZE - 12, drag.originTop + dy));
-    setDragCoord({ left: nextLeft, top: nextTop });
+  }, [isHanging, posX, canvas]);
+
+  // 计算小人实际像素位置，用于把迷你聊天小窗紧贴在小人旁边
+  const petLeftPx = posX * Math.max(0, viewport.w - actorWidth);
+  const petTopPx = isHanging ? 0 : posY * Math.max(0, viewport.h - canvas);
+  const petCenterX = petLeftPx + actorWidth / 2;
+  const popoverLayout = useMemo(
+    () =>
+      computeMiniChatPopoverLayout({
+        petCenterX,
+        petTop: petTopPx,
+        petBottom: petTopPx + canvas,
+        viewportWidth: viewport.w,
+        viewportHeight: viewport.h,
+        topSafeOffset: options.transparent ? 16 : 56,
+      }),
+    [petCenterX, petTopPx, canvas, viewport.w, viewport.h, options.transparent],
+  );
+
+  const persistPetDrop = useCallback(
+    (charId: string, finalX: number, finalY: number, shouldPeek: boolean) => {
+      setLocalPos({ x: finalX, y: finalY, peek: shouldPeek });
+      if (petState?.pets[charId]) {
+        void changePets(s => {
+          if (s.pets[charId]) Object.assign(s.pets[charId], { x: finalX, y: finalY });
+          s.peek = shouldPeek;
+        }).catch(() => {
+          // 忽略偶发写库竞争
+        });
+      }
+    },
+    [petState],
+  );
+
+  const computeDragPosition = (
+    t: NonNullable<typeof touchRef.current>,
+    e: React.PointerEvent<HTMLButtonElement>,
+    lift = false,
+  ): PetDrag => {
+    const { spanX, spanY, scale } = t;
+    const dx = (e.clientX - t.x) / scale;
+    const dy = (e.clientY - t.y) / scale;
+    const left = t.originX + dx;
+    const top = t.originY + dy;
+    const visibleX =
+      t.dock === 'left'
+        ? Math.max(left, dx * 0.6)
+        : t.dock === 'right'
+          ? Math.min(left, spanX + dx * 0.6)
+          : left;
+    const x = clamp01(visibleX / spanX);
+    const y = clamp01(top / spanY);
+    if (lift && t.dock && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const offset = `${left - x * spanX}px ${top - y * spanY}px`;
+      t.reveal = e.currentTarget.parentElement?.animate?.([{ translate: offset }, { translate: '0 0' }], {
+        duration: 135,
+        easing: 'ease-out',
+      });
+    }
+    const leftEdge = t.dock === 'left' ? dx <= 2 : x < 0.035;
+    const rightEdge = t.dock === 'right' ? dx >= -2 : x > 0.965;
+    return { x, y, edgeDock: leftEdge || rightEdge };
   };
 
-  const handlePetPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragStateRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    dragStateRef.current = null;
+  const cancelPointer = (e?: React.PointerEvent<HTMLButtonElement>) => {
+    const t = touchRef.current;
+    if (!t || (e && t.pointer !== e.pointerId)) return;
+    t.reveal?.cancel();
+    touchRef.current = null;
+    setDrag(null);
+    if (t.mode === 'lift' || t.mode === 'pet') {
+      setReactionText(null);
+      setAction(prev => ({ ...prev, motion: 'idle' }));
+    }
+  };
 
-    if (drag.moved && dragCoord) {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const centerX = dragCoord.left + PET_BOX_SIZE / 2;
-      const nextPos = clampDockPosition({
-        side: centerX < vw / 2 ? 'left' : 'right',
-        yRatio: dragCoord.top / Math.max(1, vh),
-      });
-      setDockPos(nextPos);
-      saveFloatingPetPosition(nextPos);
-      setDragCoord(null);
+  const handleActorPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!petChar || !areaRef.current) return;
+    if (!e.isPrimary || e.button !== 0 || touchRef.current) {
+      cancelPointer();
+      return;
+    }
+    const b = e.currentTarget.getBoundingClientRect();
+    const travel = areaRef.current;
+    const field = travel.getBoundingClientRect();
+    const scale = field.height / travel.clientHeight || 1;
+    const spanX = Math.max(1, travel.clientWidth - actorWidth);
+    const spanY = Math.max(1, travel.clientHeight - canvas);
+    touchRef.current = {
+      pointer: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      dock: tucked ? (posX === 0 ? 'left' : 'right') : null,
+      spanX,
+      spanY,
+      scale,
+      originX: tucked ? (b.left - field.left) / scale : posX * spanX,
+      originY: isHanging ? 0 : posY * spanY,
+      width: Math.max(48, b.width),
+      crown: e.clientY - b.top < b.height * 0.36,
+      mode: 'press',
+      lastX: e.clientX,
+      dir: 0,
+      reversals: 0,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleActorPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const t = touchRef.current;
+    if (!t || !petChar || t.pointer !== e.pointerId || t.mode === 'cancelled') return;
+    const dx = e.clientX - t.x;
+    const dy = e.clientY - t.y;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    const distance = Math.hypot(dx, dy);
+    const starting = t.mode === 'press' && distance > (t.dock ? DOCK_DRAG_SLOP : 7);
+
+    if (starting) {
+      window.clearTimeout(singleTapTimerRef.current);
+      lastTapRef.current = null;
+      const gentleCrownStroke = !t.dock && t.crown && absX > absY * 1.6 && absX <= t.width * 0.48 && absY <= 14;
+      t.mode = gentleCrownStroke ? 'pet' : 'lift';
+      if (t.mode === 'lift') {
+        setChatOpen(false);
+        if (petState) {
+          setReactionText(localReaction(petState, petChar.id, 'lift'));
+        }
+      }
+      playMotion(t.mode, null);
+    } else if (t.mode === 'pet' && (absX > t.width * 0.52 || absY > 15)) {
+      t.mode = 'lift';
+      setChatOpen(false);
+      if (petState) {
+        setReactionText(localReaction(petState, petChar.id, 'lift'));
+      }
+      playMotion('lift', null);
+    }
+
+    if (t.mode === 'lift') {
+      const stepDelta = e.clientX - t.lastX;
+      if (Math.abs(stepDelta) > 12) {
+        const dir = Math.sign(stepDelta);
+        if (t.dir !== 0 && dir !== t.dir) t.reversals += 1;
+        t.dir = dir;
+        t.lastX = e.clientX;
+      }
+      setDrag(computeDragPosition(t, e, starting));
+    }
+  };
+
+  const handleActorPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const t = touchRef.current;
+    if (!t || !petChar || t.pointer !== e.pointerId) return;
+    touchRef.current = null;
+
+    if (t.mode === 'press' && t.dock && Math.hypot(e.clientX - t.x, e.clientY - t.y) > DOCK_DRAG_SLOP) {
+      t.mode = 'lift';
+    }
+
+    // 轻点（区分单击原版互动 vs 双击开关小窗）
+    if (t.mode === 'press') {
+      const now = Date.now();
+      const prev = lastTapRef.current;
+      if (prev && now - prev.time <= DOUBLE_TAP_WINDOW_MS && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 30) {
+        window.clearTimeout(singleTapTimerRef.current);
+        lastTapRef.current = null;
+        setChatOpen(open => !open);
+        if (t.dock) playMotion('peek', 2600);
+        return;
+      }
+
+      lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+      const wasDocked = Boolean(t.dock);
+      const charId = petChar.id;
+      window.clearTimeout(singleTapTimerRef.current);
+      singleTapTimerRef.current = window.setTimeout(() => {
+        lastTapRef.current = null;
+        if (wasDocked) {
+          setReactionText(null);
+          playMotion('peek', 2600);
+        } else if (petState) {
+          const text = localReaction(petState, charId, 'pat');
+          showReaction(text, 'happy', 3200);
+        } else {
+          playMotion('touch', 900);
+        }
+      }, DOUBLE_TAP_WINDOW_MS);
       return;
     }
 
-    setDragCoord(null);
-    // 识别双击小人（兼容手机触摸）
-    const now = Date.now();
-    const prev = lastTapRef.current;
-    if (prev && now - prev.time <= DOUBLE_TAP_WINDOW_MS && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 28) {
-      lastTapRef.current = null;
-      setChatOpen(open => !open);
-    } else {
-      lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+    // 轻滑摸头
+    if (t.mode === 'pet') {
+      if (petState?.pets[petChar.id]) {
+        void changePets(s => {
+          if (s.pets[petChar.id]) pat(s.pets[petChar.id]);
+          touchRecentPet(s, petChar.id);
+        }).catch(() => {});
+      }
+      const text = petState ? localReaction(petState, petChar.id, 'pat') : null;
+      showReaction(text, 'happy', 3200);
+      return;
+    }
+
+    // 拎起松手：藏边 / 摇晕 / 顶部倒挂 / 普通放下
+    if (t.mode === 'lift') {
+      const shaken = t.reversals >= 3;
+      const { x: finalX, y: dropY, edgeDock: shouldPeek } = computeDragPosition(t, e);
+      const finalY = Math.min(dropY, 0.96);
+      t.reveal?.cancel();
+      setDrag(null);
+      persistPetDrop(petChar.id, finalX, finalY, shouldPeek);
+
+      if (shouldPeek) {
+        setReactionText(null);
+        setAction(prev => ({ ...prev, motion: 'idle' }));
+      } else if (shaken) {
+        const text = petState ? localReaction(petState, petChar.id, 'dizzy') : null;
+        showReaction(text, 'dizzy', 3200);
+      } else if (finalY < 0.1 && !t.dock && split) {
+        // 拖到屏幕最顶部松手：持续倒挂在顶上，直到再次拖动或互动
+        setReactionText(null);
+        playMotion('hang', null);
+      } else {
+        const text = petState ? localReaction(petState, petChar.id, 'release') : null;
+        showReaction(text, 'release' as Motion, 2200);
+      }
     }
   };
 
-  // 「发刚截的图」：有安卓外壳桥时自动抓最新截图；网页预览下打开相册选刚截的图
+  // 「刚截的图」：有安卓外壳桥时自动抓最新截图；网页预览下打开相册选刚截的图
   const handlePickLatestScreenshot = async () => {
     const bridge = window.__SullyPetOverlayBridge;
     if (bridge?.pickLatestScreenshot) {
@@ -383,81 +696,139 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     window.location.href = buildExitFloatingPetOverlayUrl(window.location.href);
   };
 
+  const balloonText = currentReplyBubble ? currentReplyBubble.text : reactionText;
+  const balloonBelow = posY < 0.26 || isHanging;
+
   return (
     <div className={`fpc-root ${options.transparent ? 'is-transparent' : 'is-preview'}`}>
       {!options.transparent && (
         <>
           <div className="fpc-preview-bar">
             <button type="button" className="fpc-preview-back" onClick={handleExitPreview}>
-              <ArrowLeft size={14} weight="bold" />
+              <ArrowLeft size={13} weight="bold" />
               返回
             </button>
-            <span className="fpc-preview-tip">双击小人聊 · 拖动贴边 · 回复头顶轮播</span>
+            <span className="fpc-preview-tip">单击互动 · 双击聊天 · 拖边隐藏 · 拖顶倒挂</span>
           </div>
           <div className="fpc-preview-watermark" aria-hidden="true">
             <strong>悬浮桌宠快捷聊天 · 预览模式</strong>
-            <span>拖动旁边的小人贴边，双击打开半透明小窗发消息或发刚截的图；收起小窗后，回复会在头顶一条一条轮着冒出来。</span>
+            <span>拎起来会挣扎，拖到左右边会藏起探头，拖到最顶上会倒挂；双击小人在旁边弹出迷你半透明聊天窗。</span>
           </div>
         </>
       )}
 
-      {/* 桌宠小人 + 头顶轮播气泡 */}
+      {/* 原版随行桌宠舞台与完整交互 */}
       {petChar && (
         <div
-          className={`fpc-pet-anchor ${dragCoord ? 'is-dragging' : ''}`}
-          style={{ left: `${activeLeft}px`, top: `${activeTop}px` }}
-          onPointerDown={handlePetPointerDown}
-          onPointerMove={handlePetPointerMove}
-          onPointerUp={handlePetPointerUp}
-          onPointerCancel={() => {
-            dragStateRef.current = null;
-            setDragCoord(null);
-          }}
+          className={
+            'fpc-stage pet-stage pet-size-' +
+            (petState?.size || 'md') +
+            (tucked ? ' pet-compact' : '') +
+            (drag?.edgeDock ? ' pet-edge-hint' : '')
+          }
+          data-pet-theme={theme}
+          style={{ '--pet': `${scalePx}px` } as React.CSSProperties}
+          aria-label="悬浮桌宠舞台"
         >
-          {currentBubble && (
-            <button
-              type="button"
-              key={currentBubble.id}
-              className={`fpc-head-bubble ${dockPos.side === 'right' ? 'align-right' : 'align-left'}`}
-              onPointerDown={e => e.stopPropagation()}
-              onClick={() => setChatOpen(true)}
+          <div ref={areaRef} className="pet-travel">
+            <div
+              ref={actorBoxRef}
+              data-canvas={canvas}
+              data-docked={(tucked && currentMotion === 'peek' && split) || undefined}
+              data-peeking={isPeekingOut || undefined}
+              data-ledge={ledge}
+              className={
+                'pet-at' +
+                (tucked ? ' peek' : '') +
+                (balloonText ? ' speaking' : '') +
+                (isDragging ? ' dragging' : '')
+              }
+              style={
+                {
+                  left: `calc(${posX * 100}% - ${posX * actorWidth}px)`,
+                  top: `calc(${posY * 100}% - ${posY * canvas}px)`,
+                  width: actorWidth,
+                  height: canvas,
+                  '--canvas': `${canvas}px`,
+                  '--side': `${(localPos.x < 0.5 ? -sideShift : sideShift)}%`,
+                } as React.CSSProperties
+              }
             >
-              <div className="fpc-head-bubble-text">{currentBubble.text}</div>
-              <div className="fpc-head-bubble-meta">
-                <span>点开看全文</span>
-                {bubbleQueue.length > 1 && (
-                  <span>
-                    {bubbleIndex + 1}/{bubbleQueue.length}
-                  </span>
-                )}
-              </div>
-            </button>
-          )}
+              {/* 头顶气泡：优先展示角色回复轮播，其次原版触摸台词；小窗展开时不重叠遮挡 */}
+              {balloonText && !chatOpen && (
+                <button
+                  type="button"
+                  key={currentReplyBubble ? currentReplyBubble.id : `react-${balloonText}`}
+                  className={
+                    'pet-balloon fpc-reply-balloon ' +
+                    (posX > 0.5 ? 'from-right ' : '') +
+                    (balloonBelow ? 'below' : '')
+                  }
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={() => {
+                    if (currentReplyBubble) setChatOpen(true);
+                  }}
+                >
+                  <span className="pet-balloon-tag">{petChar.name}</span>
+                  <span className="pet-balloon-body">{balloonText}</span>
+                  {currentReplyBubble && (
+                    <span className="fpc-reply-balloon-meta">
+                      <span>点开看全文</span>
+                      {bubbleQueue.length > 1 && (
+                        <span>
+                          {bubbleIndex + 1}/{bubbleQueue.length}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </button>
+              )}
 
-          {!currentBubble && isTyping && !chatOpen && (
-            <div className="fpc-typing-pill">正在输入…</div>
-          )}
+              {!balloonText && isTyping && !chatOpen && <div className="fpc-typing-tag">正在输入…</div>}
 
-          <div className="fpc-pet-hit" role="button" aria-label={`双击和${petChar.name}聊天`}>
-            {petChar.chibiStudio?.vectorPet ? (
-              <PetFigure
-                char={petChar}
-                animate
-                talking={Boolean(currentBubble) || isTyping}
-                motion={currentBubble ? 'wave' : 'idle'}
-                peekSide={dockPos.side === 'right' ? -1 : 1}
-              />
-            ) : (
-              <FallbackPetAvatar value={petChar.avatar} name={petChar.name} />
-            )}
+              <button
+                type="button"
+                className="pet-actor"
+                aria-label={`单击互动，双击和${petChar.name}聊天`}
+                onContextMenu={e => e.preventDefault()}
+                onPointerDown={handleActorPointerDown}
+                onPointerMove={handleActorPointerMove}
+                onPointerUp={handleActorPointerUp}
+                onPointerCancel={cancelPointer}
+                onLostPointerCapture={cancelPointer}
+              >
+                <span className="pet-facing">
+                  <PetFigure
+                    char={petChar}
+                    animate
+                    liveOnly
+                    showEffects={!tucked}
+                    talking={Boolean(currentReplyBubble) || isTyping}
+                    peekSide={currentMotion === 'peek' && posX > 0.5 ? -1 : 1}
+                    motion={currentMotion}
+                    motionSeq={action.seq}
+                  />
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* 双击弹出的半透明快捷聊天小窗 */}
+      {/* 双击弹出的小巧带尖角半透明迷你聊天窗（紧贴小人旁边，小人全程可见） */}
       {chatOpen && rawChar && (
-        <div className="fpc-chat-backdrop" onClick={() => setChatOpen(false)}>
-          <div className="fpc-chat-card" onClick={e => e.stopPropagation()}>
+        <div
+          ref={popoverRef}
+          className={`fpc-popover ${popoverLayout.placement === 'above' ? 'is-above' : 'is-below'}`}
+          style={{
+            left: `${popoverLayout.left}px`,
+            top: `${popoverLayout.top}px`,
+            width: `${popoverLayout.width}px`,
+            maxHeight: `${popoverLayout.maxHeight}px`,
+          }}
+        >
+          <span className="fpc-popover-arrow" style={{ left: `${popoverLayout.arrowLeft}px` }} aria-hidden="true" />
+          <div className="fpc-popover-inner">
             <div className="fpc-chat-header">
               <div className="fpc-char-select-wrap">
                 <MiniCharAvatar value={rawChar.avatar} name={rawChar.name} />
@@ -473,7 +844,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                     </option>
                   ))}
                 </select>
-                <CaretDown size={13} className="fpc-char-select-caret" />
+                <CaretDown size={12} className="fpc-char-select-caret" />
               </div>
               <button
                 type="button"
@@ -481,13 +852,13 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                 aria-label="收起小窗"
                 onClick={() => setChatOpen(false)}
               >
-                <X size={16} weight="bold" />
+                <X size={14} weight="bold" />
               </button>
             </div>
 
             <div className="fpc-chat-messages">
               {messages.length === 0 && streamingBubbles.length === 0 && (
-                <div className="fpc-empty-hint">直接打字，或点下方「刚截的图」分享给 {rawChar.name}</div>
+                <div className="fpc-empty-hint">跟 {rawChar.name} 说点什么，或发刚截的图</div>
               )}
               {messages.map(msg => {
                 if (msg.role !== 'user' && msg.role !== 'assistant') return null;
@@ -525,7 +896,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
             {pendingShot && (
               <div className="fpc-pending-shot">
                 <img src={pendingShot.previewUrl} alt="待发截图" />
-                <span>已选好截图，可配一句文字一起发</span>
+                <span>已选截图</span>
                 <button
                   type="button"
                   className="fpc-pending-shot-remove"
@@ -535,19 +906,13 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                     setPendingShot(null);
                   }}
                 >
-                  <X size={13} weight="bold" />
+                  <X size={12} weight="bold" />
                 </button>
               </div>
             )}
 
             <div className="fpc-composer">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={handleFileChange}
-              />
+              <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={handleFileChange} />
               <button
                 type="button"
                 className="fpc-shot-btn"
@@ -555,7 +920,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                 onClick={() => void handlePickLatestScreenshot()}
                 title="发送刚截的图"
               >
-                <ImageIcon size={16} weight="bold" />
+                <ImageIcon size={14} weight="bold" />
                 <span>刚截的图</span>
               </button>
               <input
@@ -579,7 +944,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                 disabled={isSending || isTyping || (!inputText.trim() && !pendingShot)}
                 onClick={() => void handleSend()}
               >
-                <PaperPlaneRight size={16} weight="fill" />
+                <PaperPlaneRight size={14} weight="fill" />
               </button>
             </div>
           </div>
