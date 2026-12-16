@@ -250,20 +250,30 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
-## ✅ 悬浮桌宠快捷聊天模式（网页端 + 预留安卓悬浮窗桥）：已做完（2026-12-16）
+## 🔄 悬浮桌宠快捷聊天 + 安卓独立外壳 App「糯米机」（2026-12-16，主链路已通，留 3 个真机细节待调）
 
-**已合并进 `master`，久真机验过并点头合入，线上生效。**
+**网页端已合并进 `master` 并部署到 `https://sully-os-psi-virid.vercel.app`；独立安卓外壳已推到新仓库 `https://github.com/lucenjiu-sketch/SullyOS-Pet-App`（GitHub Actions 自动编 APK 发到 `/releases`）。**
 分支 `feat/floating-pet-chat` **留着没删，她没说要删。**
 
-### 她拍板的要点
-- **单角色 Q 版小人 + 原版完整交互**：直接复用作者「随行桌宠」的 `PetFigure`、`desktopPet.css`、`localReaction` 与 `changePets` 存档，保留拎起挣扎、摇晕、摸头、单击原版台词、拖到左右边缘藏起探头、拖到顶部倒挂；贴边与倒挂回复时不触发错位嘴部动画，气泡与「正在输入…」自动向屏内收拢。
-- **双击弹出小人旁迷你半透明带尖角聊天窗**：小人全程露在外面不消失，窗内支持看最近 24 条历史对话、切换角色、发文字与「刚截的图」（网页端选相册，安卓悬浮窗外壳通过 `window.__SullyPetOverlayBridge.pickLatestScreenshot` 自动抓相册最新截图）；所有消息直写该角色正常私聊记录。
-- **回复头顶一条一条轮着冒**：发完可立刻收起小窗，角色新回复按序在头顶气泡轮播（带 `1/N` 进度），点气泡可展开小窗看全文。
+### 已做完并真机验证通过的部分
+1. **独立安卓外壳 App（「糯米机」，原版 SullyOS 图标）**：
+   - 仓库：`https://github.com/lucenjiu-sketch/SullyOS-Pet-App`（本地目录在会话 scratch：`C:\Users\yulisa\.gemini\antigravity\brain\b087f132-aaa5-4187-9766-73513af6a947\scratch\SullyOS-Pet-App`）
+   - 固定签名 `app/sullyos-pet.jks` + 自动递增 `versionCode`，后续每次出 APK 均可直接覆盖安装、不丢数据。
+   - **应用内不重影**：`MainActivity` 在前台时自动隐藏桌面外悬浮窗，退到后台/手机桌面/刷视频时立刻浮出；透明底已修好无黑块。
+   - **双悬浮窗架构**（参考 `watersalt0305/operit-clawd` 的 `ClawdHost.java`）：`petView`（小人本体 + `setSystemGestureExclusionRects` 防误触侧滑返回）+ `bubbleView`（独立头顶气泡 & 双击半透明迷你聊天窗，`ACTION_OUTSIDE` 点外自动收起、展开时避让输入法）。
+   - **「刚截的图」直读**：`ScreenshotReader.kt` 直接读取相册最新截图转 base64 回调给输入框，免翻相册、免安卓 14+ 录屏确认弹窗。
+2. **SullyOS 网页端改动（3 个上游接线点，关键词 `FloatingPetChatView` / `AndroidPetShellSection` / `parseFloatingPetOverlayOptions` 可 grep）**：
+   - **全新文件（上游零冲突）**：`utils/floatingPetChat.ts`、`utils/floatingPetChat.test.ts`（6 passed）、`components/desktopPet/FloatingPetChatView.tsx`、`components/desktopPet/floatingPetChat.css`、`components/settings/AndroidPetShellSection.tsx`
+   - **既有文件接线点**：
+     - `App.tsx`：识别 `?overlay=pet` 挂载独立悬浮模式（支持 `&transparent=1` 与 `&native=pet|bubble` 双悬浮窗）
+     - `apps/DesktopPetApp.tsx`：右上角「更多」菜单加「悬浮快捷聊天 · 预览」
+     - `apps/Settings.tsx`：仅在检测到 `window.__SullyPetShellBridge`（安卓外壳内）时显示「安卓桌宠与更新」卡片，含：开启/关闭桌面外桌宠、切换桌宠角色、触碰桌宠时是否说话开关、以及「获取最新更新（弹确认 → 仅清 HTTP/SW 缓存不动 IndexedDB）→ 立即刷新」
+   - 聊天消息与截图直写该角色正常私聊记录，角色回复头顶一条一条轮着冒。
 
-### 改动清单（仅 2 个上游接线点，关键词 `FloatingPetChatView` / `parseFloatingPetOverlayOptions` 可 grep）
-- **全新文件（上游零冲突）**：`utils/floatingPetChat.ts`、`utils/floatingPetChat.test.ts`、`components/desktopPet/FloatingPetChatView.tsx`、`components/desktopPet/floatingPetChat.css`
-- **既有文件接线点**：`App.tsx`（识别 `?overlay=pet` 挂载独立悬浮模式，支持 `&transparent=1` 透明底供安卓悬浮窗用）、`apps/DesktopPetApp.tsx`（右上角「更多」菜单新增「悬浮快捷聊天 · 预览」入口）
-- **验证**：`utils/floatingPetChat.test.ts` **6 passed**，`NODE_OPTIONS="--max-old-space-size=3072" npx vite build` 通过（`Static cache: 54 shell files (6.4 MiB), 1992 versioned resources`）。
+### ⚠️ 待下个窗口继续调的 3 个真机视觉/手感问题（久已真机反馈）
+1. **人物变小了**：上一轮为了防切头顶在 `floatingPetChat.css` 给 `.fpc-native-pet-root` 加了 `padding: 18% 12% 10%`，把 `116dp × 116dp` 窗口里的 SVG 压小了——应撤销该 padding，改从原生窗口尺寸解决。
+2. **拎起着陆时头顶仍会切一块**：原版 `DesktopPetStage` 里分片素体画布是竖长形（`canvas = 472 * unit` > `actorWidth = 260 * unit`），但安卓壳 `PetOverlayService.kt` 把 `petLp` 设成了正方形 `petSizePx × petSizePx`（`116dp × 116dp`），应给原生小人窗口加大高度或留足顶部画布余量。
+3. **贴边探头效果还没还原原版**：她希望「贴在左右边时像原版那样扒边只露出半个脑袋，但不要一探一探一直循环动」。目前为了停掉循环，临时改成 `idle` + CSS `rotate(±18deg)` + 原生 `miniHideRatio = 0.38f`，效果像斜站的小人而不是原版扒边探头。下个窗口建议直接读 `utils/desktopPet/runtime.ts` 看原版 `peek` 动作的骨骼/帧控制，看能否让 `peek` 定格在探出半个脑袋的静态帧（并在贴边时把 `miniHideRatio` 对齐）。
 
 ---
 
