@@ -250,6 +250,17 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 上游同步（`e56b4aff` → `04e7d51d`）：已完成（2026-12-16）
+
+**已合并进 `master`，久确认直接合入，线上生效。**
+分支 `sync/upstream-20261216` **留着没删，她没说要删。**
+
+- **上游范围**：46 个提交（随行桌宠 `DesktopPet` 与 v3.20 互动公告、空间管家 `SpaceManager`、悬浮球自定义样式、生活记录药盒顺延与修复、报错自检、桌面通知浮层隔离等）。
+- **冲突处理（仅 1 处）**：`utils/safeAreaApps.test.ts`（两边全保留：`ReadingRoom` + `DesktopPet` + `SpaceManager`）。其余重叠文件均自动合并，外部 API 翻译 / 六开关 / 共读室 / AI 生图 / 触感空间 / 颜文字 / 小红书读图 / 网易云发现与评论接线点均核对完好。
+- **验证**：`pnpm install --frozen-lockfile` 通过（上游新增 `gifenc` / `gifuct-js`），核心 10 个测试文件 **164 passed**，`NODE_OPTIONS="--max-old-space-size=3072" vite build` 通过（`Static cache: 54 shell files (6.4 MiB), 1987 versioned resources`）。
+
+---
+
 ## ✅ 外部 API 翻译支持三种显示样式（含气泡内展开与点击切换）：已做完（2026-12-15）
 
 **已合并进 `master`，久真机验过并点头合入，线上生效。**
