@@ -2,6 +2,7 @@ import type { Message } from '../types';
 
 export const FLOATING_PET_CHAR_KEY = 'sullyos_floating_pet_char_v1';
 export const FLOATING_PET_POS_KEY = 'sullyos_floating_pet_pos_v1';
+export const FLOATING_PET_TOUCH_TALK_KEY = 'sullyos_floating_pet_touch_talk_v1';
 
 export type FloatingPetNativeRole = 'none' | 'pet' | 'bubble';
 
@@ -134,6 +135,24 @@ export function loadSavedFloatingPetCharId(): string | null {
 export function saveFloatingPetCharId(charId: string): void {
   try {
     localStorage.setItem(FLOATING_PET_CHAR_KEY, charId);
+  } catch {
+    // 忽略存储限制
+  }
+}
+
+export function loadFloatingPetTouchTalk(): boolean {
+  try {
+    const raw = localStorage.getItem(FLOATING_PET_TOUCH_TALK_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export function saveFloatingPetTouchTalk(enabled: boolean): void {
+  try {
+    localStorage.setItem(FLOATING_PET_TOUCH_TALK_KEY, enabled ? '1' : '0');
   } catch {
     // 忽略存储限制
   }

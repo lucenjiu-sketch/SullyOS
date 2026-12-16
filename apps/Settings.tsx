@@ -3010,7 +3010,7 @@ const Settings: React.FC = () => {
             title="安卓桌宠与更新"
             badge={<span className="text-[9px] bg-sky-100 text-sky-700 px-1.5 py-0.5 rounded-full font-bold shrink-0">App 外壳</span>}
         >
-            <AndroidPetShellSection addToast={addToast} />
+            <AndroidPetShellSection characters={characters} addToast={addToast} />
         </SettingsSection>}
 
         {/* AI 生图 — OpenAI 兼容 + NovelAI 原生，独立于对话预设 */}

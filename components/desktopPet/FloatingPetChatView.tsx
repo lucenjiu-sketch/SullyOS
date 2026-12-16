@@ -26,6 +26,7 @@ import {
   computeMiniChatPopoverLayout,
   dataUrlToFile,
   extractNewAssistantBubbles,
+  loadFloatingPetTouchTalk,
   loadSavedFloatingPetCharId,
   saveFloatingPetCharId,
   type FloatingPetBubbleItem,
@@ -719,7 +720,8 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     }
   };
 
-  // 双悬浮窗模式：跨窗口同步当前选中的角色
+  // 双悬浮窗模式：跨窗口同步当前选中的角色与「触碰说话」开关
+  const touchTalkRef = useRef<boolean>(loadFloatingPetTouchTalk());
   useEffect(() => {
     if (options.nativeRole === 'none' || typeof BroadcastChannel === 'undefined') return;
     let ch: BroadcastChannel | null = null;
@@ -729,6 +731,9 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
         if (ev.data?.type === 'char' && typeof ev.data.charId === 'string') {
           setSelectedCharId(ev.data.charId);
           saveFloatingPetCharId(ev.data.charId);
+        } else if (ev.data?.type === 'touchTalk' && typeof ev.data.enabled === 'boolean') {
+          touchTalkRef.current = ev.data.enabled;
+          if (!ev.data.enabled) setReactionText(null);
         }
       };
     } catch {
@@ -762,7 +767,8 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
           setNativePetMode(evt);
           playMotion('idle', null);
         } else if (evt === 'peek') {
-          playMotion('happy', 1500);
+          // 轻点贴边小人时，播一次原版探头动画看你一眼，随后恢复安静歪头贴边
+          playMotion('peek', 2200);
         } else if (evt === 'poke') {
           playMotion('happy', 1600);
         } else if (evt === 'free') {
@@ -778,6 +784,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
       } else if (evt === 'inputClosed') {
         setChatOpen(false);
       } else if (evt === 'poke' || evt === 'drag' || evt === 'dizzy' || evt === 'release') {
+        if (!touchTalkRef.current) return;
         const charId = activeCharIdRef.current;
         if (petState && charId) {
           const key = evt === 'poke' ? 'pat' : evt === 'drag' ? 'lift' : evt;
@@ -836,8 +843,16 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
           ? action.motion
           : 'idle';
     const nativePeekSide: 1 | -1 = nativePetMode === 'mini:right' ? -1 : 1;
+    const miniClass =
+      action.motion === 'peek'
+        ? ''
+        : nativePetMode === 'mini:right'
+          ? ' is-mini-right'
+          : nativePetMode === 'mini:left'
+            ? ' is-mini-left'
+            : '';
     return (
-      <div className="fpc-native-pet-root">
+      <div className={`fpc-native-pet-root${miniClass}`}>
         {petChar && (
           <PetFigure
             char={petChar}

@@ -1,15 +1,34 @@
 import React, { useEffect, useState } from 'react';
-import { getAndroidPetShellBridge } from '../../utils/floatingPetChat';
+import type { CharacterProfile } from '../../types';
+import {
+  getAndroidPetShellBridge,
+  loadFloatingPetTouchTalk,
+  loadSavedFloatingPetCharId,
+  saveFloatingPetCharId,
+  saveFloatingPetTouchTalk,
+} from '../../utils/floatingPetChat';
 
 interface AndroidPetShellSectionProps {
+  characters: CharacterProfile[];
   addToast: (msg: string, type: 'info' | 'success' | 'error') => void;
+}
+
+function broadcastPetOverlaySync(payload: Record<string, unknown>) {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const ch = new BroadcastChannel('sullyos-pet-overlay-sync');
+    ch.postMessage(payload);
+    ch.close();
+  } catch {
+    // 忽略广播异常
+  }
 }
 
 /**
  * 仅在安卓悬浮桌宠外壳 App 内打开时显示。
  * 放在「设置」中，不在画面边缘挂载多余按钮。
  */
-export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ addToast }) => {
+export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ characters, addToast }) => {
   const bridge = getAndroidPetShellBridge();
   const [overlayOn, setOverlayOn] = useState<boolean>(() => {
     try {
@@ -18,9 +37,18 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
       return false;
     }
   });
+  const [petCharId, setPetCharId] = useState<string>(() => loadSavedFloatingPetCharId() || characters[0]?.id || '');
+  const [touchTalk, setTouchTalk] = useState<boolean>(() => loadFloatingPetTouchTalk());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [readyToRefresh, setReadyToRefresh] = useState(false);
+
+  useEffect(() => {
+    if (!characters.length) return;
+    if (!petCharId || !characters.some(c => c.id === petCharId)) {
+      setPetCharId(characters[0].id);
+    }
+  }, [characters, petCharId]);
 
   useEffect(() => {
     if (!bridge) return;
@@ -59,6 +87,21 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
     } catch {
       addToast('切换桌面外桌宠失败，请重试', 'error');
     }
+  };
+
+  const handleCharChange = (nextId: string) => {
+    setPetCharId(nextId);
+    saveFloatingPetCharId(nextId);
+    broadcastPetOverlaySync({ type: 'char', charId: nextId });
+    const name = characters.find(c => c.id === nextId)?.name;
+    if (name) addToast(`桌面外桌宠已切换为 ${name}`, 'success');
+  };
+
+  const handleToggleTouchTalk = () => {
+    const next = !touchTalk;
+    setTouchTalk(next);
+    saveFloatingPetTouchTalk(next);
+    broadcastPetOverlaySync({ type: 'touchTalk', enabled: next });
   };
 
   const handleConfirmFetchUpdate = async () => {
@@ -116,6 +159,51 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
           }`}
         >
           {overlayOn ? '已开启' : '未开启'}
+        </button>
+      </div>
+
+      {/* 桌宠角色选择 */}
+      {characters.length > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/75 px-3.5 py-3 border border-slate-200/70">
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold text-slate-800">桌面外桌宠角色</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              切换后外面的 Q 版小人和快捷聊天对象会立刻跟着换
+            </div>
+          </div>
+          <select
+            value={petCharId}
+            onChange={e => handleCharChange(e.target.value)}
+            aria-label="选择桌面外桌宠角色"
+            className="shrink-0 max-w-[132px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+          >
+            {characters.map(c => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {/* 触碰桌宠时是否说话 */}
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-white/75 px-3.5 py-3 border border-slate-200/70">
+        <div className="min-w-0">
+          <div className="text-[13px] font-semibold text-slate-800">触碰桌宠时说话</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">
+            关掉后点它或拖动它不会冒台词，只有发消息回复时才在头顶冒气泡
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleToggleTouchTalk}
+          className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+            touchTalk
+              ? 'bg-emerald-500 text-white'
+              : 'bg-slate-200 text-slate-700'
+          }`}
+        >
+          {touchTalk ? '已开启' : '已关闭'}
         </button>
       </div>
 
