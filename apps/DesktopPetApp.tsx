@@ -38,6 +38,7 @@ import {
     type PetTheme,
 } from '../utils/desktopPet/state';
 import {petEvent} from '../utils/desktopPet/actions';
+import {buildFloatingPetOverlayUrl} from '../utils/floatingPetChat';
 import PetFigure from '../components/desktopPet/PetFigure';
 import {DangoCoinSvg} from '../components/desktopPet/PetIllustrationSvg';
 import {PetOutfitDrawer} from '../components/desktopPet/PetOutfitDrawer';
@@ -629,6 +630,9 @@ export default function DesktopPetApp() {
                         className="pet-switch" onChange={()=>change(s=>{s.glints=s.glints===false})}/></label>
                     <button className="pet-tide-row" type="button" onClick={()=>setMore('background')}>
                         更换背景<span>{photo?'自定义':'默认'}<CaretRight/></span>
+                    </button>
+                    <button className="pet-tide-row" type="button" onClick={()=>{window.location.href=buildFloatingPetOverlayUrl(window.location.href, char?.id);}}>
+                        悬浮快捷聊天<span>预览<CaretRight/></span>
                     </button>
                     <div className="pet-tide-row">悬浮桌宠主题色
                         <div className="pet-theme-dots" role="group" aria-label="悬浮桌宠主题色">

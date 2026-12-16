@@ -19,12 +19,30 @@ import AmsgOwnerConflictNotice from './components/AmsgOwnerConflictNotice';
 import AmsgRescueAlert from './components/AmsgRescueAlert';
 import { isIOSStandaloneWebApp } from './utils/iosStandalone';
 import { installDevDebugLifecycleCapture } from './utils/devDebug';
+import { parseFloatingPetOverlayOptions } from './utils/floatingPetChat';
+
+const FloatingPetChatView = React.lazy(() => import('./components/desktopPet/FloatingPetChatView'));
 
 const App: React.FC = () => {
   React.useEffect(() => {
     // 常驻监听前后台 / 焦点 / 网络事件；抓不抓由 devDebug 的 lifecycle 类勾选决定
     installDevDebugLifecycleCapture();
   }, []);
+
+  const floatingPetOverlay = React.useMemo(
+    () => (typeof window !== 'undefined' ? parseFloatingPetOverlayOptions(window.location.search) : { active: false, transparent: false, charId: null }),
+    [],
+  );
+
+  if (floatingPetOverlay.active) {
+    return (
+      <OSProvider>
+        <React.Suspense fallback={null}>
+          <FloatingPetChatView options={floatingPetOverlay} />
+        </React.Suspense>
+      </OSProvider>
+    );
+  }
 
   const useAbsoluteShell = typeof window !== 'undefined' && isIOSStandaloneWebApp();
   const shellClassName = useAbsoluteShell

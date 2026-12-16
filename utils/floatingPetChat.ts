@@ -1,0 +1,172 @@
+import type { Message } from '../types';
+
+export const FLOATING_PET_CHAR_KEY = 'sullyos_floating_pet_char_v1';
+export const FLOATING_PET_POS_KEY = 'sullyos_floating_pet_pos_v1';
+
+export interface FloatingPetOverlayOptions {
+  active: boolean;
+  transparent: boolean;
+  charId: string | null;
+}
+
+export interface FloatingPetDockPosition {
+  side: 'left' | 'right';
+  /** 纵向比例 0.14 ~ 0.84 */
+  yRatio: number;
+}
+
+export interface FloatingPetBubbleItem {
+  id: string;
+  messageId?: number;
+  text: string;
+}
+
+export interface NativeLatestScreenshotResult {
+  dataUrl: string;
+  mimeType?: string;
+  fileName?: string;
+}
+
+export interface SullyPetOverlayNativeBridge {
+  /** 安卓悬浮窗外壳注入：读取系统相册最新一张截图 */
+  pickLatestScreenshot?: () => Promise<NativeLatestScreenshotResult | null>;
+  /** 通知安卓外壳当前小窗是否展开（用于切换输入法焦点和窗口大小） */
+  setExpanded?: (expanded: boolean) => void;
+  /** 通知安卓外壳关闭悬浮窗 */
+  closeOverlay?: () => void;
+}
+
+declare global {
+  interface Window {
+    __SullyPetOverlayBridge?: SullyPetOverlayNativeBridge;
+  }
+}
+
+export function parseFloatingPetOverlayOptions(search: string): FloatingPetOverlayOptions {
+  if (!search) return { active: false, transparent: false, charId: null };
+  const params = new URLSearchParams(search);
+  const overlay = params.get('overlay');
+  if (overlay !== 'pet') return { active: false, transparent: false, charId: null };
+  const transparent = params.get('transparent') === '1' || params.get('transparent') === 'true';
+  const rawCharId = params.get('charId')?.trim() || '';
+  return {
+    active: true,
+    transparent,
+    charId: rawCharId || null,
+  };
+}
+
+export function buildFloatingPetOverlayUrl(currentHref: string, charId?: string | null): string {
+  const url = new URL(currentHref);
+  url.searchParams.set('overlay', 'pet');
+  if (charId) url.searchParams.set('charId', charId);
+  else url.searchParams.delete('charId');
+  url.searchParams.delete('transparent');
+  return url.toString();
+}
+
+export function buildExitFloatingPetOverlayUrl(currentHref: string): string {
+  const url = new URL(currentHref);
+  url.searchParams.delete('overlay');
+  url.searchParams.delete('transparent');
+  url.searchParams.delete('charId');
+  return url.toString();
+}
+
+export function clampDockPosition(pos: Partial<FloatingPetDockPosition> | null | undefined): FloatingPetDockPosition {
+  const side = pos?.side === 'left' ? 'left' : 'right';
+  const rawY = typeof pos?.yRatio === 'number' && Number.isFinite(pos.yRatio) ? pos.yRatio : 0.62;
+  const yRatio = Math.max(0.14, Math.min(0.84, rawY));
+  return { side, yRatio };
+}
+
+export function loadFloatingPetPosition(): FloatingPetDockPosition {
+  try {
+    const raw = localStorage.getItem(FLOATING_PET_POS_KEY);
+    if (!raw) return clampDockPosition(null);
+    return clampDockPosition(JSON.parse(raw));
+  } catch {
+    return clampDockPosition(null);
+  }
+}
+
+export function saveFloatingPetPosition(pos: FloatingPetDockPosition): void {
+  try {
+    localStorage.setItem(FLOATING_PET_POS_KEY, JSON.stringify(clampDockPosition(pos)));
+  } catch {
+    // 忽略隐私模式等存储限制
+  }
+}
+
+export function loadSavedFloatingPetCharId(): string | null {
+  try {
+    return localStorage.getItem(FLOATING_PET_CHAR_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveFloatingPetCharId(charId: string): void {
+  try {
+    localStorage.setItem(FLOATING_PET_CHAR_KEY, charId);
+  } catch {
+    // 忽略存储限制
+  }
+}
+
+/** 将一条助手消息整理为适合冒在桌宠头顶的短文本 */
+export function formatMessageForPetBubble(msg: Pick<Message, 'role' | 'type' | 'content' | 'metadata'>): string | null {
+  if (msg.role !== 'assistant') return null;
+  if (msg.type === 'image' || msg.type === 'generated_image') return '[发来一张图片]';
+  if (msg.type === 'emoji') return '[发来一个表情]';
+  if (msg.type === 'voice') return '[发来一条语音]';
+  if (msg.type === 'transfer') return '[发来一笔转账]';
+  if (msg.type === 'interaction') return '[戳了戳你]';
+  const raw = typeof msg.content === 'string' ? msg.content : '';
+  const cleaned = raw
+    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return null;
+  return cleaned;
+}
+
+/** 提取本轮新增的助手回复，按顺序生成头顶轮播气泡列表 */
+export function extractNewAssistantBubbles(
+  knownMessageIds: ReadonlySet<number>,
+  messages: ReadonlyArray<Message>,
+): FloatingPetBubbleItem[] {
+  const items: FloatingPetBubbleItem[] = [];
+  for (const msg of messages) {
+    if (msg.role !== 'assistant') continue;
+    if (typeof msg.id === 'number' && knownMessageIds.has(msg.id)) continue;
+    const text = formatMessageForPetBubble(msg);
+    if (!text) continue;
+    items.push({
+      id: typeof msg.id === 'number' ? `msg-${msg.id}` : `tmp-${msg.timestamp}-${items.length}`,
+      messageId: msg.id,
+      text,
+    });
+  }
+  return items;
+}
+
+/** 按字数计算头顶气泡停留时长（毫秒），3.6s ~ 6.8s 之间 */
+export function computeBubbleDisplayMs(text: string): number {
+  const len = text.trim().length;
+  const computed = 3200 + len * 65;
+  return Math.max(3600, Math.min(6800, computed));
+}
+
+/** 将原生桥返回的 dataUrl 转为 File，以便复用现有图片压缩和去重落库流程 */
+export function dataUrlToFile(dataUrl: string, fileName = 'screenshot.jpg', fallbackMime = 'image/jpeg'): File {
+  const [header, base64 = ''] = dataUrl.split(',');
+  const match = /^data:([^;]+);base64$/i.exec(header || '');
+  const mime = match?.[1] || fallbackMime;
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new File([bytes], fileName, { type: mime });
+}
