@@ -250,6 +250,23 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 悬浮桌宠快捷聊天模式（网页端 + 预留安卓悬浮窗桥）：已做完（2026-12-16）
+
+**已合并进 `master`，久真机验过并点头合入，线上生效。**
+分支 `feat/floating-pet-chat` **留着没删，她没说要删。**
+
+### 她拍板的要点
+- **单角色 Q 版小人 + 原版完整交互**：直接复用作者「随行桌宠」的 `PetFigure`、`desktopPet.css`、`localReaction` 与 `changePets` 存档，保留拎起挣扎、摇晕、摸头、单击原版台词、拖到左右边缘藏起探头、拖到顶部倒挂；贴边与倒挂回复时不触发错位嘴部动画，气泡与「正在输入…」自动向屏内收拢。
+- **双击弹出小人旁迷你半透明带尖角聊天窗**：小人全程露在外面不消失，窗内支持看最近 24 条历史对话、切换角色、发文字与「刚截的图」（网页端选相册，安卓悬浮窗外壳通过 `window.__SullyPetOverlayBridge.pickLatestScreenshot` 自动抓相册最新截图）；所有消息直写该角色正常私聊记录。
+- **回复头顶一条一条轮着冒**：发完可立刻收起小窗，角色新回复按序在头顶气泡轮播（带 `1/N` 进度），点气泡可展开小窗看全文。
+
+### 改动清单（仅 2 个上游接线点，关键词 `FloatingPetChatView` / `parseFloatingPetOverlayOptions` 可 grep）
+- **全新文件（上游零冲突）**：`utils/floatingPetChat.ts`、`utils/floatingPetChat.test.ts`、`components/desktopPet/FloatingPetChatView.tsx`、`components/desktopPet/floatingPetChat.css`
+- **既有文件接线点**：`App.tsx`（识别 `?overlay=pet` 挂载独立悬浮模式，支持 `&transparent=1` 透明底供安卓悬浮窗用）、`apps/DesktopPetApp.tsx`（右上角「更多」菜单新增「悬浮快捷聊天 · 预览」入口）
+- **验证**：`utils/floatingPetChat.test.ts` **6 passed**，`NODE_OPTIONS="--max-old-space-size=3072" npx vite build` 通过（`Static cache: 54 shell files (6.4 MiB), 1992 versioned resources`）。
+
+---
+
 ## ✅ 上游同步（`e56b4aff` → `04e7d51d`）：已完成（2026-12-16）
 
 **已合并进 `master`，久确认直接合入，线上生效。**
