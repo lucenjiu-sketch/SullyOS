@@ -809,7 +809,19 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
       }
 
       // bubble 窗口事件
-      if (evt === 'doubletap') {
+      if (evt === 'openChat') {
+        setChatOpen(true);
+        const charId = activeCharIdRef.current;
+        if (charId) {
+          void DB.getRecentMessagesByCharId(charId, RECENT_MESSAGE_LIMIT).then(recent => {
+            if (activeCharIdRef.current !== charId) return;
+            for (const m of recent) {
+              if (typeof m.id === 'number') knownAssistantIdsRef.current.add(m.id);
+            }
+            setMessages(recent);
+          });
+        }
+      } else if (evt === 'doubletap') {
         setChatOpen(open => !open);
       } else if (evt === 'inputClosed') {
         setChatOpen(false);
