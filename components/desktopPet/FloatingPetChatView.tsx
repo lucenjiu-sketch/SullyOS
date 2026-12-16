@@ -814,7 +814,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                     animate
                     liveOnly
                     showEffects={!tucked}
-                    talking={Boolean(currentReplyBubble) && !tucked}
+                    talking={Boolean(currentReplyBubble) && !tucked && !isHanging}
                     peekSide={currentMotion === 'peek' && posX > 0.5 ? -1 : 1}
                     motion={currentMotion}
                     motionSeq={action.seq}
