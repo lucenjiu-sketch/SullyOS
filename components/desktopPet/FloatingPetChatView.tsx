@@ -176,6 +176,25 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
 
   useEffect(() => () => clearTimers(), [clearTimers]);
 
+  // 透明悬浮窗模式：彻底清掉 html / body / #root 的默认背景色，避免安卓悬浮窗出现黑底方块
+  useLayoutEffect(() => {
+    if (!options.transparent) return;
+    const html = document.documentElement;
+    const body = document.body;
+    const root = document.getElementById('root');
+    const prevHtmlBg = html.style.background;
+    const prevBodyBg = body.style.background;
+    const prevRootBg = root?.style.background || '';
+    html.style.setProperty('background', 'transparent', 'important');
+    body.style.setProperty('background', 'transparent', 'important');
+    root?.style.setProperty('background', 'transparent', 'important');
+    return () => {
+      html.style.background = prevHtmlBg;
+      body.style.background = prevBodyBg;
+      if (root) root.style.background = prevRootBg;
+    };
+  }, [options.transparent]);
+
   // 监听视口尺寸（兼容手机输入法弹出）
   useEffect(() => {
     const updateViewport = () => {
