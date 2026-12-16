@@ -17,21 +17,37 @@ describe('floatingPetChat utils', () => {
       active: false,
       transparent: false,
       charId: null,
+      nativeRole: 'none',
     });
     expect(parseFloatingPetOverlayOptions('?overlay=pet')).toEqual({
       active: true,
       transparent: false,
       charId: null,
+      nativeRole: 'none',
     });
     expect(parseFloatingPetOverlayOptions('?overlay=pet&transparent=1&charId=char_1')).toEqual({
       active: true,
       transparent: true,
       charId: 'char_1',
+      nativeRole: 'none',
+    });
+    expect(parseFloatingPetOverlayOptions('?overlay=pet&native=pet')).toEqual({
+      active: true,
+      transparent: true,
+      charId: null,
+      nativeRole: 'pet',
+    });
+    expect(parseFloatingPetOverlayOptions('?overlay=pet&native=bubble')).toEqual({
+      active: true,
+      transparent: true,
+      charId: null,
+      nativeRole: 'bubble',
     });
     expect(parseFloatingPetOverlayOptions('?overlay=other')).toEqual({
       active: false,
       transparent: false,
       charId: null,
+      nativeRole: 'none',
     });
   });
 

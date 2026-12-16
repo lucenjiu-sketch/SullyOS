@@ -3,10 +3,13 @@ import type { Message } from '../types';
 export const FLOATING_PET_CHAR_KEY = 'sullyos_floating_pet_char_v1';
 export const FLOATING_PET_POS_KEY = 'sullyos_floating_pet_pos_v1';
 
+export type FloatingPetNativeRole = 'none' | 'pet' | 'bubble';
+
 export interface FloatingPetOverlayOptions {
   active: boolean;
   transparent: boolean;
   charId: string | null;
+  nativeRole: FloatingPetNativeRole;
 }
 
 export interface FloatingPetDockPosition {
@@ -27,11 +30,22 @@ export interface NativeLatestScreenshotResult {
   fileName?: string;
 }
 
+export interface SullyPetShellBridge {
+  isOverlayRunning?: () => boolean;
+  setOverlayEnabled?: (enabled: boolean) => boolean;
+  clearWebCache?: () => void;
+  reloadAll?: () => void;
+}
+
 export interface SullyPetOverlayNativeBridge {
-  /** 安卓悬浮窗外壳注入：读取系统相册最新一张截图 */
-  pickLatestScreenshot?: () => Promise<NativeLatestScreenshotResult | null>;
+  /** 安卓悬浮窗外壳注入：读取系统相册最新一张截图（同步返回 JSON 字符串或 Promise） */
+  pickLatestScreenshot?: () => Promise<NativeLatestScreenshotResult | null> | string | null;
   /** 通知安卓外壳当前小窗是否展开（用于切换输入法焦点和窗口大小） */
   setExpanded?: (expanded: boolean) => void;
+  /** 双悬浮窗模式：上报气泡/小窗内容高度（CSS 像素） */
+  setBubbleHeight?: (heightDp: number) => void;
+  /** 双悬浮窗模式：控制气泡窗口显隐 */
+  setBubbleVisible?: (visible: boolean) => void;
   /** 通知安卓外壳关闭悬浮窗 */
   closeOverlay?: () => void;
 }
@@ -39,20 +53,31 @@ export interface SullyPetOverlayNativeBridge {
 declare global {
   interface Window {
     __SullyPetOverlayBridge?: SullyPetOverlayNativeBridge;
+    __SullyPetShellBridge?: SullyPetShellBridge;
+    __sullyPetNativeEvent?: (event: string, payload?: string) => void;
   }
 }
 
+export function getAndroidPetShellBridge(): SullyPetShellBridge | null {
+  if (typeof window === 'undefined') return null;
+  return window.__SullyPetShellBridge || null;
+}
+
 export function parseFloatingPetOverlayOptions(search: string): FloatingPetOverlayOptions {
-  if (!search) return { active: false, transparent: false, charId: null };
+  if (!search) return { active: false, transparent: false, charId: null, nativeRole: 'none' };
   const params = new URLSearchParams(search);
   const overlay = params.get('overlay');
-  if (overlay !== 'pet') return { active: false, transparent: false, charId: null };
+  if (overlay !== 'pet') return { active: false, transparent: false, charId: null, nativeRole: 'none' };
   const transparent = params.get('transparent') === '1' || params.get('transparent') === 'true';
   const rawCharId = params.get('charId')?.trim() || '';
+  const rawNative = params.get('native');
+  const nativeRole: FloatingPetNativeRole =
+    rawNative === 'pet' || rawNative === 'bubble' ? rawNative : 'none';
   return {
     active: true,
-    transparent,
+    transparent: transparent || nativeRole !== 'none',
     charId: rawCharId || null,
+    nativeRole,
   };
 }
 

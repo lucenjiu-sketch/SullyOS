@@ -30,7 +30,7 @@ const App: React.FC = () => {
   }, []);
 
   const floatingPetOverlay = React.useMemo(
-    () => (typeof window !== 'undefined' ? parseFloatingPetOverlayOptions(window.location.search) : { active: false, transparent: false, charId: null }),
+    () => (typeof window !== 'undefined' ? parseFloatingPetOverlayOptions(window.location.search) : { active: false, transparent: false, charId: null, nativeRole: 'none' as const }),
     [],
   );
 

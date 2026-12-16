@@ -18,6 +18,8 @@ import { settingsShortcutSection } from '../utils/floatingSettings';
 import { FloatingSettingsContext, requestSettingsFocus, useSettingsFocus } from '../utils/settingsNavigation';
 import ApiPresetGroups from '../components/settings/ApiPresetGroups';
 import ImageGenSettingsSection from '../components/settings/ImageGenSettingsSection';
+import AndroidPetShellSection from '../components/settings/AndroidPetShellSection';
+import { getAndroidPetShellBridge } from '../utils/floatingPetChat';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import VoiceProviderCards from '../components/settings/VoiceProviderCards';
 import VoicePromptEditor from '../components/settings/VoicePromptEditor';
@@ -3001,6 +3003,14 @@ const Settings: React.FC = () => {
               </div>
             )}
             </SettingsTabs>
+        </SettingsSection>}
+
+        {/* 安卓悬浮桌宠外壳控制与更新（仅在安卓外壳 App 内显示） */}
+        {(!entry || section === 'api') && getAndroidPetShellBridge() && <SettingsSection
+            title="安卓桌宠与更新"
+            badge={<span className="text-[9px] bg-sky-100 text-sky-700 px-1.5 py-0.5 rounded-full font-bold shrink-0">App 外壳</span>}
+        >
+            <AndroidPetShellSection addToast={addToast} />
         </SettingsSection>}
 
         {/* AI 生图 — OpenAI 兼容 + NovelAI 原生，独立于对话预设 */}

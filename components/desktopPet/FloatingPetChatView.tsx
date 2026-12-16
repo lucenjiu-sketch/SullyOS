@@ -605,12 +605,13 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     }
   };
 
-  // 「刚截的图」：有安卓外壳桥时自动抓最新截图；网页预览下打开相册选刚截的图
+  // 兼容原生同步返回的 JSON 字符串与异步 Promise
   const handlePickLatestScreenshot = async () => {
     const bridge = window.__SullyPetOverlayBridge;
     if (bridge?.pickLatestScreenshot) {
       try {
-        const res = await bridge.pickLatestScreenshot();
+        const raw = await Promise.resolve(bridge.pickLatestScreenshot());
+        const res = typeof raw === 'string' ? (raw ? JSON.parse(raw) : null) : raw;
         if (!res?.dataUrl) {
           addToast('没有找到刚截的图，请先截屏再试', 'info');
           return;
@@ -690,7 +691,95 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     const nextId = e.target.value;
     setSelectedCharId(nextId);
     saveFloatingPetCharId(nextId);
+    try {
+      const ch = new BroadcastChannel('sullyos-pet-overlay-sync');
+      ch.postMessage({ type: 'char', charId: nextId });
+      ch.close();
+    } catch {
+      // 忽略 BroadcastChannel 不可用
+    }
   };
+
+  // 双悬浮窗模式：跨窗口同步当前选中的角色
+  useEffect(() => {
+    if (options.nativeRole === 'none' || typeof BroadcastChannel === 'undefined') return;
+    let ch: BroadcastChannel | null = null;
+    try {
+      ch = new BroadcastChannel('sullyos-pet-overlay-sync');
+      ch.onmessage = ev => {
+        if (ev.data?.type === 'char' && typeof ev.data.charId === 'string') {
+          setSelectedCharId(ev.data.charId);
+          saveFloatingPetCharId(ev.data.charId);
+        }
+      };
+    } catch {
+      // 忽略
+    }
+    return () => ch?.close();
+  }, [options.nativeRole]);
+
+  // 双悬浮窗模式：原生小人窗口的姿态状态
+  const [nativePetMode, setNativePetMode] = useState<'free' | 'mini:left' | 'mini:right' | 'hang'>('free');
+  const nativeBubbleCardRef = useRef<HTMLButtonElement>(null);
+
+  // 接收安卓原生宿主的事件（pet 窗口接动作，bubble 窗口接气泡与双击开小窗）
+  useEffect(() => {
+    if (options.nativeRole === 'none') return;
+    window.__sullyPetNativeEvent = (evt: string, payload?: string) => {
+      if (options.nativeRole === 'pet') {
+        if (evt === 'drag') {
+          setNativePetMode('free');
+          playMotion('lift', null);
+        } else if (evt === 'release') {
+          setNativePetMode('free');
+          playMotion('release', 1800);
+        } else if (evt === 'dizzy') {
+          setNativePetMode('free');
+          playMotion('dizzy', 2600);
+        } else if (evt === 'hang') {
+          setNativePetMode('hang');
+          playMotion('hang', null);
+        } else if (evt === 'mini:left' || evt === 'mini:right') {
+          setNativePetMode(evt);
+          playMotion('peek', null);
+        } else if (evt === 'peek') {
+          playMotion('peek', 2200);
+        } else if (evt === 'poke') {
+          playMotion('happy', 1600);
+        } else if (evt === 'free') {
+          setNativePetMode('free');
+          playMotion('idle', null);
+        }
+        return;
+      }
+
+      // bubble 窗口事件
+      if (evt === 'doubletap') {
+        setChatOpen(open => !open);
+      } else if (evt === 'inputClosed') {
+        setChatOpen(false);
+      } else if (evt === 'poke' || evt === 'drag' || evt === 'dizzy' || evt === 'release') {
+        const charId = activeCharIdRef.current;
+        if (petState && charId) {
+          const key = evt === 'poke' ? 'pat' : evt === 'drag' ? 'lift' : evt;
+          const text = localReaction(petState, charId, key);
+          if (text) {
+            window.clearTimeout(reactionTimerRef.current);
+            setReactionText(text);
+            reactionTimerRef.current = window.setTimeout(() => setReactionText(null), 2800);
+          }
+        }
+      } else if (evt === 'clearReaction') {
+        setReactionText(null);
+      } else if (evt === 'setChar' && payload) {
+        setSelectedCharId(payload);
+        saveFloatingPetCharId(payload);
+      }
+    };
+    return () => {
+      delete window.__sullyPetNativeEvent;
+    };
+  }, [options.nativeRole, petState, playMotion]);
 
   const handleExitPreview = () => {
     window.location.href = buildExitFloatingPetOverlayUrl(window.location.href);
@@ -698,6 +787,213 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
 
   const balloonText = currentReplyBubble ? currentReplyBubble.text : reactionText;
   const balloonBelow = posY < 0.26 || isHanging;
+
+  // 双悬浮窗：气泡窗自动向原生上报显隐与高度
+  useEffect(() => {
+    if (options.nativeRole !== 'bubble') return;
+    const bridge = window.__SullyPetOverlayBridge;
+    const shouldShow = Boolean(chatOpen || balloonText || isTyping);
+    try {
+      bridge?.setBubbleVisible?.(shouldShow);
+      if (chatOpen) {
+        bridge?.setBubbleHeight?.(256);
+      } else if (balloonText || isTyping) {
+        const measured = nativeBubbleCardRef.current?.offsetHeight;
+        bridge?.setBubbleHeight?.(Math.max(64, Math.min(180, (measured || 76) + 16)));
+      }
+    } catch {
+      // 忽略
+    }
+  }, [options.nativeRole, chatOpen, balloonText, isTyping]);
+
+  // 安卓双悬浮窗 - 窗口 1：纯透明 Q 版小人本体
+  if (options.nativeRole === 'pet') {
+    const isMini = nativePetMode === 'mini:left' || nativePetMode === 'mini:right';
+    const nativeMotion: Motion | string =
+      nativePetMode === 'hang'
+        ? 'hang'
+        : isMini
+          ? 'peek'
+          : action.motion !== 'idle'
+            ? action.motion
+            : 'idle';
+    const nativePeekSide: 1 | -1 = nativePetMode === 'mini:right' ? -1 : 1;
+    return (
+      <div className="fpc-native-pet-root">
+        {petChar && (
+          <PetFigure
+            char={petChar}
+            animate
+            liveOnly
+            showEffects={!isMini}
+            talking={false}
+            peekSide={nativePeekSide}
+            motion={nativeMotion}
+            motionSeq={action.seq}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // 安卓双悬浮窗 - 窗口 2：独立头顶气泡 + 双击半透明迷你聊天窗
+  if (options.nativeRole === 'bubble') {
+    return (
+      <div className="fpc-native-bubble-root">
+        {chatOpen && rawChar ? (
+          <div className="fpc-native-chat-fill">
+            <div className="fpc-chat-header">
+              <div className="fpc-char-select-wrap">
+                <MiniCharAvatar value={rawChar.avatar} name={rawChar.name} />
+                <select
+                  className="fpc-char-select"
+                  value={rawChar.id}
+                  onChange={handleCharChange}
+                  aria-label="切换桌宠角色"
+                >
+                  {characters.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <CaretDown size={12} className="fpc-char-select-caret" />
+              </div>
+              <button
+                type="button"
+                className="fpc-header-close"
+                aria-label="收起小窗"
+                onClick={() => setChatOpen(false)}
+              >
+                <X size={14} weight="bold" />
+              </button>
+            </div>
+
+            <div className="fpc-chat-messages">
+              {messages.length === 0 && streamingBubbles.length === 0 && (
+                <div className="fpc-empty-hint">跟 {rawChar.name} 说点什么，或发刚截的图</div>
+              )}
+              {messages.map(msg => {
+                if (msg.role !== 'user' && msg.role !== 'assistant') return null;
+                const isUser = msg.role === 'user';
+                return (
+                  <div
+                    key={msg.id ?? `${msg.role}-${msg.timestamp}`}
+                    className={`fpc-msg-row ${isUser ? 'is-user' : 'is-assistant'}`}
+                  >
+                    {msg.type === 'image' || msg.type === 'generated_image' ? (
+                      <MiniMessageImage value={msg.content} />
+                    ) : (
+                      <div className="fpc-msg-bubble">
+                        {typeof msg.content === 'string'
+                          ? msg.content.replace(/<thinking>[\s\S]*?<\/thinking>/gi, '').trim() || '[消息]'
+                          : '[消息]'}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {streamingBubbles.map((text, idx) => (
+                <div key={`stream-${idx}`} className="fpc-msg-row is-assistant">
+                  <div className="fpc-msg-bubble">{text}</div>
+                </div>
+              ))}
+              {isTyping && streamingBubbles.length === 0 && (
+                <div className="fpc-msg-row is-assistant">
+                  <div className="fpc-msg-bubble">正在输入…</div>
+                </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+
+            {pendingShot && (
+              <div className="fpc-pending-shot">
+                <img src={pendingShot.previewUrl} alt="待发截图" />
+                <span>已抓刚截的图</span>
+                <button
+                  type="button"
+                  className="fpc-pending-shot-remove"
+                  aria-label="取消这张截图"
+                  onClick={() => {
+                    URL.revokeObjectURL(pendingShot.previewUrl);
+                    setPendingShot(null);
+                  }}
+                >
+                  <X size={12} weight="bold" />
+                </button>
+              </div>
+            )}
+
+            <div className="fpc-composer">
+              <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={handleFileChange} />
+              <button
+                type="button"
+                className="fpc-shot-btn"
+                disabled={isSending || isTyping}
+                onClick={() => void handlePickLatestScreenshot()}
+                title="发送刚截的图"
+              >
+                <ImageIcon size={14} weight="bold" />
+                <span>刚截的图</span>
+              </button>
+              <input
+                type="text"
+                className="fpc-input"
+                value={inputText}
+                placeholder={`跟 ${rawChar.name} 说点什么…`}
+                disabled={isSending}
+                onChange={e => setInputText(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="fpc-send-btn"
+                aria-label="发送"
+                disabled={isSending || isTyping || (!inputText.trim() && !pendingShot)}
+                onClick={() => void handleSend()}
+              >
+                <PaperPlaneRight size={14} weight="fill" />
+              </button>
+            </div>
+          </div>
+        ) : balloonText ? (
+          <button
+            ref={nativeBubbleCardRef}
+            type="button"
+            className="fpc-native-bubble-card"
+            onClick={() => setChatOpen(true)}
+          >
+            {rawChar && <span className="fpc-native-bubble-name">{rawChar.name}</span>}
+            <div className="fpc-native-bubble-body">{balloonText}</div>
+            {currentReplyBubble && (
+              <div className="fpc-reply-balloon-meta">
+                <span>点开看全文</span>
+                {bubbleQueue.length > 1 && (
+                  <span>
+                    {bubbleIndex + 1}/{bubbleQueue.length}
+                  </span>
+                )}
+              </div>
+            )}
+          </button>
+        ) : isTyping ? (
+          <button
+            ref={nativeBubbleCardRef}
+            type="button"
+            className="fpc-native-bubble-card"
+            onClick={() => setChatOpen(true)}
+          >
+            正在输入…
+          </button>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className={`fpc-root ${options.transparent ? 'is-transparent' : 'is-preview'}`}>
