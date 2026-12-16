@@ -212,7 +212,7 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
         <div>
           <div className="text-[13px] font-semibold text-slate-800">检查并获取最新更新</div>
           <div className="text-[11px] text-slate-500 mt-0.5">
-            每次同步上游或改完功能部署后点这里，只清网页旧缓存、不会清聊天记录
+            每次同步上游或改完功能部署后点这里，只清网页旧缓存、不会清聊天记录（仅更新网页内容；悬浮窗外壳本身的改动需要安装新版 APK）
           </div>
         </div>
 
