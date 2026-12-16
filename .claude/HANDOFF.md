@@ -253,7 +253,7 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 ## ✅ 悬浮桌宠快捷聊天 + 安卓独立外壳 App「糯米机」（2026-12-16，全链路与安全加固均已真机验收）
 
 **网页端已合并进 `master`（`dd0eb576`）并部署到 `https://sully-os-psi-virid.vercel.app`；独立安卓外壳已推到 `https://github.com/lucenjiu-sketch/SullyOS-Pet-App`（`f2c3b6e`，GitHub Actions 自动编正式 Release APK 发到 `/releases`）。**
-分支 `feat/floating-pet-chat`、`fix_floating_pet_window` **均留着没删，她没说要删。**
+分支 `feat/floating-pet-chat`、`fix_floating_pet_window`、`feat/floating-pet-stop-reply` **均留着没删，她没说要删。**
 
 ### 已做完并真机验收通过的部分
 1. **独立安卓外壳 App（「糯米机」，原版 SullyOS 图标）**：
@@ -266,13 +266,14 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
      - 切回 `MainActivity` 时同步发 `inputClosed` 收起聊天状态；切出桌面时 `onResume()` / `resumeTimers()` 唤醒 WebView，双击由原生直接亮出 `bubbleView` 并发送显式 `openChat`（不再依赖盲 toggle 或休眠 WebView 回调），切回 App 再出去双击打不开的问题已彻底修好并验过。
    - **「刚截的图」严格匹配**：`ScreenshotReader.kt` 去掉兜底抓普通照片的 `fallbackUri`，仅匹配截图目录/文件名，找不到返回 `null`。
    - **本地分块导出到手机「下载」目录**：`MainActivity.kt` 的 `ShellBridge` 新增 `beginFileExport` / `appendFileExportChunk` / `finishFileExport` / `abortFileExport`，经 `MediaStore.Downloads` 直接保存到手机下载目录并弹 Toast 提示。
-2. **SullyOS 网页端改动（4 个上游接线点，关键词 `FloatingPetChatView` / `AndroidPetShellSection` / `parseFloatingPetOverlayOptions` / `exportBlobViaPetShell` 可 grep）**：
-   - **全新文件（上游零冲突）**：`utils/floatingPetChat.ts`、`utils/floatingPetChat.test.ts`（6 passed）、`components/desktopPet/FloatingPetChatView.tsx`、`components/desktopPet/floatingPetChat.css`、`components/settings/AndroidPetShellSection.tsx`
+2. **SullyOS 网页端改动（5 个上游接线点，关键词 `FloatingPetChatView` / `AndroidPetShellSection` / `parseFloatingPetOverlayOptions` / `exportBlobViaPetShell` / `floatingPetReplySync` 可 grep）**：
+   - **全新文件（上游零冲突）**：`utils/floatingPetChat.ts`、`utils/floatingPetChat.test.ts`（6 passed）、`utils/floatingPetReplySync.ts`、`utils/floatingPetReplySync.test.ts`（5 passed）、`components/desktopPet/FloatingPetChatView.tsx`、`components/desktopPet/floatingPetChat.css`、`components/settings/AndroidPetShellSection.tsx`
    - **既有文件接线点**：
      - `App.tsx`：识别 `?overlay=pet` 挂载独立悬浮模式（支持 `&transparent=1` 与 `&native=pet|bubble` 双悬浮窗）
      - `apps/DesktopPetApp.tsx`：右上角「更多」菜单加「悬浮快捷聊天 · 预览」
      - `apps/Settings.tsx`：仅在检测到 `window.__SullyPetShellBridge`（安卓外壳内）时显示「安卓桌宠与更新」卡片，含开启/关闭悬浮桌宠、切换角色、触碰说话开关、以及「获取最新更新（注明仅更新网页、外壳更新需重装 APK）→ 立即刷新」
      - `utils/shareExport.ts`：`shareOrDownloadBlob` / `shareOrDownloadFile` 优先走 `exportBlobViaPetShell`（2 MiB 分块直存手机 Downloads），浏览器与 Capacitor 原行为不变。
+     - `apps/Chat.tsx`：通过 `useCrossWindowReplySync` 与悬浮窗双向同步「正在输入…」状态与停止回复指令（含 `localStorage` 3 分钟超时兜底与停止墓碑防休眠漏消息），两边均可点停并自动刷新最新消息。
 3. **已知说明（久确认暂不需要处理）**：
    - 安卓 WebView 外壳不支持 Chrome 浏览器自带 Push API，所以「主动消息 2.0」里浏览器推送显示不可用；如后续需要锁屏推送，可直接在主动消息 2.0 里配第三方推送（WxPusher / MeoW / Bark），久表示暂时还不用。
 
