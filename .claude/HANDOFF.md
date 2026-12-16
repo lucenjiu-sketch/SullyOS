@@ -250,30 +250,31 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
-## 🔄 悬浮桌宠快捷聊天 + 安卓独立外壳 App「糯米机」（2026-12-16，主链路已通，留 3 个真机细节待调）
+## ✅ 悬浮桌宠快捷聊天 + 安卓独立外壳 App「糯米机」（2026-12-16，全链路与安全加固均已真机验收）
 
-**网页端已合并进 `master` 并部署到 `https://sully-os-psi-virid.vercel.app`；独立安卓外壳已推到新仓库 `https://github.com/lucenjiu-sketch/SullyOS-Pet-App`（GitHub Actions 自动编 APK 发到 `/releases`）。**
-分支 `feat/floating-pet-chat` **留着没删，她没说要删。**
+**网页端已合并进 `master`（`dd0eb576`）并部署到 `https://sully-os-psi-virid.vercel.app`；独立安卓外壳已推到 `https://github.com/lucenjiu-sketch/SullyOS-Pet-App`（`f2c3b6e`，GitHub Actions 自动编正式 Release APK 发到 `/releases`）。**
+分支 `feat/floating-pet-chat`、`fix_floating_pet_window` **均留着没删，她没说要删。**
 
-### 已做完并真机验证通过的部分
+### 已做完并真机验收通过的部分
 1. **独立安卓外壳 App（「糯米机」，原版 SullyOS 图标）**：
-   - 仓库：`https://github.com/lucenjiu-sketch/SullyOS-Pet-App`（本地目录在会话 scratch：`C:\Users\yulisa\.gemini\antigravity\brain\b087f132-aaa5-4187-9766-73513af6a947\scratch\SullyOS-Pet-App`）
-   - 固定签名 `app/sullyos-pet.jks` + 自动递增 `versionCode`，后续每次出 APK 均可直接覆盖安装、不丢数据。
-   - **应用内不重影**：`MainActivity` 在前台时自动隐藏桌面外悬浮窗，退到后台/手机桌面/刷视频时立刻浮出；透明底已修好无黑块。
-   - **双悬浮窗架构**（参考 `watersalt0305/operit-clawd` 的 `ClawdHost.java`）：`petView`（小人本体 + `setSystemGestureExclusionRects` 防误触侧滑返回）+ `bubbleView`（独立头顶气泡 & 双击半透明迷你聊天窗，`ACTION_OUTSIDE` 点外自动收起、展开时避让输入法）。
-   - **「刚截的图」直读**：`ScreenshotReader.kt` 直接读取相册最新截图转 base64 回调给输入框，免翻相册、免安卓 14+ 录屏确认弹窗。
-2. **SullyOS 网页端改动（3 个上游接线点，关键词 `FloatingPetChatView` / `AndroidPetShellSection` / `parseFloatingPetOverlayOptions` 可 grep）**：
+   - 仓库：`https://github.com/lucenjiu-sketch/SullyOS-Pet-App`（本地目录在会话 scratch：`C:\Users\yulisa\.gemini\antigravity\brain\9b9da563-2c0e-4377-9bfe-832d6dd68a8e\scratch\SullyOS-Pet-App`）
+   - **正式 Release 签名（安全加固已完成）**：已删掉旧公开的 `app/sullyos-pet.jks` 与明文密码，改用新生成的 PKCS12 正式钥匙（原件备份在本地 `C:\Users\yulisa\.gemini\antigravity\brain\9b9da563-2c0e-4377-9bfe-832d6dd68a8e\scratch\release-secrets\sullyos-pet-release.jks`，4 条密钥已配进 GitHub Secrets：`ANDROID_KEYSTORE_BASE64` / `ANDROID_KEY_ALIAS` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_PASSWORD`），`build-apk.yml` 已切为 `gradle assembleRelease --no-daemon` + 自动递增 `versionCode`。久已用云备份完成换签迁移，后续所有更新均可直接覆盖安装、不丢数据。
+   - **域名与权限白名单（`TrustedOrigin.kt`）**：主 WebView 与两个悬浮 WebView 全部锁定仅加载 `https://sully-os-psi-virid.vercel.app`；外部链接交系统浏览器打开；`@JavascriptInterface` 全量校验 `onTrustedPage` / `bubbleOnTrustedPage`；`onPermissionRequest` 仅对可信域名放行音视频权限。**注意**：主 WebView 的子 iframe 必须放行同源 `blob:`（`blob:https://sully-os-psi-virid.vercel.app/`）及 `about:srcdoc` / `about:blank`，否则桌面自制组件 `TemplateWidgetFrame` 会被拦截不显示（已修并验过）。
+   - **双悬浮窗视觉、贴边与切前台恢复**：
+     - `PetOverlayService.kt`：自由态窗口 `144dp × 172dp`、贴边态 `104dp × 172dp`（顶部预留透明余量防着陆弹跳切头顶，并校准 `layoutBubble()` 气泡位置）；
+     - 贴边窗口紧贴左右屏边，网页侧复用原版 `.pet-at.peek` 静态首帧（`data-peeking` 控制点触单次探头再缩回，不再循环乱动）；
+     - 切回 `MainActivity` 时同步发 `inputClosed` 收起聊天状态；切出桌面时 `onResume()` / `resumeTimers()` 唤醒 WebView，双击由原生直接亮出 `bubbleView` 并发送显式 `openChat`（不再依赖盲 toggle 或休眠 WebView 回调），切回 App 再出去双击打不开的问题已彻底修好并验过。
+   - **「刚截的图」严格匹配**：`ScreenshotReader.kt` 去掉兜底抓普通照片的 `fallbackUri`，仅匹配截图目录/文件名，找不到返回 `null`。
+   - **本地分块导出到手机「下载」目录**：`MainActivity.kt` 的 `ShellBridge` 新增 `beginFileExport` / `appendFileExportChunk` / `finishFileExport` / `abortFileExport`，经 `MediaStore.Downloads` 直接保存到手机下载目录并弹 Toast 提示。
+2. **SullyOS 网页端改动（4 个上游接线点，关键词 `FloatingPetChatView` / `AndroidPetShellSection` / `parseFloatingPetOverlayOptions` / `exportBlobViaPetShell` 可 grep）**：
    - **全新文件（上游零冲突）**：`utils/floatingPetChat.ts`、`utils/floatingPetChat.test.ts`（6 passed）、`components/desktopPet/FloatingPetChatView.tsx`、`components/desktopPet/floatingPetChat.css`、`components/settings/AndroidPetShellSection.tsx`
    - **既有文件接线点**：
      - `App.tsx`：识别 `?overlay=pet` 挂载独立悬浮模式（支持 `&transparent=1` 与 `&native=pet|bubble` 双悬浮窗）
      - `apps/DesktopPetApp.tsx`：右上角「更多」菜单加「悬浮快捷聊天 · 预览」
-     - `apps/Settings.tsx`：仅在检测到 `window.__SullyPetShellBridge`（安卓外壳内）时显示「安卓桌宠与更新」卡片，含：开启/关闭桌面外桌宠、切换桌宠角色、触碰桌宠时是否说话开关、以及「获取最新更新（弹确认 → 仅清 HTTP/SW 缓存不动 IndexedDB）→ 立即刷新」
-   - 聊天消息与截图直写该角色正常私聊记录，角色回复头顶一条一条轮着冒。
-
-### ⚠️ 待下个窗口继续调的 3 个真机视觉/手感问题（久已真机反馈）
-1. **人物变小了**：上一轮为了防切头顶在 `floatingPetChat.css` 给 `.fpc-native-pet-root` 加了 `padding: 18% 12% 10%`，把 `116dp × 116dp` 窗口里的 SVG 压小了——应撤销该 padding，改从原生窗口尺寸解决。
-2. **拎起着陆时头顶仍会切一块**：原版 `DesktopPetStage` 里分片素体画布是竖长形（`canvas = 472 * unit` > `actorWidth = 260 * unit`），但安卓壳 `PetOverlayService.kt` 把 `petLp` 设成了正方形 `petSizePx × petSizePx`（`116dp × 116dp`），应给原生小人窗口加大高度或留足顶部画布余量。
-3. **贴边探头效果还没还原原版**：她希望「贴在左右边时像原版那样扒边只露出半个脑袋，但不要一探一探一直循环动」。目前为了停掉循环，临时改成 `idle` + CSS `rotate(±18deg)` + 原生 `miniHideRatio = 0.38f`，效果像斜站的小人而不是原版扒边探头。下个窗口建议直接读 `utils/desktopPet/runtime.ts` 看原版 `peek` 动作的骨骼/帧控制，看能否让 `peek` 定格在探出半个脑袋的静态帧（并在贴边时把 `miniHideRatio` 对齐）。
+     - `apps/Settings.tsx`：仅在检测到 `window.__SullyPetShellBridge`（安卓外壳内）时显示「安卓桌宠与更新」卡片，含开启/关闭悬浮桌宠、切换角色、触碰说话开关、以及「获取最新更新（注明仅更新网页、外壳更新需重装 APK）→ 立即刷新」
+     - `utils/shareExport.ts`：`shareOrDownloadBlob` / `shareOrDownloadFile` 优先走 `exportBlobViaPetShell`（2 MiB 分块直存手机 Downloads），浏览器与 Capacitor 原行为不变。
+3. **已知说明（久确认暂不需要处理）**：
+   - 安卓 WebView 外壳不支持 Chrome 浏览器自带 Push API，所以「主动消息 2.0」里浏览器推送显示不可用；如后续需要锁屏推送，可直接在主动消息 2.0 里配第三方推送（WxPusher / MeoW / Bark），久表示暂时还不用。
 
 ---
 
