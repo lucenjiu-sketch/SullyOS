@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30536,
-  "versionName": "3.5.36",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.36/SullyOS-Android-v3.5.36.apk",
-  "sha256": "9da315ff5d9eebcc002b8c7638eefe0098cc54cffd0588f2d05993fd3fc73064",
-  "sizeBytes": 115810964,
-  "publishedAt": "2026-12-10T13:34:26Z",
+  "versionCode": 30540,
+  "versionName": "3.5.40",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.40/SullyOS-Android-v3.5.40.apk",
+  "sha256": "4f9e7b23f88b72dd557345bf217f06695969869bc8be7ced5896fab799324d13",
+  "sizeBytes": 118428766,
+  "publishedAt": "2026-12-16T02:51:53Z",
   "releaseNotes": [
-    "聊天相册一次最多可选 10 张图，可以逐张选择原图。语音输入会先确认麦克风已经收到声音。",
-    "导出备份时可选择是否包含 API 密钥。修复备份恢复时旧角色情绪 API 配置覆盖新数据的问题。",
-    "鱼声支持 S3 Pro 和表演指引。见面陪伴可只显示头像，修复咖啡馆部分旧团子头像。",
-    "团子咖啡厅、自定义 App 和决策模型现已进入正式版。"
+    "v3.20（Pocket Pals）随行桌宠进入正式版。点更新介绍里的「去选伙伴」，最多可选三位伙伴在桌面和聊天里陪你。",
+    "在造型室捏脸换装，在表情工坊制作动图。伙伴能跟着音乐唱歌，也能出门旅行，寄回写着见闻的明信片。",
+    "修复造型室自制贴图的编辑问题。可以直接拖动、缩放和旋转贴图，取下后仍能重新穿上。",
+    "调整团子咖啡厅的茶席和小屏料理台布局，改善搭档名字较长时的显示。"
   ]
 }

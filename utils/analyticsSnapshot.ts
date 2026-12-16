@@ -1,8 +1,10 @@
 import { hasCustomPlacement } from './callRolePlacement';
+import { hiddenFeatures } from './desktopPet/faceVisibility';
 import { resolveTimeContractTheme } from './timeContract';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readFloatingSettingsUsage } from './floatingSettings';
+import { readBallAppearanceUsage } from './navigationSettingsAnalytics';
 import { readSARClubState, sarRoomView } from './vrWorld/sarClub';
 import { ANNIVERSARY_SEEN_KEY } from './anniversaryGifts';
 import { readFishingMarketState } from './vrWorld/fishingMarket';
@@ -53,6 +55,7 @@ import { resolveCloudGenFeatureSwitches } from './cloudGen/settings';
 import { CLOUD_GEN_PURPOSES, type CloudGenPurpose } from './cloudGen/types';
 import { getVRApi } from './vrWorld/vrApi';
 import { isBuiltinSullyLive2D } from './builtinSullyLive2D';
+import { countAuthoredLive2DMotions } from './live2dMotionMetadata';
 import { loadUserLocationConfig } from './userLocationPrivacy';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
@@ -145,6 +148,9 @@ export function collectAppearance(
     activeChar: CharacterProfile | undefined,
 ): Record<string, string> {
     const timePosition = (activeChar?.chatFineTune?.enabled !== false && activeChar?.chatAppearance?.chatTimestampPosition) || theme.chatTimestampPosition;
+    const fine = activeChar?.chatFineTune;
+    const roleAvatarChoice = fine?.enabled === false ? fine.avatarWhileFollowing?.chatAvatarLayoutManual
+        : (fine?.enabled === true ? fine.chatAvatarLayoutManual : undefined) ?? activeChar?.chatAppearance?.chatAvatarLayoutManual;
     return {
         时光契约主题: resolveTimeContractTheme(theme.scheduleAppTheme),
         // ── 桌面 ──
@@ -203,7 +209,7 @@ export function collectAppearance(
         气泡字号: tweakedOrDefault(theme.chatBubbleFontSize),
         气泡行距: tweakedOrDefault(theme.chatBubbleLineHeight),
         气泡缩进: tweakedOrDefault(theme.chatBubbleIndent),
-        头像微调: tweakedOrDefault(theme.chatAvatarOffsetY),
+        头像微调: (roleAvatarChoice ?? theme.chatAvatarLayoutManual) === true ? '调过' : tweakedOrDefault(theme.chatAvatarOffsetY),
     };
 }
 
@@ -267,6 +273,7 @@ export function collectCharSettings(
     const fields: Record<string, string> = {
         // ── 开关：默认关的，问有没有人开过 ──
         '3D家园角色数': bucketFewCount(characters.filter(x => x.home3D?.rooms?.length).length),
+        桌宠隐藏五官: anyOn(x => hiddenFeatures(x.chibiStudio?.vectorPet?.project).length > 0),
         记忆宫殿: anyOn(x => x.memoryPalaceEnabled),
         表情看图: anyOn(x => x.stickerVision),
         聊天显示备注: anyOn(x => x.chatShowRemark === true),
@@ -355,6 +362,10 @@ export function collectCharSettings(
     };
     if (characters.some(x => x.chatVoiceEnabled === true)) {
         fields.粤语语音 = fields.粤语语音 === '有人选' ? '有人选·主动语音开' : '没人选·主动语音开';
+    }
+    if (characters.some(ch => countAuthoredLive2DMotions(ch.videoAvatar) > 0
+        || ch.videoAvatarWardrobe?.some(model => countAuthoredLive2DMotions(model) > 0))) {
+        fields.已存Live2DAI动作 = '有';
     }
     const thinking = getThinkingChainSettings(c, user);
     if (thinking.mode === 'replace') fields.心象提示词模式 = '替换';
@@ -500,6 +511,7 @@ export function collectSARFeatureFlags(api?: Partial<APIConfig>): Record<string,
         豆包连续听: onOff((api?.companionSttProvider === 'settings' ? api.sttProvider : api?.companionSttProvider ?? api?.companionStt?.provider ?? api?.sttProvider) === 'doubao'),
         豆包电话听写: onOff(api?.sttProvider === 'doubao'),
         发送键生成: onOff(input.sendButtonGenerates),
+        私聊语音键位置: input.voiceInMenuOnly ? '仅加号' : '输入框与加号',
         回车发送: onOff(input.enterToSend),
         自动回复: onOff(input.autoReply),
         SAR角色: sar.npcPreference === 'show' ? '开' : sar.npcPreference === 'hide' ? '关' : '未选择',
@@ -593,6 +605,14 @@ export function decisionModelUses(config: DecisionApiConfig | undefined): string
 }
 
 
+/** 槽位和样式共用一格。默认沿用旧值，悬浮球关闭时不读取本机图片。 */
+function navigationBallUsage() {
+    const slots = readFloatingSettingsUsage();
+    if (slots === '悬浮球关闭' || slots === '读取失败') return slots;
+    const appearance = readBallAppearanceUsage();
+    return appearance === '默认' ? slots : `${slots}·${appearance}`;
+}
+
 export function collectFeatureFlags(src: FeatureSources): Record<string, string> {
     const rt = src.realtimeConfig;
     const mcpServers = loadMcpServers();
@@ -609,7 +629,7 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
     ].filter(value => value === true).length;
 
     return {
-        悬浮球设置入口: readFloatingSettingsUsage(),
+        悬浮球设置入口: navigationBallUsage(),
         原图提醒关闭: isLocalFlagOn('chat_original_photo_notice_dismissed', '1') ? '是' : '否',
         // 只有 iOS 安装包有这个开关，其他平台不报。默认开，只有明确关掉才记关；提醒弹出本身不埋点。
         ...(IS_IOS_PACKAGE ? { 连续使用提醒: onOff(isUsageReminderEnabled()) } : {}),
@@ -758,5 +778,6 @@ export async function collectFeatureFlagsAsync(
         // count() 只回行数：包里的代码一个包就能有 20 MB，不为一个数整表读出来
         packageHas('customApps') ? DB.countStoreRows('custom_apps').catch(() => 0) : 0,
     ]);
-    return collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount });
+    const pet = await import('./desktopPet/snapshot').then(m=>m.petSnapshot()).catch(()=>null);
+    return { ...collectFeatureFlags({ ...src, vrIndependentApi, amsg2Global, collaborationUsage, customAppCount }), ...pet };
 }
