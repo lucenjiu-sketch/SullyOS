@@ -1,8 +1,10 @@
 import type { Message } from '../types';
+import { createSongScore, type SongReader } from './desktopPet/singAlong';
 
 export const FLOATING_PET_CHAR_KEY = 'sullyos_floating_pet_char_v1';
 export const FLOATING_PET_POS_KEY = 'sullyos_floating_pet_pos_v1';
 export const FLOATING_PET_TOUCH_TALK_KEY = 'sullyos_floating_pet_touch_talk_v1';
+export const FLOATING_PET_SING_AUDIO_KEY = 'sullyos_floating_pet_sing_audio_v1';
 
 export type FloatingPetNativeRole = 'none' | 'pet' | 'bubble';
 
@@ -160,6 +162,31 @@ export function saveFloatingPetTouchTalk(enabled: boolean): void {
   } catch {
     // 忽略存储限制
   }
+}
+
+export function loadFloatingPetSingWithAudio(): boolean {
+  try {
+    const raw = localStorage.getItem(FLOATING_PET_SING_AUDIO_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export function saveFloatingPetSingWithAudio(enabled: boolean): void {
+  try {
+    localStorage.setItem(FLOATING_PET_SING_AUDIO_KEY, enabled ? '1' : '0');
+  } catch {
+    // 忽略存储限制
+  }
+}
+
+/** 供手机外置桌宠在检测到系统播放媒体音频时复用原版「无歌词哼唱」节拍 */
+export function createExternalHumSongReader(nowMs: () => number = () => Date.now()): SongReader {
+  const score = createSongScore([], 0);
+  const startedAt = nowMs();
+  return () => score(Math.max(0, (nowMs() - startedAt) / 1000));
 }
 
 /** 将一条助手消息整理为适合冒在桌宠头顶的短文本 */

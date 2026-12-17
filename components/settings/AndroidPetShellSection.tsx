@@ -2,9 +2,11 @@ import React, { useEffect, useState } from 'react';
 import type { CharacterProfile } from '../../types';
 import {
   getAndroidPetShellBridge,
+  loadFloatingPetSingWithAudio,
   loadFloatingPetTouchTalk,
   loadSavedFloatingPetCharId,
   saveFloatingPetCharId,
+  saveFloatingPetSingWithAudio,
   saveFloatingPetTouchTalk,
 } from '../../utils/floatingPetChat';
 
@@ -39,6 +41,7 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
   });
   const [petCharId, setPetCharId] = useState<string>(() => loadSavedFloatingPetCharId() || characters[0]?.id || '');
   const [touchTalk, setTouchTalk] = useState<boolean>(() => loadFloatingPetTouchTalk());
+  const [singWithAudio, setSingWithAudio] = useState<boolean>(() => loadFloatingPetSingWithAudio());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [readyToRefresh, setReadyToRefresh] = useState(false);
@@ -102,6 +105,13 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
     setTouchTalk(next);
     saveFloatingPetTouchTalk(next);
     broadcastPetOverlaySync({ type: 'touchTalk', enabled: next });
+  };
+
+  const handleToggleSingWithAudio = () => {
+    const next = !singWithAudio;
+    setSingWithAudio(next);
+    saveFloatingPetSingWithAudio(next);
+    broadcastPetOverlaySync({ type: 'singWithAudio', enabled: next });
   };
 
   const handleConfirmFetchUpdate = async () => {
@@ -204,6 +214,27 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
           }`}
         >
           {touchTalk ? '已开启' : '已关闭'}
+        </button>
+      </div>
+
+      {/* 手机放音频时桌宠跟着唱 */}
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-white/75 px-3.5 py-3 border border-slate-200/70">
+        <div className="min-w-0">
+          <div className="text-[13px] font-semibold text-slate-800">放音频时跟着唱</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">
+            手机播放音乐或媒体音频时，拉出来的小人会跟着节拍哼唱；贴在屏幕边上时保持安静
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleToggleSingWithAudio}
+          className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+            singWithAudio
+              ? 'bg-emerald-500 text-white'
+              : 'bg-slate-200 text-slate-700'
+          }`}
+        >
+          {singWithAudio ? '已开启' : '已关闭'}
         </button>
       </div>
 

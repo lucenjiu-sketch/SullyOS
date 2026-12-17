@@ -28,11 +28,14 @@ import {
   buildExitFloatingPetOverlayUrl,
   computeBubbleDisplayMs,
   computeMiniChatPopoverLayout,
+  createExternalHumSongReader,
   dataUrlToFile,
   extractNewAssistantBubbles,
+  loadFloatingPetSingWithAudio,
   loadFloatingPetTouchTalk,
   loadSavedFloatingPetCharId,
   saveFloatingPetCharId,
+  saveFloatingPetSingWithAudio,
   type FloatingPetBubbleItem,
   type FloatingPetOverlayOptions,
 } from '../../utils/floatingPetChat';
@@ -763,8 +766,9 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     }
   };
 
-  // 双悬浮窗模式：跨窗口同步当前选中的角色与「触碰说话」开关
+  // 双悬浮窗模式：跨窗口同步当前选中的角色、「触碰说话」与「放音频时跟着唱」开关
   const touchTalkRef = useRef<boolean>(loadFloatingPetTouchTalk());
+  const [singWithAudio, setSingWithAudio] = useState<boolean>(() => loadFloatingPetSingWithAudio());
   useEffect(() => {
     if (options.nativeRole === 'none' || typeof BroadcastChannel === 'undefined') return;
     let ch: BroadcastChannel | null = null;
@@ -777,6 +781,9 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
         } else if (ev.data?.type === 'touchTalk' && typeof ev.data.enabled === 'boolean') {
           touchTalkRef.current = ev.data.enabled;
           if (!ev.data.enabled) setReactionText(null);
+        } else if (ev.data?.type === 'singWithAudio' && typeof ev.data.enabled === 'boolean') {
+          setSingWithAudio(ev.data.enabled);
+          saveFloatingPetSingWithAudio(ev.data.enabled);
         }
       };
     } catch {
@@ -785,12 +792,18 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     return () => ch?.close();
   }, [options.nativeRole]);
 
-  // 双悬浮窗模式：原生小人窗口的姿态状态
+  // 双悬浮窗模式：原生小人窗口的姿态状态 & 手机媒体音频播放状态
   const [nativePetMode, setNativePetMode] = useState<'free' | 'mini:left' | 'mini:right' | 'hang'>('free');
+  const [nativeAudioPlaying, setNativeAudioPlaying] = useState(false);
   const [nativePeeking, setNativePeeking] = useState(false);
   const [nativePeekSeq, setNativePeekSeq] = useState(0);
   const nativePeekTimerRef = useRef<number | undefined>(undefined);
   const nativeBubbleCardRef = useRef<HTMLButtonElement>(null);
+
+  const externalSongReader = useMemo(
+    () => (nativeAudioPlaying && singWithAudio ? createExternalHumSongReader() : undefined),
+    [nativeAudioPlaying, singWithAudio],
+  );
 
   const clearNativePeekTimer = useCallback(() => {
     window.clearTimeout(nativePeekTimerRef.current);
@@ -844,6 +857,10 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
           setNativePeeking(false);
           setNativePetMode('free');
           playMotion('idle', null);
+        } else if (evt === 'audio:1') {
+          setNativeAudioPlaying(true);
+        } else if (evt === 'audio:0') {
+          setNativeAudioPlaying(false);
         }
         return;
       }
@@ -919,6 +936,10 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     const isMini = nativePetMode === 'mini:left' || nativePetMode === 'mini:right';
     const isHang = nativePetMode === 'hang';
     const isSegmented = Boolean(petChar && segmentedProject(petChar));
+    const reducedMotion = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const isSinging = Boolean(
+      nativeAudioPlaying && singWithAudio && !isMini && !isHang && action.motion === 'idle' && !reducedMotion,
+    );
     // 分片素体直接复用原版 .pet-at.peek 机制：不带 data-peeking 时静静扒边停在首帧，点击加上 data-peeking 探头一次再缩回
     const useOriginalPeek = isMini && isSegmented;
     const nativeMotion: Motion | string = isHang
@@ -927,7 +948,9 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
         ? 'peek'
         : action.motion !== 'idle'
           ? action.motion
-          : 'idle';
+          : isSinging
+            ? (isSegmented ? 'sing' : 'dance')
+            : 'idle';
     const nativePeekSide: 1 | -1 = nativePetMode === 'mini:right' ? -1 : 1;
     const rootClass = [
       'fpc-native-pet-root',
@@ -966,6 +989,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                   talking={false}
                   peekSide={nativePeekSide}
                   motion={nativeMotion}
+                  song={isSinging && isSegmented ? externalSongReader : undefined}
                   motionSeq={useOriginalPeek ? nativePeekSeq : action.seq}
                 />
               )}

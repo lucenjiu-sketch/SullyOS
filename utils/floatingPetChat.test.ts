@@ -6,9 +6,13 @@ import {
   clampDockPosition,
   computeBubbleDisplayMs,
   computeMiniChatPopoverLayout,
+  createExternalHumSongReader,
   extractNewAssistantBubbles,
+  FLOATING_PET_SING_AUDIO_KEY,
   formatMessageForPetBubble,
+  loadFloatingPetSingWithAudio,
   parseFloatingPetOverlayOptions,
+  saveFloatingPetSingWithAudio,
 } from './floatingPetChat';
 
 describe('floatingPetChat utils', () => {
@@ -115,5 +119,30 @@ describe('floatingPetChat utils', () => {
     });
     expect(below.placement).toBe('below');
     expect(below.top).toBeGreaterThanOrEqual(130);
+  });
+
+  it('persists singWithAudio preference and defaults to enabled', () => {
+    localStorage.removeItem(FLOATING_PET_SING_AUDIO_KEY);
+    expect(loadFloatingPetSingWithAudio()).toBe(true);
+
+    saveFloatingPetSingWithAudio(false);
+    expect(loadFloatingPetSingWithAudio()).toBe(false);
+
+    saveFloatingPetSingWithAudio(true);
+    expect(loadFloatingPetSingWithAudio()).toBe(true);
+  });
+
+  it('produces wordless hum beat frames for external audio singing', () => {
+    let now = 10_000;
+    const sample = createExternalHumSongReader(() => now);
+    const f0 = sample();
+    expect(f0.time).toBe(0);
+    expect(f0.text).toBe('');
+
+    now += 810; // ~1.5 beats
+    const f1 = sample();
+    expect(f1.time).toBeCloseTo(0.81, 2);
+    expect(f1.beat).toBeGreaterThan(0);
+    expect(f1.lift).toBeGreaterThan(0);
   });
 });
