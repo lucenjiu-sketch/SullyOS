@@ -264,6 +264,7 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
   - `utils/memoryPalace/pipeline.ts`：保留上游 `groupRecall` / `engagementKey` 同时保留 `trace.entryPoint === 'reading_room'`。
   - 其余 17 个自动合并重叠文件均逐项核对，全部二改接线点完好无损。
 - **验证**：`corepack pnpm install --frozen-lockfile` 通过，核心 13 个测试文件 **243 passed**，`NODE_OPTIONS="--max-old-space-size=3072" npx vite build` 通过（`Static cache: 54 shell files (6.5 MiB), 1994 versioned resources`）。
+- **后续热修（`OverflowRow` React #185 死循环）**：上游新增的 `components/os/OverflowRow.tsx` 使用无依赖 `useLayoutEffect` 在渲染后同步 `setEdges`，在安卓端表情分组栏边界宽度下偶发无限重渲染报错（React #185）。经久确认改为 `useEffect(..., [children, className])` 阻断自身 `edges` 变更引发的重入循环，补回归单测 `utils/overflowRow.test.ts`（**3 passed**），完整构建通过后合入 `master`（若后续上游自行修复，同步时直接取上游版即可）。
 
 ---
 

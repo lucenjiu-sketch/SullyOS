@@ -41,4 +41,18 @@ describe('OverflowRow 放不下时的提示', () => {
         await scrollTo(row, 100);
         expect(arrows()).toEqual(['start']);
     });
+
+    it('scrollWidth 在边界抖动时不会触发无限重渲染（React #185）', async () => {
+        const row = await renderRow(300, 300);
+        let reads = 0;
+        Object.defineProperty(row, 'scrollWidth', {
+            configurable: true,
+            get: () => {
+                reads += 1;
+                return reads % 2 === 1 ? 305 : 300;
+            },
+        });
+        await expect(scrollTo(row, 0)).resolves.toBeUndefined();
+        expect(reads).toBeLessThan(10);
+    });
 });

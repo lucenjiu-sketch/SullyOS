@@ -17,8 +17,8 @@ const OverflowRow = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDi
   React.useImperativeHandle(forwardedRef, () => rowRef.current!);
   const [edges, setEdges] = React.useState<Edges>({ start: false, end: false });
 
-  // 不带依赖：每次渲染后重测，换了标签文字、增减了项都能跟上
-  React.useLayoutEffect(() => {
+  // 仅在 children/className 变化时重测，避免自身 edges 变更触发 useLayoutEffect 同步重入导致 React #185 死循环
+  React.useEffect(() => {
     const row = rowRef.current;
     if (!row) return;
     const update = () => {
@@ -32,7 +32,7 @@ const OverflowRow = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDi
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
     if (resize) { resize.observe(row); for (const child of Array.from(row.children)) resize.observe(child); }
     return () => { row.removeEventListener('scroll', update); resize?.disconnect(); };
-  });
+  }, [children, className]);
 
   const fade = edges.start || edges.end
     // 箭头底下（24px）完全透明，再往里渐显，箭头不压在字上
