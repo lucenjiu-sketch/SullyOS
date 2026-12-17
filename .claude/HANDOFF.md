@@ -250,6 +250,23 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 上游同步（`04e7d51d` → `2669de28`）：已完成（2026-12-17）
+
+**已合并进 `master`，久真机验过并点头合入，线上生效。**
+分支 `sync/upstream-20261217` **留着没删，她没说要删。**
+
+- **上游范围**：83 个提交（v3.21 群聊对齐私聊：流式预览 / 心象 / 译文 / 语音、自定义 App 浏览页 / 审核名单 / 截图 / 敏感内容标签 / 写入与撤销 / 举报、收藏页联合搜索与按角色筛选、桌宠造型室渐变与跟手性优化、输出上限截断提示、历史图片发送预算收口、窄屏横向栏滑动提示、主库被清空提示、系统备份拉起分享即记为已备份等）。
+- **无新增依赖、Vercel 函数额度安全**：`package.json` / `pnpm-lock.yaml` 无变化，`api/` 仍保持 12/12 未超 Vercel Hobby 上限。
+- **冲突处理（4 处）**：
+  - `apps/Chat.tsx`：`canReroll` 合并为 `!isReplyingAny && trailingModelReply(messages).length > 0`（保留跨窗停止同步与上游新版尾段回复判定）。
+  - `components/chat/ChatInputArea.tsx`：保留上游 `<OverflowRow>` 横向滑动提示容器，并在内保留「颜文字」标签与管理模式判断。
+  - `components/chat/MessageItem.tsx`：`<ChatTranslationText>` 同时保留外部 API 译文 `subtitle` 分支与上游 `subtitleScope={subtitleScope}`；`React.memo` 比较函数完整保留两边字段。
+  - `utils/memoryPalace/pipeline.ts`：保留上游 `groupRecall` / `engagementKey` 同时保留 `trace.entryPoint === 'reading_room'`。
+  - 其余 17 个自动合并重叠文件均逐项核对，全部二改接线点完好无损。
+- **验证**：`corepack pnpm install --frozen-lockfile` 通过，核心 13 个测试文件 **243 passed**，`NODE_OPTIONS="--max-old-space-size=3072" npx vite build` 通过（`Static cache: 54 shell files (6.5 MiB), 1994 versioned resources`）。
+
+---
+
 ## ✅ 悬浮桌宠快捷聊天 + 安卓独立外壳 App「糯米机」（2026-12-16，全链路与安全加固均已真机验收）
 
 **网页端已合并进 `master`（`cfa01a95`）并部署到 `https://sully-os-psi-virid.vercel.app`；独立安卓外壳已推到 `https://github.com/lucenjiu-sketch/SullyOS-Pet-App`（`5d8e64b`，GitHub Actions 自动编正式 Release APK 发到 `/releases`）。**
