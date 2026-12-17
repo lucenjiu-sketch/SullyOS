@@ -100,6 +100,26 @@ it('跟随共用时仅报告生效的模式，专属草稿和共用原文不进�
     for (const secret of Object.values(POISON)) expect(JSON.stringify(result)).not.toContain(secret);
 });
 
+it('群聊心象只报有没有群开着，群名和成员不进快照', () => {
+    const char = { id: 'g-qa', name: '小明' } as CharacterProfile;
+    const groups = [{ id: POISON.key, name: POISON.token, members: [POISON.key], psycheEnabled: true }] as any;
+    const result = collectCharSettings([char], char.id, undefined, groups);
+    expect(result.群聊心象).toBe('有人开');
+    expect(collectCharSettings([char], char.id, undefined, [{ psycheEnabled: false }, {}]).群聊心象).toBe('都没开');
+    for (const secret of Object.values(POISON)) expect(JSON.stringify(result)).not.toContain(secret);
+});
+
+it('群聊译文与语音压成一格，只报有没有群开着哪一项', () => {
+    const char = { id: 'g-qa', name: '小明' } as CharacterProfile;
+    const groups = [{ id: POISON.key, name: POISON.token, members: [POISON.key], translationEnabled: true }, { voiceEnabled: true }] as any;
+    const result = collectCharSettings([char], char.id, undefined, groups);
+    expect(result.群聊译文语音).toBe('都有');
+    expect(collectCharSettings([char], char.id, undefined, [{ translationEnabled: true }]).群聊译文语音).toBe('译文');
+    expect(collectCharSettings([char], char.id, undefined, [{ voiceEnabled: true }, {}]).群聊译文语音).toBe('语音');
+    expect(collectCharSettings([char], char.id, undefined, [{}]).群聊译文语音).toBe('都没开');
+    for (const secret of Object.values(POISON)) expect(JSON.stringify(result)).not.toContain(secret);
+});
+
 /** 全部字段都塞了毒药的实时感知配置。 */
 function poisonedRealtimeConfig(overrides: Partial<RealtimeConfig> = {}): RealtimeConfig {
     return {
@@ -857,9 +877,11 @@ describe('快照事件的属性宽度', () => {
         const fields = collectCharSettings([{...plainChar('a'),stickerVision:true}], 'a');
         expect(fields.表情看图).toBe('有人开');
         // 43：保留世界书场景统计，补充见面基调、体验配置与离开提醒。
-        // 44：桌宠隐藏五官只占一格，任何角色数量都只报是否有人开。
+        // 44：群聊心象（按群存、默认关）的启用率要一格，没有可腾的格子，加一格。
+        // 45：群聊译文与语音（都按群存、默认关）的启用率压成一格，没有可腾的格子，加一格。
+        // 46：桌宠隐藏五官只占一格，保留已有指标，任何角色数量都只报是否有人开。
         expect(fields.桌宠隐藏五官).toBe('都没开');
-        expect(Object.keys(fields).length).toBeLessThanOrEqual(44);
+        expect(Object.keys(fields).length).toBeLessThanOrEqual(46);
     });
 
     it('SAR 发布功能保持小快照', () => {
@@ -870,7 +892,7 @@ describe('快照事件的属性宽度', () => {
         // 加 Spark 帖子保留（两个设置压成一格）时腾掉了 QQ 桥接（App 已从桌面隐藏，快照里全是「没配」），总数不变。
         // 加「决策模型」配没配时没找到能腾掉的格子，先加宽一格。
         // 自定义 App 数和关了调模型逐次询问的自定义 App 数占两格，按安装列表已加载的最宽情形数。
-        // iOS 包少自定义 App 那两格、多「连续使用提醒」和「自动备份」，和网页一样宽。这一组没有留余量，再加先腾格子。
+        // iOS 包多「连续使用提醒」和「自动备份」两格，比网页宽两格（iOS 包装得上过审的自定义 App，那两格也报）。这一组没有留余量，再加先腾格子。
         // 47：鱼声 S3 表演指引默认开，主动关掉的比例要靠这一格当分母，没有可腾的格子，加一格。
         installedApps.snapshot = { apps: [], loaded: true };
         try {
@@ -950,7 +972,7 @@ it('连续使用提醒只在 iOS 安装包里上报，只报开/关，默认开'
     ios.on = false;
 });
 
-it('自动备份只在 iOS 安装包里上报，只报写死的组合，iOS 包的宽度不超过网页', () => {
+it('自动备份只在 iOS 安装包里上报，只报写死的组合，iOS 包只比网页多两格', () => {
     localStorage.removeItem('sullyos_auto_backup_v1');
     expect('自动备份' in collectFeatureFlags(poisonedSources())).toBe(false);
     ios.on = true;
@@ -962,23 +984,25 @@ it('自动备份只在 iOS 安装包里上报，只报写死的组合，iOS 包�
         expectNoLeak(flags);
         localStorage.setItem('sullyos_auto_backup_v1', JSON.stringify({ enabled: false }));
         expect(collectFeatureFlags(poisonedSources()).自动备份).toBe('关');
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47);
+        installedApps.snapshot = { apps: [], loaded: true };
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47 + 2);
     } finally {
         localStorage.removeItem('sullyos_auto_backup_v1');
         ios.on = false;
+        installedApps.snapshot = { apps: [], loaded: false };
     }
 });
 
-it('自定义 App 只报装了几个的档位，iOS 安装包不报这一格', () => {
+it('自定义 App 只报装了几个的档位，iOS 安装包也报', () => {
     expect(collectFeatureFlags(poisonedSources({ customAppCount: 0 })).自定义App数).toBe('0');
     expect(collectFeatureFlags(poisonedSources({ customAppCount: 3 })).自定义App数).toBe('2-3');
     expect(collectFeatureFlags(poisonedSources({ customAppCount: 12 })).自定义App数).toBe('4+');
     ios.on = true;
-    expect('自定义App数' in collectFeatureFlags(poisonedSources())).toBe(false);
+    expect(collectFeatureFlags(poisonedSources({ customAppCount: 3 })).自定义App数).toBe('2-3');
     ios.on = false;
 });
 
-it('关了调模型逐次询问的自定义 App 只报档位，安装列表没加载完或 iOS 安装包不报这一格', () => {
+it('关了调模型逐次询问的自定义 App 只报档位，安装列表没加载完不报这一格', () => {
     try {
         expect('调模型不询问的App数' in collectFeatureFlags(poisonedSources())).toBe(false);
         installedApps.snapshot = {
@@ -996,7 +1020,7 @@ it('关了调模型逐次询问的自定义 App 只报档位，安装列表没�
         installedApps.snapshot = { loaded: true, apps: [] };
         expect(collectFeatureFlags(poisonedSources()).调模型不询问的App数).toBe('0');
         ios.on = true;
-        expect('调模型不询问的App数' in collectFeatureFlags(poisonedSources())).toBe(false);
+        expect(collectFeatureFlags(poisonedSources()).调模型不询问的App数).toBe('0');
     } finally {
         ios.on = false;
         installedApps.snapshot = { apps: [], loaded: false };
