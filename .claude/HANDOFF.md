@@ -252,7 +252,7 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ## ✅ 悬浮桌宠快捷聊天 + 安卓独立外壳 App「糯米机」（2026-12-16，全链路与安全加固均已真机验收）
 
-**网页端已合并进 `master`（`e5f73396`）并部署到 `https://sully-os-psi-virid.vercel.app`；独立安卓外壳已推到 `https://github.com/lucenjiu-sketch/SullyOS-Pet-App`（`bd0d5af`，GitHub Actions 自动编正式 Release APK 发到 `/releases`）。**
+**网页端已合并进 `master`（`cfa01a95`）并部署到 `https://sully-os-psi-virid.vercel.app`；独立安卓外壳已推到 `https://github.com/lucenjiu-sketch/SullyOS-Pet-App`（`5d8e64b`，GitHub Actions 自动编正式 Release APK 发到 `/releases`）。**
 分支 `feat/floating-pet-chat`、`fix_floating_pet_window`、`feat/floating-pet-stop-reply`、`feat/pet-landscape-and-sing` **均留着没删，她没说要删。**
 
 ### 已做完并真机验收通过的部分
@@ -266,9 +266,9 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
      - 切回 `MainActivity` 时同步发 `inputClosed` 收起聊天状态；切出桌面时 `onResume()` / `resumeTimers()` 唤醒 WebView，双击由原生直接亮出 `bubbleView` 并发送显式 `openChat`（不再依赖盲 toggle 或休眠 WebView 回调），切回 App 再出去双击打不开的问题已彻底修好并验过。
    - **「刚截的图」严格匹配**：`ScreenshotReader.kt` 去掉兜底抓普通照片的 `fallbackUri`，仅匹配截图目录/文件名，找不到返回 `null`。
    - **本地分块导出到手机「下载」目录**：`MainActivity.kt` 的 `ShellBridge` 新增 `beginFileExport` / `appendFileExportChunk` / `finishFileExport` / `abortFileExport`，经 `MediaStore.Downloads` 直接保存到手机下载目录并弹 Toast 提示。
-   - **横竖屏实时适配与系统媒体音频监听（2026-12-17，`bd0d5af`）**：`PetOverlayService.kt` 的 `screenSize()` 改用 `wm.currentWindowMetrics.bounds`（API 30+）与 `defaultDisplay.getRealMetrics`，新增 `onConfigurationChanged` + `DisplayManager.DisplayListener` 双重监听及 220ms 复查，横竖屏切换时按当前姿态自动归位并适配横屏矮屏下的气泡/聊天小窗；通过 `AudioManager.AudioPlaybackCallback` + `isMusicActive`（无需任何新权限）实时监听系统媒体音频并向桌宠发送 `audio:1` / `audio:0`。
+   - **横竖屏实时适配与系统媒体音频监听（2026-12-17，`bd0d5af` → `5d8e64b`）**：`PetOverlayService.kt` 的 `screenSize()` 扣除 `systemBars` 与 `displayCutout` 拿到真实可见宽高（修复横屏右侧贴边被挖孔宽度挤出屏幕外）；`layoutBubble()` 彻底不再挪动 `petLp`（小人倒挂或横屏在左侧双击时原地不动，改为小窗自动找空位避让）；通过 `AudioManager.AudioPlaybackCallback` + `isMusicActive`（无需任何新权限）实时监听系统媒体音频并向桌宠发送 `audio:1` / `audio:0`。
 2. **SullyOS 网页端改动（5 个上游接线点，关键词 `FloatingPetChatView` / `AndroidPetShellSection` / `parseFloatingPetOverlayOptions` / `exportBlobViaPetShell` / `floatingPetReplySync` 可 grep）**：
-   - **全新文件（上游零冲突）**：`utils/floatingPetChat.ts`、`utils/floatingPetChat.test.ts`（8 passed）、`utils/floatingPetReplySync.ts`、`utils/floatingPetReplySync.test.ts`（5 passed）、`components/desktopPet/FloatingPetChatView.tsx`、`components/desktopPet/floatingPetChat.css`、`components/settings/AndroidPetShellSection.tsx`（含「放音频时跟着唱」开关，默认开启，`localStorage` 键 `sullyos_floating_pet_sing_audio_v1`，仅在自由态且空闲时复用原版 `createSongScore([], 0)` 无歌词哼唱动作，贴边/拖拽/倒挂保持安静）
+   - **全新文件（上游零冲突）**：`utils/floatingPetChat.ts`、`utils/floatingPetChat.test.ts`（8 passed）、`utils/floatingPetReplySync.ts`、`utils/floatingPetReplySync.test.ts`（5 passed）、`components/desktopPet/FloatingPetChatView.tsx`、`components/desktopPet/floatingPetChat.css`、`components/settings/AndroidPetShellSection.tsx`（角色选择 / 触碰说话 / 放音频跟着唱收拢进可折叠的「桌宠偏好设置」栏，默认收起；放音频唱歌默认开启，`localStorage` 键 `sullyos_floating_pet_sing_audio_v1`，仅在自由态且空闲时复用原版 `createSongScore([], 0)` 无歌词哼唱动作，贴边/拖拽/倒挂保持安静）
    - **既有文件接线点**：
      - `App.tsx`：识别 `?overlay=pet` 挂载独立悬浮模式（支持 `&transparent=1` 与 `&native=pet|bubble` 双悬浮窗）
      - `apps/DesktopPetApp.tsx`：右上角「更多」菜单加「悬浮快捷聊天 · 预览」
