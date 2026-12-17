@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
 import type { CharacterProfile } from '../../types';
 import {
   getAndroidPetShellBridge,
@@ -42,6 +43,7 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
   const [petCharId, setPetCharId] = useState<string>(() => loadSavedFloatingPetCharId() || characters[0]?.id || '');
   const [touchTalk, setTouchTalk] = useState<boolean>(() => loadFloatingPetTouchTalk());
   const [singWithAudio, setSingWithAudio] = useState<boolean>(() => loadFloatingPetSingWithAudio());
+  const [prefsOpen, setPrefsOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [readyToRefresh, setReadyToRefresh] = useState(false);
@@ -172,70 +174,99 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
         </button>
       </div>
 
-      {/* 桌宠角色选择 */}
-      {characters.length > 0 && (
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-white/75 px-3.5 py-3 border border-slate-200/70">
+      {/* 桌宠偏好设置（折叠收拢：角色 / 触碰说话 / 放音频唱歌） */}
+      <div className="rounded-xl bg-white/75 border border-slate-200/70 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setPrefsOpen(open => !open)}
+          aria-expanded={prefsOpen}
+          className="w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left"
+        >
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-slate-800">桌面外桌宠角色</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              切换后外面的 Q 版小人和快捷聊天对象会立刻跟着换
+            <div className="text-[13px] font-semibold text-slate-800">桌宠偏好设置</div>
+            <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+              {[
+                characters.find(c => c.id === petCharId)?.name ? `角色：${characters.find(c => c.id === petCharId)?.name}` : null,
+                touchTalk ? '触碰说话开' : '触碰说话关',
+                singWithAudio ? '放音频唱歌开' : '放音频唱歌关',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </div>
           </div>
-          <select
-            value={petCharId}
-            onChange={e => handleCharChange(e.target.value)}
-            aria-label="选择桌面外桌宠角色"
-            className="shrink-0 max-w-[132px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
-          >
-            {characters.map(c => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {/* 触碰桌宠时是否说话 */}
-      <div className="flex items-center justify-between gap-3 rounded-xl bg-white/75 px-3.5 py-3 border border-slate-200/70">
-        <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-slate-800">触碰桌宠时说话</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
-            关掉后点它或拖动它不会冒台词，只有发消息回复时才在头顶冒气泡
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={handleToggleTouchTalk}
-          className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-            touchTalk
-              ? 'bg-emerald-500 text-white'
-              : 'bg-slate-200 text-slate-700'
-          }`}
-        >
-          {touchTalk ? '已开启' : '已关闭'}
+          <CaretDown
+            size={16}
+            weight="bold"
+            className={`shrink-0 text-slate-400 transition-transform ${prefsOpen ? 'rotate-180' : ''}`}
+          />
         </button>
-      </div>
 
-      {/* 手机放音频时桌宠跟着唱 */}
-      <div className="flex items-center justify-between gap-3 rounded-xl bg-white/75 px-3.5 py-3 border border-slate-200/70">
-        <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-slate-800">放音频时跟着唱</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
-            手机播放音乐或媒体音频时，拉出来的小人会跟着节拍哼唱；贴在屏幕边上时保持安静
+        {prefsOpen && (
+          <div className="border-t border-slate-200/70 divide-y divide-slate-200/60 px-3.5">
+            {characters.length > 0 && (
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="text-[12px] font-semibold text-slate-800">桌宠角色</div>
+                  <div className="text-[10.5px] text-slate-500 mt-0.5">
+                    外面的 Q 版小人和快捷聊天对象会跟着换
+                  </div>
+                </div>
+                <select
+                  value={petCharId}
+                  onChange={e => handleCharChange(e.target.value)}
+                  aria-label="选择桌面外桌宠角色"
+                  className="shrink-0 max-w-[132px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                >
+                  {characters.map(c => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                <div className="text-[12px] font-semibold text-slate-800">触碰桌宠时说话</div>
+                <div className="text-[10.5px] text-slate-500 mt-0.5">
+                  关掉后点它或拖动不会冒台词，只有发消息回复时才冒气泡
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleTouchTalk}
+                className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                  touchTalk
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                {touchTalk ? '已开启' : '已关闭'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                <div className="text-[12px] font-semibold text-slate-800">放音频时跟着唱</div>
+                <div className="text-[10.5px] text-slate-500 mt-0.5">
+                  拉出来时手机放歌/音频会跟着节拍哼唱；贴边时保持安静
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleSingWithAudio}
+                className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                  singWithAudio
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                {singWithAudio ? '已开启' : '已关闭'}
+              </button>
+            </div>
           </div>
-        </div>
-        <button
-          type="button"
-          onClick={handleToggleSingWithAudio}
-          className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-            singWithAudio
-              ? 'bg-emerald-500 text-white'
-              : 'bg-slate-200 text-slate-700'
-          }`}
-        >
-          {singWithAudio ? '已开启' : '已关闭'}
-        </button>
+        )}
       </div>
 
       {/* 获取最新更新 + 立即刷新 */}
