@@ -250,6 +250,20 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 上游同步（`2669de28` → `c04f581a`）：已完成（2026-12-18）
+
+**经久明确要求验证通过后直接合入 `master`（便于在糯米机 APK 里直接测悬浮桌宠），已推送上线。**
+分支 `sync/upstream-20261218` **留着没删，她没说要删。**
+
+- **上游范围**：73 个提交（桌宠造型室大更新：分层手稿五官/发片/少年衣橱 12 套男装/按素体定位服饰与头饰/组合叠加、可捏自己出勤结伴旅行与来信、按伙伴收放/独立记录贴边位置/头像换宠、桌面特殊主题横滑组件页、私聊输入框麦克风与录音面板外观优化、上游官方修复 `OverflowRow` React #185 无限重渲染等）。
+- **无新增依赖、Vercel 函数额度安全**：`package.json` / `pnpm-lock.yaml` 无变化，`api/` 仍保持 12/12 未超 Vercel Hobby 上限。
+- **冲突与重叠处理（仅 1 处冲突，共 7 个重叠文件）**：
+  - `components/os/OverflowRow.tsx` 与 `utils/overflowRow.test.ts`：上游已在 `66701c38` 官方修复 React #185，按前一日交接单约定**直接采纳上游原版**，消除该处自定义差异。
+  - `apps/DesktopPetApp.tsx`、`apps/Settings.tsx`、`components/chat/ChatInputArea.tsx`、`context/OSContext.tsx`、`types.ts` 全部自动合并，并逐项核对 diff 确认全部二改接线点完好无损；另已核对上游 `components/desktopPet/desktopPet.css` 改动，未破坏悬浮桌宠的 `.pet-at.peek` / 贴边样式。
+- **验证**：`corepack pnpm install --frozen-lockfile` 通过，核心 15 个测试文件 **250 passed**（含 `overflowRow`、`chatInputInteraction`、悬浮桌宠、颜文字、触感空间、AI 生图、外部翻译、共读室、见面模式与上游桌宠舞台测试），`NODE_OPTIONS="--max-old-space-size=3072" vite build` 通过（`Static cache: 54 shell files (6.6 MiB), 2064 versioned resources`）。
+
+---
+
 ## ✅ 上游同步（`04e7d51d` → `2669de28`）：已完成（2026-12-17）
 
 **已合并进 `master`，久真机验过并点头合入，线上生效。**
