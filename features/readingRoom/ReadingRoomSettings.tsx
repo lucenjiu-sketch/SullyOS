@@ -22,6 +22,7 @@ import {
   BurnAshIcon,
   CompassStarIcon,
   CornerFiligree,
+  GrimoireInkDripHeader,
   MemoryCrystalIcon,
   PageTurnChevron,
   QuillIcon,
@@ -843,16 +844,21 @@ const ReadingRoomSettings: React.FC<Props> = ({
             <CornerFiligree corner="bl" size={14} className="pointer-events-none absolute bottom-1 left-1 z-30 text-[#d8b46d]/70" />
             <CornerFiligree corner="br" size={14} className="pointer-events-none absolute bottom-1 right-1 z-30 text-[#d8b46d]/70" />
 
-            {/* 夹在书页顶端的暗红丝带书签：「新建窗口」 */}
-            <button
-              type="button"
-              onClick={handleCreateWindow}
-              disabled={!selectedCharId || busy}
-              className="rr-ribbon-bookmark absolute -top-2.5 right-6 z-40 flex items-center gap-1 px-3 pb-3 pt-1.5 text-[11px] font-semibold tracking-wide text-[#f6e4bc] transition-transform active:translate-y-0.5 disabled:opacity-40"
-            >
-              <BookmarkRibbonIcon size={12} className="text-[#f0cf89]" />
-              <span className="rr-serif">新建窗口</span>
-            </button>
+            {/* 书壳顶沿：暗红丝带书签「新建窗口」+ 右侧流动墨水/鎏金下滴动态装饰 */}
+            <div className="relative z-30 flex h-[32px] items-start justify-between overflow-visible">
+              <button
+                type="button"
+                onClick={handleCreateWindow}
+                disabled={!selectedCharId || busy}
+                className="rr-ribbon-bookmark relative -mt-2 ml-2.5 flex shrink-0 items-center gap-1 px-3 pb-3 pt-1.5 text-[11px] font-semibold tracking-wide text-[#f6e4bc] transition-transform active:translate-y-0.5 disabled:opacity-40"
+              >
+                <BookmarkRibbonIcon size={12} className="text-[#f0cf89]" />
+                <span className="rr-serif">新建窗口</span>
+              </button>
+              <div className="relative min-w-0 flex-1 self-stretch overflow-visible pl-1 pr-3">
+                <GrimoireInkDripHeader className="h-[34px] w-full" />
+              </div>
+            </div>
 
             {!selectedCharId ? (
               /* 尚未选角色时的羊皮纸扉页 */
@@ -918,7 +924,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
                   />
 
                   {/* 页眉眉题 */}
-                  <div className="relative z-10 mb-3 flex items-baseline justify-between border-b border-[#8f6c3a]/30 pb-1.5 pr-16">
+                  <div className="relative z-10 mb-3 flex items-baseline justify-between border-b border-[#8f6c3a]/30 pb-1.5">
                     <div className="flex items-center gap-1.5">
                       <span className="rr-display text-[10px] tracking-[0.18em] text-[#8a6533]">
                         {isRightPage ? 'FOLIO II' : 'FOLIO I'}

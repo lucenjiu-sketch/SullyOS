@@ -3,11 +3,12 @@ import React from 'react';
 interface IconProps {
   size?: number;
   className?: string;
+  style?: React.CSSProperties;
 }
 
 /** 复古星盘返回箭（极细线性，尾带星菱） */
-export const AstrolabeBackIcon: React.FC<IconProps> = ({ size = 18, className }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+export const AstrolabeBackIcon: React.FC<IconProps> = ({ size = 18, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
     <path d="M19 12H5.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
     <path d="M11 6.5L5.2 12L11 17.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
     <path d="M19.5 10.2L21.3 12L19.5 13.8L17.7 12L19.5 10.2Z" stroke="currentColor" strokeWidth="1.1" />
@@ -15,8 +16,8 @@ export const AstrolabeBackIcon: React.FC<IconProps> = ({ size = 18, className })
 );
 
 /** 四芒/八芒占星徽记 */
-export const CompassStarIcon: React.FC<IconProps> = ({ size = 14, className }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+export const CompassStarIcon: React.FC<IconProps> = ({ size = 14, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
     <path
       d="M12 2L13.9 9.2L21 12L13.9 14.8L12 22L10.1 14.8L3 12L10.1 9.2L12 2Z"
       stroke="currentColor"
@@ -81,8 +82,8 @@ export const TarotSuitIcon: React.FC<IconProps & { suit: number }> = ({ suit, si
 };
 
 /** 羽毛笔（改名 / 书写） */
-export const QuillIcon: React.FC<IconProps> = ({ size = 13, className }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+export const QuillIcon: React.FC<IconProps> = ({ size = 13, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
     <path
       d="M20.2 3.8C15.4 4.2 10.6 7.5 8.1 12.4L6.2 16.4L4 20L7.6 17.8L11.6 15.9C16.5 13.4 19.8 8.6 20.2 3.8Z"
       stroke="currentColor"
@@ -224,8 +225,8 @@ export const OpenGrimoireIcon: React.FC<IconProps> = ({ size = 15, className }) 
 );
 
 /** 细线关闭符 */
-export const CloseRuneIcon: React.FC<IconProps> = ({ size = 15, className }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+export const CloseRuneIcon: React.FC<IconProps> = ({ size = 15, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
     <path d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
   </svg>
 );
@@ -246,8 +247,8 @@ export const RefreshAstroIcon: React.FC<IconProps> = ({ size = 13, className }) 
 );
 
 /** 警示菱符 */
-export const WarningSigilIcon: React.FC<IconProps> = ({ size = 14, className }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+export const WarningSigilIcon: React.FC<IconProps> = ({ size = 14, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
     <path d="M12 3L21 12L12 21L3 12L12 3Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
     <path d="M12 8.2V12.8" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
     <circle cx="12" cy="15.8" r="0.95" fill="currentColor" />
@@ -296,12 +297,216 @@ export const PageTurnChevron: React.FC<IconProps & { direction: 'left' | 'right'
   </svg>
 );
 
+/** 纤细白昼太阳符（阅读页 · 日间模式） */
+export const SunRuneIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="1.3" />
+    <path
+      d="M12 2.8V5.4M12 18.6V21.2M2.8 12H5.4M18.6 12H21.2M5.5 5.5L7.3 7.3M16.7 16.7L18.5 18.5M18.5 5.5L16.7 7.3M7.3 16.7L5.5 18.5"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+/** 纤细暗夜弯月符（阅读页 · 夜间模式） */
+export const MoonRuneIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M16.6 4.4A7.8 7.8 0 1 0 19.6 15.8A6.4 6.4 0 0 1 16.6 4.4Z"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinejoin="round"
+    />
+    <path d="M17.2 6.8L17.8 8.3L19.3 8.9L17.8 9.5L17.2 11L16.6 9.5L15.1 8.9L16.6 8.3L17.2 6.8Z" fill="currentColor" opacity="0.85" />
+  </svg>
+);
+
+/** 典籍目录卷轴（阅读页 · 目录） */
+export const TocScrollIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path d="M4.5 7H6.2M9.2 7H19.5M4.5 12H6.2M9.2 12H19.5M4.5 17H6.2M9.2 17H16.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+    <circle cx="5.4" cy="7" r="0.7" fill="currentColor" />
+    <circle cx="5.4" cy="12" r="0.7" fill="currentColor" />
+    <circle cx="5.4" cy="17" r="0.7" fill="currentColor" />
+  </svg>
+);
+
+/** 墨笔划线符（阅读页 · 划线） */
+export const InkBrushIcon: React.FC<IconProps> = ({ size = 15, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
+    <path d="M16.5 4.2L19.8 7.5L9.6 17.7L5.2 18.8L6.3 14.4L16.5 4.2Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    <path d="M14.2 6.5L17.5 9.8" stroke="currentColor" strokeWidth="1.2" />
+    <path d="M4.5 20.5H19.5" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" opacity="0.6" />
+  </svg>
+);
+
+/** 左右翻页符 */
+export const FlipHorizIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path d="M5 12H19" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    <path d="M8.5 8.5L4.8 12L8.5 15.5M15.5 8.5L19.2 12L15.5 15.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** 上下滚动符 */
+export const FlipVertIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path d="M12 5V19" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    <path d="M8.5 8.5L12 4.8L15.5 8.5M8.5 15.5L12 19.2L15.5 15.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** 纤细减号 */
+export const MinusRuneIcon: React.FC<IconProps> = ({ size = 11, className }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true">
+    <path d="M3.5 8H12.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);
+
+/** 夹页共议手札（右侧讨论把手 & 问角色） */
+export const MarginNoteIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M5.5 5.5H18.5V16.2H11.2L7.5 19.5V16.2H5.5V5.5Z"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      strokeLinejoin="round"
+    />
+    <path d="M9 9.6H15M9 12.6H13" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity="0.8" />
+  </svg>
+);
+
+/** 展开全屏卷轴 */
+export const ExpandScrollIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path d="M14.5 5H19V9.5M9.5 19H5V14.5M19 5L13.5 10.5M5 19L10.5 13.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** 收回半屏卷轴 */
+export const CollapseScrollIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path d="M14 10H18.5M14 10V5.5M14 10L19.2 4.8M10 14H5.5M10 14V18.5M10 14L4.8 19.2" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** 寄出信札箭（发送消息） */
+export const SendWaxIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path d="M4.5 11.8L19.5 4.8L15.8 19.5L11.2 13.6L4.5 11.8Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    <path d="M19.5 4.8L11.2 13.6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+);
+
+/** 止笔方形印（停止生成） */
+export const StopRuneIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <rect x="6.5" y="6.5" width="11" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.35" fill="currentColor" fillOpacity="0.22" />
+  </svg>
+);
+
+/** 古典引号装饰 */
+export const QuotesFiligreeIcon: React.FC<IconProps> = ({ size = 13, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
+    <path
+      d="M9.8 7.5C7.2 8.2 5.6 10.4 5.6 13.4C5.6 15.6 7 17.2 8.9 17.2C10.4 17.2 11.5 16 11.5 14.5C11.5 13.1 10.5 12 9.1 12C8.6 12 8.2 12.1 7.9 12.3C8.2 10.7 9 9.5 10.4 8.9L9.8 7.5ZM17.6 7.5C15 8.2 13.4 10.4 13.4 13.4C13.4 15.6 14.8 17.2 16.7 17.2C18.2 17.2 19.3 16 19.3 14.5C19.3 13.1 18.3 12 16.9 12C16.4 12 16 12.1 15.7 12.3C16 10.7 16.8 9.5 18.2 8.9L17.6 7.5Z"
+      fill="currentColor"
+    />
+  </svg>
+);
+
+/** 心象星眸（替代讨论面板里的现代 emoji） */
+export const MindStarIcon: React.FC<IconProps> = ({ size = 13, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
+    <path
+      d="M3.2 12C5.4 8.4 8.5 6.8 12 6.8C15.5 6.8 18.6 8.4 20.8 12C18.6 15.6 15.5 17.2 12 17.2C8.5 17.2 5.4 15.6 3.2 12Z"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinejoin="round"
+    />
+    <path d="M12 9L12.9 11.1L15 12L12.9 12.9L12 15L11.1 12.9L9 12L11.1 11.1L12 9Z" fill="currentColor" />
+  </svg>
+);
+
+/** 微细向下展开箭头 */
+export const CaretDownRuneIcon: React.FC<IconProps> = ({ size = 11, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} style={style} aria-hidden="true">
+    <path d="M4 6L8 10L12 6" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** 共读设置魔法书顶沿：流动墨水 / 鎏金缓慢下滴动态装饰 */
+export const GrimoireInkDripHeader: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 280 34"
+    fill="none"
+    preserveAspectRatio="none"
+    className={`pointer-events-none select-none ${className || ''}`}
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="rr-ink-ribbon-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor="#120a07" stopOpacity="0.2" />
+        <stop offset="22%" stopColor="#26150d" stopOpacity="0.95" />
+        <stop offset="55%" stopColor="#180d08" stopOpacity="0.98" />
+        <stop offset="85%" stopColor="#321c10" stopOpacity="0.92" />
+        <stop offset="100%" stopColor="#120a07" stopOpacity="0.2" />
+      </linearGradient>
+      <linearGradient id="rr-gold-ink-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#e5c176" stopOpacity="0.72" />
+        <stop offset="55%" stopColor="#8a5a26" stopOpacity="0.65" />
+        <stop offset="100%" stopColor="#1a0d07" stopOpacity="0.9" />
+      </linearGradient>
+    </defs>
+
+    {/* 顶沿细鎏金星线 */}
+    <line x1="6" y1="3.5" x2="274" y2="3.5" stroke="#d8b46d" strokeOpacity="0.34" strokeWidth="0.75" />
+
+    {/* 流动的浓墨波缘 */}
+    <path
+      d="M0 0 H280 V7 C264 7 259 14 251 14 C243 14 240 6 226 6 C210 6 206 16 196 16 C186 16 183 8 168 8 C153 8 148 19 138 19 C128 19 124 7 108 7 C92 7 88 15 78 15 C68 15 64 8 48 8 C34 8 28 13 18 13 C10 13 6 7 0 7 Z"
+      fill="url(#rr-ink-ribbon-grad)"
+    />
+    <path
+      d="M4 7 C14 7 18 13 26 13 C36 13 40 8 54 8 C68 8 72 15 82 15 C92 15 96 7 112 7 C126 7 130 18 138 18 C146 18 151 8 166 8 C181 8 185 16 195 16 C205 16 210 6 225 6 C238 6 242 14 251 14 C260 14 264 7 276 7"
+      stroke="#d6af64"
+      strokeOpacity="0.45"
+      strokeWidth="0.85"
+      fill="none"
+    />
+
+    {/* 几枚缓慢凝聚并向下滑落的墨水/鎏金液滴 */}
+    <g className="rr-ink-drop rr-ink-drop--1">
+      <path d="M46 10 C46 10 49.2 15.2 49.2 17.6 A3.2 3.2 0 1 1 42.8 17.6 C42.8 15.2 46 10 46 10 Z" fill="url(#rr-gold-ink-sheen)" stroke="#e6c37c" strokeOpacity="0.55" strokeWidth="0.6" />
+    </g>
+    <g className="rr-ink-drop rr-ink-drop--2">
+      <path d="M138 14 C138 14 141.6 19.8 141.6 22.5 A3.6 3.6 0 1 1 134.4 22.5 C134.4 19.8 138 14 138 14 Z" fill="url(#rr-gold-ink-sheen)" stroke="#eccb86" strokeOpacity="0.68" strokeWidth="0.65" />
+    </g>
+    <g className="rr-ink-drop rr-ink-drop--3">
+      <path d="M196 12 C196 12 198.8 16.5 198.8 18.6 A2.8 2.8 0 1 1 193.2 18.6 C193.2 16.5 196 12 196 12 Z" fill="url(#rr-gold-ink-sheen)" stroke="#e6c37c" strokeOpacity="0.5" strokeWidth="0.55" />
+    </g>
+    <g className="rr-ink-drop rr-ink-drop--4">
+      <path d="M251 10 C251 10 253.6 14.4 253.6 16.4 A2.6 2.6 0 1 1 248.4 16.4 C248.4 14.4 251 10 251 10 Z" fill="url(#rr-gold-ink-sheen)" stroke="#e6c37c" strokeOpacity="0.5" strokeWidth="0.55" />
+    </g>
+
+    {/* 极细星尘微点 */}
+    <g fill="#ebd092" fillOpacity="0.55">
+      <circle cx="96" cy="11" r="0.9" className="rr-stardust-dot rr-stardust-dot--1" />
+      <circle cx="166" cy="12" r="1.1" className="rr-stardust-dot rr-stardust-dot--2" />
+      <circle cx="226" cy="10" r="0.85" className="rr-stardust-dot rr-stardust-dot--3" />
+    </g>
+  </svg>
+);
+
 /** 古典烫金装饰角花（四个方向复用） */
 export const CornerFiligree: React.FC<{
   corner: 'tl' | 'tr' | 'bl' | 'br';
   size?: number;
   className?: string;
-}> = ({ corner, size = 16, className }) => {
+  style?: React.CSSProperties;
+}> = ({ corner, size = 16, className, style }) => {
   const rotate =
     corner === 'tl' ? 0 : corner === 'tr' ? 90 : corner === 'br' ? 180 : 270;
   return (
@@ -311,7 +516,7 @@ export const CornerFiligree: React.FC<{
       viewBox="0 0 20 20"
       fill="none"
       className={className}
-      style={{ transform: `rotate(${rotate}deg)` }}
+      style={{ ...style, transform: `rotate(${rotate}deg)` }}
       aria-hidden="true"
     >
       <path d="M1.5 18.5V3.5C1.5 2.4 2.4 1.5 3.5 1.5H18.5" stroke="currentColor" strokeWidth="1.1" />

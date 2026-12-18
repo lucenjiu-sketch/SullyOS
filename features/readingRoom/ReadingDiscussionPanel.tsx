@@ -1,16 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowsOutSimple,
-  ArrowsInSimple,
-  CaretDown,
-  PaperPlaneRight,
-  PencilSimple,
-  Stop,
-  Trash,
-  WarningCircle,
-  X,
-  Quotes,
-} from '@phosphor-icons/react';
 import { highlightSummary } from './highlight';
 import { normalizeCollaborationVisibleText, parseCollaborationMarkdown } from '../collaboration/markdown';
 import type { CollaborationInlineSpan } from '../collaboration/markdown';
@@ -18,10 +6,26 @@ import { parseCollaborationRichOutput, resolveCollaborationEmoji } from '../coll
 import TokenImg from '../../components/os/TokenImg';
 import type { Emoji, EmojiCategory } from '../../types';
 import type { ReadingDiscussionMessage, ReadingMessageReference } from './types';
-import type { ReadingTheme } from './theme';
+import type { ReadingTheme, ReadingThemeMode } from './theme';
+import {
+  BurnAshIcon,
+  CaretDownRuneIcon,
+  CloseRuneIcon,
+  CollapseScrollIcon,
+  CompassStarIcon,
+  CornerFiligree,
+  ExpandScrollIcon,
+  MindStarIcon,
+  QuillIcon,
+  QuotesFiligreeIcon,
+  SendWaxIcon,
+  StopRuneIcon,
+  WarningSigilIcon,
+} from './GrimoireIcons';
+import './grimoire.css';
 
 /**
- * 共读室 · 讨论面板。
+ * 共读室 · 夹页手札讨论面板（复古信笺 / 批注手札风格）。
  *
  * ## 为什么是独立组件，不写进 ReadingView
  *
@@ -38,17 +42,10 @@ import type { ReadingTheme } from './theme';
  * 阅读页在正文上挂了 touchstart / touchmove / touchend（翻页 + 长按划线）。
  * 面板盖在上面，里面的滑动和长按**绝不能冒泡过去**，否则在聊天记录里
  * 往上滑会翻页、按久一点会弹出划线小条。所以根节点上把这三个事件都停住。
- *
- * ## Markdown 复用协同那套解析器
- *
- * 项目里**没有装 Markdown 库**（package.json 里没有 marked / react-markdown），
- * 协同是自己手写的一个小解析器。这里复用它，所以支持到粗体、斜体、
- * 行内代码、链接、列表、引用、代码块、分割线，**没有表格**。
- * 想要表格得先让久同意装依赖。
  */
 
 /** 半屏占多宽。久要的是「盖住右半边」，留一点让她看见底下还是正文。 */
-const HALF_WIDTH = '56%';
+const HALF_WIDTH = '58%';
 
 /** 气泡上长按多久算长按。和阅读页正文那边一致，手感统一。 */
 const BUBBLE_LONG_PRESS_MS = 400;
@@ -62,6 +59,8 @@ export interface ReadingDiscussionPanelProps {
   windowName: string;
   /** 当前主题那一套颜色。由阅读页算好传进来，面板不自己读 localStorage。 */
   theme: ReadingTheme;
+  /** 当前日/夜模式（可选，默认按日间处理）。 */
+  themeMode?: ReadingThemeMode;
   messages: ReadingDiscussionMessage[];
   /**
    * 输入框上方那块引用。
@@ -73,7 +72,7 @@ export interface ReadingDiscussionPanelProps {
   pendingQuote?: ReadingMessageReference;
   /** 正在等角色回话。这一轮的增量在 `streamingText` 里。 */
   sending: boolean;
-  /** 流式增量。空串表示还没开口（显示「正在想」）。 */
+  /** 流式增量。空串表示还没开口（显示羽毛笔轻摇书写动效）。 */
   streamingText: string;
   /** 上一轮失败的原因。**失败不删用户消息**，只在底部挂这条提示。 */
   errorText?: string;
@@ -116,20 +115,20 @@ const QuoteCard: React.FC<{
   theme: ReadingTheme;
 }> = ({ reference, tone, theme }) => (
   <div
-    className="mb-1.5 rounded-lg border-l-[3px] px-2 py-1.5"
+    className="mb-1.5 rounded-[5px] border-l-[2.5px] px-2 py-1.5"
     style={tone === 'user'
-      ? { borderColor: theme.quoteInUserBorder, backgroundColor: 'rgba(0, 0, 0, 0.1)' }
+      ? { borderColor: 'rgba(236, 202, 134, 0.72)', backgroundColor: 'rgba(0, 0, 0, 0.16)' }
       : { borderColor: theme.quoteInCharBorder, backgroundColor: theme.quoteInCharBg }}
   >
     <p
-      className="mb-0.5 text-[9px]"
-      style={{ color: tone === 'user' ? 'rgba(254, 243, 199, 0.9)' : theme.sheetMutedInk }}
+      className="rr-serif mb-0.5 text-[9.5px]"
+      style={{ color: tone === 'user' ? 'rgba(246, 224, 178, 0.88)' : theme.sheetMutedInk }}
     >
       《{reference.bookTitle}》· {reference.chapterTitle}
     </p>
     <p
       className="line-clamp-3 text-[11px] leading-relaxed"
-      style={{ color: tone === 'user' ? 'rgba(255, 251, 235, 0.95)' : theme.sheetInk }}
+      style={{ color: tone === 'user' ? 'rgba(255, 248, 232, 0.96)' : theme.sheetInk }}
     >
       {highlightSummary(reference.quote, 120)}
     </p>
@@ -173,7 +172,7 @@ const MarkdownView: React.FC<{ content: string }> = ({ content }) => (
       }
       if (block.type === 'heading') {
         return (
-          <div key={key} role="heading" aria-level={block.level} className="mb-1 mt-0.5 text-[1.08em] font-semibold leading-snug">
+          <div key={key} role="heading" aria-level={block.level} className="rr-serif mb-1 mt-0.5 text-[1.08em] font-semibold leading-snug">
             <InlineSpans spans={block.spans} />
           </div>
         );
@@ -237,25 +236,36 @@ const EmojiCard: React.FC<{ name: string; emoji?: Emoji }> = ({ name, emoji }) =
     )
 );
 
-/** 思考链折叠块。默认收起——它是心象，不是说出口的话。 */
-const ThinkingBlock: React.FC<{ chain: string; theme: ReadingTheme }> = ({ chain, theme }) => {
+/** 思考链折叠块（心象星眸线性图标，去 Emoji）。默认收起——它是心象，不是说出口的话。 */
+const ThinkingBlock: React.FC<{ chain: string; theme: ReadingTheme; isNight: boolean }> = ({
+  chain,
+  theme,
+  isNight,
+}) => {
   const [expanded, setExpanded] = useState(false);
   const text = chain.trim();
   if (!text) return null;
+  const accent = isNight ? '#d6b26f' : '#9c6e2e';
   return (
     <div
-      className="mb-1.5 overflow-hidden rounded-lg border"
-      style={{ borderColor: theme.bubbleRing, backgroundColor: theme.reasoningBg }}
+      className="mb-1.5 overflow-hidden rounded-[6px] border"
+      style={{
+        borderColor: isNight ? 'rgba(208, 172, 104, 0.25)' : 'rgba(154, 118, 68, 0.30)',
+        backgroundColor: theme.reasoningBg,
+      }}
     >
       <button
+        type="button"
         onClick={() => setExpanded(value => !value)}
         aria-expanded={expanded}
         className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left"
       >
-        <span className="text-[11px]">💭</span>
-        <span className="flex-1 text-[9px] font-semibold tracking-wider" style={{ color: theme.sheetMutedInk }}>心象</span>
-        <CaretDown
-          size={11}
+        <MindStarIcon size={12} style={{ color: accent }} />
+        <span className="rr-serif flex-1 text-[9.5px] font-semibold tracking-wider" style={{ color: theme.sheetMutedInk }}>
+          心象
+        </span>
+        <CaretDownRuneIcon
+          size={10}
           className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
           style={{ color: theme.sheetFaintInk }}
         />
@@ -277,6 +287,7 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
   charName,
   windowName,
   theme,
+  themeMode = 'day',
   messages,
   pendingQuote,
   sending,
@@ -303,6 +314,10 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
     timer: null,
     origin: null,
   });
+
+  const isNight = themeMode === 'night';
+  const goldHairline = isNight ? 'rgba(208, 172, 104, 0.25)' : 'rgba(154, 118, 68, 0.30)';
+  const goldAccent = isNight ? '#d8b46d' : '#9c6e2e';
 
   useEffect(() => () => {
     if (longPressRef.current.timer !== null) window.clearTimeout(longPressRef.current.timer);
@@ -364,10 +379,6 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
   }, []);
 
   // ——— 气泡长按 ———
-  //
-  // 长按弹菜单，滑动超过容差就作罢。聊天记录区本身要能上下滑，
-  // 所以不能把长按做成「按下就弹」。
-
   const clearLongPress = useCallback(() => {
     if (longPressRef.current.timer !== null) {
       window.clearTimeout(longPressRef.current.timer);
@@ -408,296 +419,379 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
   }, [clearLongPress]);
 
   return (
-    <div
-      className="absolute inset-y-0 right-0 z-40 flex flex-col shadow-[-8px_0_30px_rgba(0,0,0,0.18)] transition-[transform,width] duration-200 ease-out"
-      style={{
-        width: full ? '100%' : HALF_WIDTH,
-        transform: open ? 'translateX(0)' : 'translateX(105%)',
-        pointerEvents: open ? 'auto' : 'none',
-        paddingTop: 'var(--safe-top)',
-        backgroundColor: theme.sheetBg,
-      }}
-      onTouchStart={stopTouch}
-      onTouchMove={stopTouch}
-      onTouchEnd={stopTouch}
-      onClick={event => event.stopPropagation()}
-    >
-      {/* 标题栏：谁、哪个窗口、半屏/全屏、关闭。 */}
-      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-2.5" style={{ borderColor: theme.divider }}>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[12px] font-semibold" style={{ color: theme.sheetInk }}>{charName}</span>
-          <span className="block truncate text-[10px]" style={{ color: theme.sheetFaintInk }}>
-            {sending ? '正在回话…' : windowName}
-          </span>
-        </span>
-        <button
-          onClick={() => setFull(previous => !previous)}
-          className="shrink-0 rounded-lg p-1.5 transition active:scale-90"
-          style={{ backgroundColor: theme.chipBg, color: theme.chipInk }}
-          aria-label={full ? '收回半屏' : '展开全屏'}
-        >
-          {full ? <ArrowsInSimple size={14} weight="bold" /> : <ArrowsOutSimple size={14} weight="bold" />}
-        </button>
-        <button
-          onClick={onClose}
-          className="shrink-0 rounded-lg p-1.5 transition active:scale-90"
-          style={{ backgroundColor: theme.chipBg, color: theme.chipInk }}
-          aria-label="关闭讨论"
-        >
-          <X size={14} weight="bold" />
-        </button>
-      </div>
+    <>
+      {/* 柔和的背景压暗衬托层（纯视觉不拦截原正文触控语义） */}
+      <div
+        className="pointer-events-none absolute inset-0 z-30 transition-opacity duration-300"
+        style={{
+          opacity: open ? 1 : 0,
+          background: isNight
+            ? 'linear-gradient(90deg, rgba(6, 4, 2, 0.25) 0%, rgba(6, 4, 2, 0.52) 100%)'
+            : 'linear-gradient(90deg, rgba(24, 15, 7, 0.10) 0%, rgba(24, 15, 7, 0.28) 100%)',
+        }}
+        aria-hidden="true"
+      />
 
-      {/* 聊天记录。独立滚动区域。 */}
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto no-scrollbar px-3 py-3">
-        {messages.length === 0 && !sending ? (
-          <p className="px-1 py-6 text-[11px] leading-relaxed" style={{ color: theme.sheetFaintInk }}>
-            还没有讨论。在正文里长按划线，选「问{charName}」，
-            划的那段会出现在下面的输入框上方。
-          </p>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {messages.map(message => {
-              // 角色那条要把 [[SEND_EMOJI]] 从正文里切出来单独渲染，
-              // 否则标签会原样显示成一行字。用户自己写的话不解析。
-              const rich = message.role === 'assistant'
-                ? parseCollaborationRichOutput(message.content)
-                : null;
-              return (
-                <div
-                  key={message.id}
-                  className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                >
+      {/* 从书页间滑出的「夹页信笺 / 批注手札」 */}
+      <div
+        className={`absolute inset-y-0 right-0 z-40 flex flex-col border-l ${
+          isNight ? 'rr-slip-paper-night' : 'rr-slip-paper-day'
+        }`}
+        style={{
+          width: full ? '100%' : HALF_WIDTH,
+          transform: open ? 'translateX(0)' : 'translateX(106%)',
+          pointerEvents: open ? 'auto' : 'none',
+          paddingTop: 'var(--safe-top)',
+          borderColor: goldHairline,
+          transition: 'transform 340ms cubic-bezier(0.22, 1.16, 0.36, 1), width 280ms cubic-bezier(0.22, 1.1, 0.36, 1)',
+        }}
+        onTouchStart={stopTouch}
+        onTouchMove={stopTouch}
+        onTouchEnd={stopTouch}
+        onClick={event => event.stopPropagation()}
+      >
+        {/* 夹页手札标题栏：谁、哪个窗口、半屏/全屏、关闭。 */}
+        <div
+          className="relative flex shrink-0 items-center gap-2 border-b px-3 py-2.5"
+          style={{ borderColor: goldHairline }}
+        >
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1">
+              <CompassStarIcon size={9} className="shrink-0" style={{ color: goldAccent }} />
+              <span className="rr-serif block truncate text-[12.5px] font-bold tracking-wide" style={{ color: theme.sheetInk }}>
+                {charName}
+              </span>
+            </span>
+            <span className="block truncate text-[10px]" style={{ color: theme.sheetFaintInk }}>
+              {sending ? '正在执笔落墨…' : windowName}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setFull(previous => !previous)}
+            className="shrink-0 rounded-[5px] border p-1.5 transition active:scale-90"
+            style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
+            aria-label={full ? '收回半屏' : '展开全屏'}
+          >
+            {full ? <CollapseScrollIcon size={13} /> : <ExpandScrollIcon size={13} />}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="shrink-0 rounded-[5px] border p-1.5 transition active:scale-90"
+            style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
+            aria-label="关闭讨论"
+          >
+            <CloseRuneIcon size={13} />
+          </button>
+        </div>
+
+        {/* 聊天记录。独立滚动区域。 */}
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto no-scrollbar px-3 py-3">
+          {messages.length === 0 && !sending ? (
+            <div
+              className="rounded-[6px] border border-dashed px-3 py-5 text-center"
+              style={{ borderColor: goldHairline }}
+            >
+              <QuillIcon size={18} className="mx-auto mb-2 opacity-60" style={{ color: goldAccent }} />
+              <p className="rr-serif text-[11px] leading-relaxed" style={{ color: theme.sheetMutedInk }}>
+                这页手札尚未落笔。在正文里长按划线，选「问{charName}」，
+                划下的句子会夹在下方信笺上。
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {messages.map(message => {
+                // 角色那条要把 [[SEND_EMOJI]] 从正文里切出来单独渲染，
+                // 否则标签会原样显示成一行字。用户自己写的话不解析。
+                const rich = message.role === 'assistant'
+                  ? parseCollaborationRichOutput(message.content)
+                  : null;
+                const isUser = message.role === 'user';
+                return (
                   <div
-                    onTouchStart={event => handleBubbleTouchStart(event, message)}
-                    onTouchMove={handleBubbleTouchMove}
-                    onTouchEnd={handleBubbleTouchEnd}
-                    onTouchCancel={handleBubbleTouchEnd}
-                    className="max-w-[88%] select-none rounded-2xl px-3 py-2 transition"
+                    key={message.id}
+                    className={`rr-bubble-spring flex ${isUser ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      onTouchStart={event => handleBubbleTouchStart(event, message)}
+                      onTouchMove={handleBubbleTouchMove}
+                      onTouchEnd={handleBubbleTouchEnd}
+                      onTouchCancel={handleBubbleTouchEnd}
+                      className={`max-w-[89%] select-none px-3 py-2 transition ${
+                        isUser
+                          ? 'rounded-[10px] rounded-tr-[3px]'
+                          : 'rounded-[10px] rounded-tl-[3px]'
+                      }`}
+                      style={{
+                        ...(isUser
+                          ? {
+                            background: isNight
+                              ? 'linear-gradient(160deg, #5e3124 0%, #452218 100%)'
+                              : 'linear-gradient(160deg, #6b2a20 0%, #4f1d16 100%)',
+                            color: '#f8ecd4',
+                          }
+                          : {
+                            backgroundColor: isNight ? 'rgba(46, 39, 34, 0.92)' : 'rgba(255, 251, 242, 0.88)',
+                            color: theme.bubbleInk,
+                          }),
+                        boxShadow: actionMessage?.id === message.id
+                          ? `0 0 0 2px ${theme.focusRing}`
+                          : isUser
+                            ? '0 3px 10px rgba(34, 14, 8, 0.22), inset 0 0 0 1px rgba(226, 188, 118, 0.32)'
+                            : `0 2px 8px rgba(38, 24, 10, 0.08), inset 0 0 0 1px ${goldHairline}`,
+                      }}
+                    >
+                      {message.reference && (
+                        <QuoteCard reference={message.reference} tone={message.role} theme={theme} />
+                      )}
+                      {message.thinkingChain && (
+                        <ThinkingBlock chain={message.thinkingChain} theme={theme} isNight={isNight} />
+                      )}
+                      {message.role === 'assistant' ? (
+                        <>
+                          {rich!.text && <MarkdownView content={rich!.text} />}
+                          {rich!.emojiNames.map((name, index) => (
+                            <EmojiCard
+                              key={`${name}-${index}`}
+                              name={name}
+                              emoji={resolveCollaborationEmoji(name, emojis, emojiCategories)}
+                            />
+                          ))}
+                        </>
+                      ) : (
+                        message.content && (
+                          <p className="whitespace-pre-wrap text-[12px] leading-relaxed">{message.content}</p>
+                        )
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/*
+                这一轮正在来的回复：
+                - 还没开口时：小羽毛笔轻摇书写 + 金色星尘闪烁微动效；
+                - 流式文字到达时：正常渲染并切掉半截表情标签。
+              */}
+              {sending && (
+                <div className="rr-bubble-spring flex justify-start">
+                  <div
+                    className="max-w-[89%] rounded-[10px] rounded-tl-[3px] px-3 py-2"
                     style={{
-                      ...(message.role === 'user'
-                        ? { backgroundColor: theme.primaryBg, color: theme.primaryInk }
-                        : { backgroundColor: theme.bubbleBg, color: theme.bubbleInk }),
-                      boxShadow: actionMessage?.id === message.id
-                        ? `0 0 0 2px ${theme.focusRing}`
-                        : message.role === 'user'
-                          ? undefined
-                          : `0 0 0 1px ${theme.bubbleRing}`,
+                      backgroundColor: isNight ? 'rgba(46, 39, 34, 0.92)' : 'rgba(255, 251, 242, 0.88)',
+                      color: theme.bubbleInk,
+                      boxShadow: `0 2px 8px rgba(38, 24, 10, 0.08), inset 0 0 0 1px ${goldHairline}`,
                     }}
                   >
-                    {message.reference && (
-                      <QuoteCard reference={message.reference} tone={message.role} theme={theme} />
-                    )}
-                    {message.thinkingChain && <ThinkingBlock chain={message.thinkingChain} theme={theme} />}
-                    {message.role === 'assistant' ? (
-                      <>
-                        {rich!.text && <MarkdownView content={rich!.text} />}
-                        {rich!.emojiNames.map((name, index) => (
-                          <EmojiCard
-                            key={`${name}-${index}`}
-                            name={name}
-                            emoji={resolveCollaborationEmoji(name, emojis, emojiCategories)}
-                          />
-                        ))}
-                      </>
-                    ) : (
-                      message.content && (
-                        <p className="whitespace-pre-wrap text-[12px] leading-relaxed">{message.content}</p>
-                      )
-                    )}
+                    {streamingText
+                      ? (() => {
+                        const rich = parseCollaborationRichOutput(streamingText);
+                        return rich.text
+                          ? <MarkdownView content={rich.text} />
+                          : <span className="text-[11px]" style={{ color: theme.sheetFaintInk }}>（表情包）</span>;
+                      })()
+                      : (
+                        <div className="flex items-center gap-2 py-0.5">
+                          <span className="rr-quill-writing inline-flex" style={{ color: goldAccent }}>
+                            <QuillIcon size={14} />
+                          </span>
+                          <span className="rr-serif text-[10.5px] tracking-wide" style={{ color: theme.sheetMutedInk }}>
+                            执笔思索中
+                          </span>
+                          <span className="flex items-center gap-1" aria-hidden="true">
+                            <span className="rr-stardust-dot rr-stardust-dot--1 h-1 w-1 rotate-45" style={{ backgroundColor: goldAccent }} />
+                            <span className="rr-stardust-dot rr-stardust-dot--2 h-1.5 w-1.5 rotate-45" style={{ backgroundColor: goldAccent }} />
+                            <span className="rr-stardust-dot rr-stardust-dot--3 h-1 w-1 rotate-45" style={{ backgroundColor: goldAccent }} />
+                          </span>
+                        </div>
+                      )}
                   </div>
                 </div>
-              );
-            })}
-
-            {/*
-              这一轮正在来的回复。还没开口时显示三个点。
-              表情标签在流式途中也要切掉，不然半截的 [[SEND_EMOJI 会闪出来。
-              生成中只显示文字，表情等落定后那条消息再渲染。
-            */}
-            {sending && (
-              <div className="flex justify-start">
-                <div
-                  className="max-w-[88%] rounded-2xl px-3 py-2"
-                  style={{
-                    backgroundColor: theme.bubbleBg,
-                    color: theme.bubbleInk,
-                    boxShadow: `0 0 0 1px ${theme.bubbleRing}`,
-                  }}
-                >
-                  {streamingText
-                    ? (() => {
-                      const rich = parseCollaborationRichOutput(streamingText);
-                      return rich.text
-                        ? <MarkdownView content={rich.text} />
-                        : <span className="text-[11px]" style={{ color: theme.sheetFaintInk }}>（表情包）</span>;
-                    })()
-                    : (
-                      <span className="flex items-center gap-1 py-0.5">
-                        {[0, 1, 2].map(index => (
-                          <span
-                            key={index}
-                            className="h-1.5 w-1.5 animate-pulse rounded-full"
-                            style={{ animationDelay: `${index * 160}ms`, backgroundColor: theme.typingInk }}
-                          />
-                        ))}
-                      </span>
-                    )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/*
-        输入区固定在底部。
-        `--keyboard-inset` 是项目里统一的键盘避让量（utils/iosStandalone.ts 设的），
-        不加这一条键盘弹起来会把输入框压到屏幕外面。
-      */}
-      <div
-        className="shrink-0 border-t px-3 pt-2.5"
-        style={{ paddingBottom: 'calc(var(--safe-bottom) + var(--keyboard-inset, 0px) + 10px)', borderColor: theme.divider }}
-      >
-        {/* 失败提示。用户那条消息还在上面，没有被删掉。 */}
-        {errorText && (
-          <div
-            className="mb-2 flex items-start gap-1.5 rounded-xl px-2.5 py-2"
-            style={{ backgroundColor: theme.errorBg, boxShadow: `0 0 0 1px ${theme.errorRing}` }}
-          >
-            <WarningCircle size={13} weight="fill" className="mt-0.5 shrink-0" style={{ color: theme.errorInk }} />
-            <span className="min-w-0 flex-1 text-[10px] leading-relaxed" style={{ color: theme.errorInk }}>
-              {errorText}
-              <span className="mt-0.5 block" style={{ color: theme.errorFaintInk }}>你刚才那条已经存下来了，没有丢。</span>
-            </span>
-            <button
-              onClick={onDismissError}
-              className="shrink-0 rounded-md p-1 transition active:scale-90"
-              style={{ backgroundColor: theme.errorRing }}
-              aria-label="收起这条提示"
-            >
-              <X size={11} weight="bold" style={{ color: theme.errorInk }} />
-            </button>
-          </div>
-        )}
-
-        {/* 待发送的引用，在输入框**上方**。久定的顺序：先引用，再写感想。 */}
-        {pendingQuote && (
-          <div
-            className="mb-2 flex items-start gap-2 rounded-xl px-2.5 py-2"
-            style={{ backgroundColor: theme.quoteBg, boxShadow: `0 0 0 1px ${theme.quoteRing}` }}
-          >
-            <Quotes size={13} weight="fill" className="mt-0.5 shrink-0" style={{ color: theme.quoteIconInk }} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[9px]" style={{ color: theme.sheetMutedInk }}>
-                《{pendingQuote.bookTitle}》· {pendingQuote.chapterTitle}
-              </span>
-              <span className="mt-0.5 block line-clamp-3 text-[11px] leading-relaxed" style={{ color: theme.sheetInk }}>
-                {highlightSummary(pendingQuote.quote, 140)}
-              </span>
-            </span>
-            <button
-              onClick={onClearQuote}
-              className="shrink-0 rounded-md p-1 transition active:scale-90"
-              style={{ backgroundColor: theme.quoteCloseBg }}
-              aria-label="去掉这段引用"
-            >
-              <X size={11} weight="bold" style={{ color: theme.quoteCloseInk }} />
-            </button>
-          </div>
-        )}
-
-        <div className="flex items-end gap-2">
-          <textarea
-            value={draft}
-            onChange={event => setDraft(event.target.value)}
-            rows={2}
-            placeholder={pendingQuote ? '写点什么，或者直接发这段引用' : `和${charName}说点什么`}
-            className="max-h-28 min-h-[44px] flex-1 resize-none rounded-xl px-2.5 py-2 text-[12px] leading-relaxed outline-none"
-            style={{
-              backgroundColor: theme.inputBg,
-              color: theme.inputInk,
-              boxShadow: `0 0 0 1px ${theme.inputRing}`,
-            }}
-          />
-          {sending ? (
-            <button
-              onClick={onStop}
-              className="mb-0.5 shrink-0 rounded-xl p-2.5 transition active:scale-90"
-              style={{ backgroundColor: theme.dangerBg, color: theme.dangerInk }}
-              aria-label="停止生成"
-            >
-              <Stop size={15} weight="fill" />
-            </button>
-          ) : (
-            <button
-              onClick={handleSend}
-              disabled={!canSend}
-              className="mb-0.5 shrink-0 rounded-xl p-2.5 transition active:scale-90 disabled:opacity-35"
-              style={{ backgroundColor: theme.primaryBg, color: theme.primaryInk }}
-              aria-label="发送"
-            >
-              <PaperPlaneRight size={15} weight="fill" />
-            </button>
+              )}
+            </div>
           )}
         </div>
-      </div>
 
-      {/*
-        长按某条消息后的操作菜单。
-        自己那条可以收回来重编辑；角色那条只能删（它说过的话没法替它改）。
-      */}
-      {actionMessage && (
-        <div className="absolute inset-0 z-50" onClick={() => setActionMessage(null)}>
-          <div className="absolute inset-0 bg-black/30" />
-          <div
-            className="absolute bottom-0 left-0 right-0 rounded-t-2xl px-3 pt-3 shadow-[0_-8px_30px_rgba(0,0,0,0.2)]"
-            onClick={event => event.stopPropagation()}
-            style={{ paddingBottom: 'calc(var(--safe-bottom) + 12px)', backgroundColor: theme.sheetBg }}
-          >
-            <p className="mb-1 text-[10px]" style={{ color: theme.sheetMutedInk }}>
-              {actionMessage.role === 'user' ? '你说的这条' : `${charName}说的这条`}
-            </p>
-            <p className="mb-3 line-clamp-2 text-[11px] leading-relaxed" style={{ color: theme.sheetInk }}>
-              {actionMessage.content.replace(/\s+/g, ' ').trim()
-                || (actionMessage.reference ? `［引用］${actionMessage.reference.quote}` : '（空消息）')}
-            </p>
-
-            {actionMessage.role === 'user' && (
+        {/*
+          输入区固定在底部。
+          `--keyboard-inset` 是项目里统一的键盘避让量（utils/iosStandalone.ts 设的），
+          不加这一条键盘弹起来会把输入框压到屏幕外面。
+        */}
+        <div
+          className="shrink-0 border-t px-3 pt-2.5"
+          style={{
+            paddingBottom: 'calc(var(--safe-bottom) + var(--keyboard-inset, 0px) + 10px)',
+            borderColor: goldHairline,
+          }}
+        >
+          {/* 失败提示。用户那条消息还在上面，没有被删掉。 */}
+          {errorText && (
+            <div
+              className="rr-bubble-spring mb-2 flex items-start gap-1.5 rounded-[6px] px-2.5 py-2"
+              style={{ backgroundColor: theme.errorBg, boxShadow: `0 0 0 1px ${theme.errorRing}` }}
+            >
+              <WarningSigilIcon size={13} className="mt-0.5 shrink-0" style={{ color: theme.errorInk }} />
+              <span className="min-w-0 flex-1 text-[10px] leading-relaxed" style={{ color: theme.errorInk }}>
+                {errorText}
+                <span className="mt-0.5 block" style={{ color: theme.errorFaintInk }}>你刚才那条已经存下来了，没有丢。</span>
+              </span>
               <button
-                onClick={() => { onEditMessage(actionMessage); setActionMessage(null); }}
-                className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-[13px] transition active:scale-95"
-                style={{ backgroundColor: theme.primaryBg, color: theme.primaryInk }}
+                type="button"
+                onClick={onDismissError}
+                className="shrink-0 rounded-[4px] p-1 transition active:scale-90"
+                style={{ backgroundColor: theme.errorRing }}
+                aria-label="收起这条提示"
               >
-                <PencilSimple size={15} weight="bold" /> 收回来改
-              </button>
-            )}
-
-            <div className="flex gap-2">
-              <button
-                onClick={() => { onDeleteMessage(actionMessage.id); setActionMessage(null); }}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-[13px] transition active:scale-95"
-                style={{ backgroundColor: theme.dangerBg, color: theme.dangerInk }}
-              >
-                <Trash size={15} weight="bold" />
-                {actionMessage.role === 'assistant' && actionMessage.thinkingChain ? '删掉（连心象）' : '删掉这条'}
-              </button>
-              <button
-                onClick={() => setActionMessage(null)}
-                className="rounded-xl px-4 py-2.5 text-[13px] transition active:scale-95"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk }}
-              >
-                取消
+                <CloseRuneIcon size={11} style={{ color: theme.errorInk }} />
               </button>
             </div>
+          )}
 
-            <p className="mt-2 px-0.5 text-[9px] leading-relaxed" style={{ color: theme.sheetFaintInk }}>
-              删掉之后，下一轮发给{charName}的历史里也不会再有这条。
-            </p>
+          {/* 待发送的引用，在输入框**上方**。久定的顺序：先引用，再写感想。 */}
+          {pendingQuote && (
+            <div
+              className="rr-bubble-spring mb-2 flex items-start gap-2 rounded-[6px] border-l-[2.5px] px-2.5 py-2"
+              style={{
+                backgroundColor: theme.quoteBg,
+                borderLeftColor: goldAccent,
+                boxShadow: `0 0 0 1px ${theme.quoteRing}`,
+              }}
+            >
+              <QuotesFiligreeIcon size={13} className="mt-0.5 shrink-0" style={{ color: theme.quoteIconInk }} />
+              <span className="min-w-0 flex-1">
+                <span className="rr-serif block truncate text-[9.5px]" style={{ color: theme.sheetMutedInk }}>
+                  《{pendingQuote.bookTitle}》· {pendingQuote.chapterTitle}
+                </span>
+                <span className="mt-0.5 block line-clamp-3 text-[11px] leading-relaxed" style={{ color: theme.sheetInk }}>
+                  {highlightSummary(pendingQuote.quote, 140)}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={onClearQuote}
+                className="shrink-0 rounded-[4px] p-1 transition active:scale-90"
+                style={{ backgroundColor: theme.quoteCloseBg }}
+                aria-label="去掉这段引用"
+              >
+                <CloseRuneIcon size={11} style={{ color: theme.quoteCloseInk }} />
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-end gap-2">
+            <textarea
+              value={draft}
+              onChange={event => setDraft(event.target.value)}
+              rows={2}
+              placeholder={pendingQuote ? '写下感想，或直接寄出这段摘录' : `提笔与${charName}共议…`}
+              className="max-h-28 min-h-[44px] flex-1 resize-none rounded-[6px] px-2.5 py-2 text-[12px] leading-relaxed outline-none"
+              style={{
+                backgroundColor: isNight ? 'rgba(42, 36, 32, 0.92)' : 'rgba(255, 251, 242, 0.92)',
+                color: theme.inputInk,
+                boxShadow: `inset 0 0 0 1px ${goldHairline}`,
+              }}
+            />
+            {sending ? (
+              <button
+                type="button"
+                onClick={onStop}
+                className="mb-0.5 shrink-0 rounded-[6px] border p-2.5 transition active:scale-90"
+                style={{
+                  backgroundColor: theme.dangerBg,
+                  color: theme.dangerInk,
+                  borderColor: isNight ? 'rgba(248, 113, 113, 0.3)' : 'rgba(185, 28, 28, 0.25)',
+                }}
+                aria-label="停止生成"
+              >
+                <StopRuneIcon size={14} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSend}
+                disabled={!canSend}
+                className="mb-0.5 shrink-0 rounded-[6px] border border-[#c99e52]/60 bg-gradient-to-b from-[#822a22] to-[#5e1c16] p-2.5 text-[#f7e7c5] shadow-sm transition active:scale-90 disabled:opacity-35"
+                aria-label="发送"
+              >
+                <SendWaxIcon size={14} />
+              </button>
+            )}
           </div>
         </div>
-      )}
-    </div>
+
+        {/*
+          长按某条消息后的操作菜单。
+          自己那条可以收回来重编辑；角色那条只能删（它说过的话没法替它改）。
+        */}
+        {actionMessage && (
+          <div className="absolute inset-0 z-50" onClick={() => setActionMessage(null)}>
+            <div className="absolute inset-0 bg-[#0b0704]/38 backdrop-blur-[1px]" />
+            <div
+              className={`rr-sheet-spring absolute bottom-0 left-0 right-0 rounded-t-[14px] border-t px-3.5 pt-3.5 ${
+                isNight ? '' : 'rr-parchment-soft'
+              }`}
+              onClick={event => event.stopPropagation()}
+              style={{
+                paddingBottom: 'calc(var(--safe-bottom) + 12px)',
+                backgroundColor: isNight ? '#221c18' : theme.sheetBg,
+                borderColor: goldHairline,
+                boxShadow: '0 -10px 30px rgba(0, 0, 0, 0.35)',
+              }}
+            >
+              <CornerFiligree corner="tl" size={11} className="pointer-events-none absolute left-2 top-2 opacity-60" style={{ color: goldAccent }} />
+              <CornerFiligree corner="tr" size={11} className="pointer-events-none absolute right-2 top-2 opacity-60" style={{ color: goldAccent }} />
+
+              <p className="rr-serif mb-1 text-[10.5px]" style={{ color: theme.sheetMutedInk }}>
+                {actionMessage.role === 'user' ? '你落笔的这条' : `${charName}落笔的这条`}
+              </p>
+              <p className="mb-3 line-clamp-2 text-[11.5px] leading-relaxed" style={{ color: theme.sheetInk }}>
+                {actionMessage.content.replace(/\s+/g, ' ').trim()
+                  || (actionMessage.reference ? `［引用］${actionMessage.reference.quote}` : '（空消息）')}
+              </p>
+
+              {actionMessage.role === 'user' && (
+                <button
+                  type="button"
+                  onClick={() => { onEditMessage(actionMessage); setActionMessage(null); }}
+                  className="rr-serif mb-2 flex w-full items-center justify-center gap-1.5 rounded-[6px] border border-[#c99e52]/60 bg-gradient-to-b from-[#4a3220] to-[#312014] py-2.5 text-[13px] font-medium text-[#f5e3be] transition active:scale-95"
+                >
+                  <QuillIcon size={14} /> 收回来改
+                </button>
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => { onDeleteMessage(actionMessage.id); setActionMessage(null); }}
+                  className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border py-2.5 text-[13px] transition active:scale-95"
+                  style={{
+                    backgroundColor: theme.dangerBg,
+                    color: theme.dangerInk,
+                    borderColor: isNight ? 'rgba(248, 113, 113, 0.25)' : 'rgba(185, 28, 28, 0.2)',
+                  }}
+                >
+                  <BurnAshIcon size={14} />
+                  {actionMessage.role === 'assistant' && actionMessage.thinkingChain ? '删掉（连心象）' : '删掉这条'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActionMessage(null)}
+                  className="rr-serif rounded-[6px] border px-4 py-2.5 text-[13px] transition active:scale-95"
+                  style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
+                >
+                  取消
+                </button>
+              </div>
+
+              <p className="mt-2 px-0.5 text-[9.5px] leading-relaxed" style={{ color: theme.sheetFaintInk }}>
+                删掉之后，下一轮发给{charName}的历史里也不会再有这条。
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
   );
 };
 

@@ -130,6 +130,9 @@ const ReadingRoomApp: React.FC = () => {
   const [highlights, setHighlights] = useState<ReadingHighlight[]>([]);
   /** 长按书封弹出的操作面板。 */
   const [actionBook, setActionBook] = useState<ReadingBook | null>(null);
+  /** 从书架翻开一本书时的 3D 封面揭开纯视觉过渡（不影响正文排版测量）。 */
+  const [openingCover, setOpeningCover] = useState<{ book: ReadingBook; nonce: number } | null>(null);
+  const openingCoverTimerRef = useRef<number | null>(null);
 
   /**
    * 当前共读对象 + 讨论窗口。**应用级全局，不跟书绑定**（久定的）。
@@ -335,6 +338,12 @@ const ReadingRoomApp: React.FC = () => {
       setInitialOffset(progress?.offset || 0);
       setContent(text);
       setHighlights(marks);
+      if (openingCoverTimerRef.current !== null) window.clearTimeout(openingCoverTimerRef.current);
+      setOpeningCover({ book, nonce: Date.now() });
+      openingCoverTimerRef.current = window.setTimeout(() => {
+        setOpeningCover(null);
+        openingCoverTimerRef.current = null;
+      }, 430);
       setOpenBook(book);
       trackEvent('共读室打开书');
     } catch (error: any) {
@@ -927,38 +936,83 @@ const ReadingRoomApp: React.FC = () => {
 
   const discussionChar = characters.find(char => char.id === selection.charId);
 
+  useEffect(() => () => {
+    if (openingCoverTimerRef.current !== null) window.clearTimeout(openingCoverTimerRef.current);
+  }, []);
+
   // ——— 阅读 ———
   if (openBook) {
+    const openingPalette = openingCover ? coverPalette(openingCover.book.id) : null;
+    const openingCoverUrl = openingCover ? resolveCoverUrl(openingCover.book.coverUrl) : undefined;
     return (
-      <ReadingView
-        book={openBook}
-        content={content}
-        initialOffset={initialOffset}
-        fontSize={fontSize}
-        flipMode={flipMode}
-        themeMode={themeMode}
-        highlights={highlights}
-        discussionCharName={discussionChar?.name}
-        discussionWindowName={discussionWindow?.name}
-        discussionMessages={discussionMessages}
-        discussionSending={discussionSending}
-        discussionStreaming={discussionStreaming}
-        discussionError={discussionError}
-        onChangeFontSize={setFontSize}
-        onChangeFlipMode={setFlipMode}
-        onChangeThemeMode={setThemeMode}
-        onOffsetChange={offset => persistProgress(openBook.id, offset)}
-        onCreateHighlight={range => { void handleCreateHighlight(range); }}
-        onDeleteHighlight={id => { void handleDeleteHighlight(id); }}
-        onRecolorHighlight={(id, color) => { void handleRecolorHighlight(id, color); }}
-        onSendDiscussion={(text, reference, range) => { void handleSendDiscussion(text, reference, range); }}
-        onStopDiscussion={handleStopDiscussion}
-        onDismissDiscussionError={() => setDiscussionError(undefined)}
-        onDeleteDiscussionMessage={id => { void handleDeleteDiscussionMessage(id); }}
-        discussionEmojis={emojis}
-        discussionEmojiCategories={emojiCategories}
-        onExit={() => { setOpenBook(null); setContent(''); setHighlights([]); void refreshShelf(); }}
-      />
+      <div className="relative h-full w-full overflow-hidden">
+        <ReadingView
+          book={openBook}
+          content={content}
+          initialOffset={initialOffset}
+          fontSize={fontSize}
+          flipMode={flipMode}
+          themeMode={themeMode}
+          highlights={highlights}
+          discussionCharName={discussionChar?.name}
+          discussionWindowName={discussionWindow?.name}
+          discussionMessages={discussionMessages}
+          discussionSending={discussionSending}
+          discussionStreaming={discussionStreaming}
+          discussionError={discussionError}
+          onChangeFontSize={setFontSize}
+          onChangeFlipMode={setFlipMode}
+          onChangeThemeMode={setThemeMode}
+          onOffsetChange={offset => persistProgress(openBook.id, offset)}
+          onCreateHighlight={range => { void handleCreateHighlight(range); }}
+          onDeleteHighlight={id => { void handleDeleteHighlight(id); }}
+          onRecolorHighlight={(id, color) => { void handleRecolorHighlight(id, color); }}
+          onSendDiscussion={(text, reference, range) => { void handleSendDiscussion(text, reference, range); }}
+          onStopDiscussion={handleStopDiscussion}
+          onDismissDiscussionError={() => setDiscussionError(undefined)}
+          onDeleteDiscussionMessage={id => { void handleDeleteDiscussionMessage(id); }}
+          discussionEmojis={emojis}
+          discussionEmojiCategories={emojiCategories}
+          onExit={() => { setOpenBook(null); setOpeningCover(null); setContent(''); setHighlights([]); void refreshShelf(); }}
+        />
+
+        {/* 从书架点进阅读页的 3D 翻开封面衔接层（纯视觉覆幕，420ms 后自动卸载，绝不干扰分页测量） */}
+        {openingCover && openingPalette && (
+          <div
+            key={openingCover.nonce}
+            className="pointer-events-none absolute inset-0 z-50 overflow-hidden"
+            aria-hidden="true"
+          >
+            <div className="rr-book-open-veil absolute inset-0 bg-[#140d08]" />
+            <div
+              className="rr-book-open-leaf absolute inset-0 flex flex-col items-center justify-center px-10 text-center shadow-[12px_0_40px_rgba(0,0,0,0.65)]"
+              style={{ background: `linear-gradient(150deg, ${openingPalette.from}, ${openingPalette.to})` }}
+            >
+              {openingCoverUrl && (
+                <img
+                  src={openingCoverUrl}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-cover opacity-90"
+                />
+              )}
+              <span className="absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-black/45 via-black/20 to-transparent" />
+              <div className="pointer-events-none absolute inset-5 rounded-[4px] border border-[#e5c57f]/45" />
+              <CornerFiligree corner="tl" size={18} className="absolute left-7 top-7 text-[#e5c57f]/70" />
+              <CornerFiligree corner="tr" size={18} className="absolute right-7 top-7 text-[#e5c57f]/70" />
+              <CornerFiligree corner="bl" size={18} className="absolute bottom-7 left-7 text-[#e5c57f]/70" />
+              <CornerFiligree corner="br" size={18} className="absolute bottom-7 right-7 text-[#e5c57f]/70" />
+              {!openingCoverUrl && (
+                <div className="relative z-10">
+                  <CompassStarIcon size={20} className="mx-auto mb-3 opacity-80" style={{ color: openingPalette.ink }} />
+                  <p className="rr-serif text-[20px] font-bold tracking-wider" style={{ color: openingPalette.ink }}>
+                    {openingCover.book.title}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     );
   }
 

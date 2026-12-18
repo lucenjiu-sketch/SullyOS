@@ -316,7 +316,6 @@
 
 /* ——— 夹在书页顶端的暗红丝带书签（「新建窗口」） ——— */
 .rr-ribbon-bookmark {
-  position: relative;
   background: linear-gradient(180deg, #8e2d25 0%, #71201a 68%, #581713 100%);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 7px), 0 100%);
   box-shadow:
@@ -413,6 +412,257 @@
   animation: rrMemoryPulse 3s ease-in-out infinite;
 }
 
+/* ——— 共读设置魔法书顶檐：墨水/鎏金缓慢下滴动态 ——— */
+@keyframes rrInkDropFall {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scaleY(0.75);
+  }
+  22% {
+    opacity: 0.95;
+    transform: translateY(0px) scaleY(1.06);
+  }
+  58% {
+    opacity: 0.92;
+    transform: translateY(5px) scaleY(1.12);
+  }
+  84% {
+    opacity: 0.5;
+    transform: translateY(13px) scale(0.92, 1.18);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(17px) scale(0.72, 0.9);
+  }
+}
+
+.rr-ink-drop {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: rrInkDropFall 4.6s cubic-bezier(0.38, 0.04, 0.25, 1) infinite;
+}
+.rr-ink-drop--1 { animation-duration: 4.8s; animation-delay: 0s; }
+.rr-ink-drop--2 { animation-duration: 5.4s; animation-delay: 1.3s; }
+.rr-ink-drop--3 { animation-duration: 4.3s; animation-delay: 2.5s; }
+.rr-ink-drop--4 { animation-duration: 5.1s; animation-delay: 3.4s; }
+
+/* ——— 书架点进阅读页：3D 翻开精装书封过渡衔接 ——— */
+@keyframes rrBookOpenCoverSweep {
+  0% {
+    opacity: 1;
+    transform: perspective(1350px) rotateY(0deg);
+  }
+  72% {
+    opacity: 0.95;
+    transform: perspective(1350px) rotateY(-102deg);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(1350px) rotateY(-122deg);
+  }
+}
+
+@keyframes rrBookOpenVeilFade {
+  0% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.rr-book-open-veil {
+  animation: rrBookOpenVeilFade 420ms ease-out forwards;
+}
+
+.rr-book-open-leaf {
+  transform-origin: left center;
+  backface-visibility: hidden;
+  animation: rrBookOpenCoverSweep 420ms cubic-bezier(0.28, 0.08, 0.2, 1) forwards;
+}
+
+/* ——— 正文阅读页：棉纸纤维极淡肌理（不改变底色、不干扰阅读） ——— */
+.rr-reading-paper-grain-day {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23p)' opacity='0.36'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  mix-blend-mode: multiply;
+  opacity: 0.14;
+}
+
+.rr-reading-paper-grain-night {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='pn'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23pn)' opacity='0.26'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  mix-blend-mode: soft-light;
+  opacity: 0.13;
+}
+
+/* ——— 核心微交互：古董水彩墨迹划线 + 从左往右晕染涂抹 + 选中暖金微光 ——— */
+@keyframes rrWatercolorSpread {
+  0% {
+    background-size: 0% 100%, 0% 100%;
+  }
+  100% {
+    background-size: 100% 100%, 100% 100%;
+  }
+}
+
+@keyframes rrInkWarmBreath {
+  0%, 100% {
+    filter: drop-shadow(0 0 0 rgba(212, 166, 76, 0));
+    box-shadow: inset 0 -1px 0 rgba(212, 166, 76, 0.42), 0 0 4px rgba(212, 166, 76, 0.28);
+  }
+  50% {
+    filter: drop-shadow(0 0 3px rgba(226, 182, 92, 0.45));
+    box-shadow: inset 0 -1px 0 rgba(235, 194, 108, 0.78), 0 0 9px rgba(226, 182, 92, 0.5);
+  }
+}
+
+.rr-watercolor-ink {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  background-repeat: no-repeat, no-repeat;
+  background-position: left center, left center;
+  border-radius: 3px;
+  animation: rrWatercolorSpread 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rr-watercolor-ink--active {
+  animation: rrInkWarmBreath 2.1s ease-in-out infinite;
+  background-size: 100% 100%, 100% 100%;
+}
+
+/* ——— 侧边讨论书签把手：选中划线时的轻巧物理回弹跳动 ——— */
+@keyframes rrHandleSpringBounce {
+  0% {
+    transform: translateY(-50%) scale(1);
+  }
+  28% {
+    transform: translateY(-50%) translateX(-5px) scale(1.12);
+  }
+  58% {
+    transform: translateY(-50%) translateX(2px) scale(0.96);
+  }
+  80% {
+    transform: translateY(-50%) translateX(-1px) scale(1.03);
+  }
+  100% {
+    transform: translateY(-50%) scale(1);
+  }
+}
+
+.rr-handle-spring {
+  animation: rrHandleSpringBounce 560ms cubic-bezier(0.22, 1.45, 0.36, 1);
+}
+
+/* ——— 浮动暗金书签操作条 / 底部抽屉 / 侧栏 物理弹性入场 ——— */
+@keyframes rrSheetSpringUp {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rrDrawerSpringIn {
+  0% {
+    opacity: 0.25;
+    transform: translateX(28px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes rrBubbleSpringUp {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.rr-sheet-spring {
+  animation: rrSheetSpringUp 320ms cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+.rr-drawer-spring {
+  animation: rrDrawerSpringIn 300ms cubic-bezier(0.22, 1.18, 0.36, 1) both;
+}
+
+.rr-bubble-spring {
+  animation: rrBubbleSpringUp 300ms cubic-bezier(0.22, 1.26, 0.36, 1) both;
+}
+
+/* ——— 夹页手札讨论窗：小羽毛笔轻摇书写 + 金色星尘闪烁 Loading ——— */
+@keyframes rrQuillWriteSway {
+  0%, 100% {
+    transform: translate(0, 0) rotate(-6deg);
+  }
+  30% {
+    transform: translate(3px, -1.5px) rotate(4deg);
+  }
+  65% {
+    transform: translate(6px, 0.5px) rotate(-3deg);
+  }
+}
+
+@keyframes rrStardustTwinkle {
+  0%, 100% {
+    opacity: 0.22;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.2);
+  }
+}
+
+.rr-quill-writing {
+  transform-origin: bottom left;
+  animation: rrQuillWriteSway 1.35s ease-in-out infinite;
+}
+
+.rr-stardust-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rrStardustTwinkle 1.7s ease-in-out infinite;
+}
+.rr-stardust-dot--1 { animation-delay: 0s; }
+.rr-stardust-dot--2 { animation-delay: 0.45s; }
+.rr-stardust-dot--3 { animation-delay: 0.9s; }
+
+/* ——— 夹页信笺叠纸质感（讨论面板日/夜） ——— */
+.rr-slip-paper-day {
+  background-color: #f9f1e1;
+  background-image:
+    linear-gradient(90deg, rgba(124, 88, 44, 0.14) 0px, rgba(164, 126, 74, 0.05) 14px, transparent 32px),
+    url('./assets/parchment-tile.jpg');
+  background-size: 100% 100%, 240px 240px;
+  box-shadow:
+    -2px 0 0 rgba(226, 208, 174, 0.95),
+    -4px 0 0 rgba(120, 86, 44, 0.28),
+    -6px 0 0 rgba(212, 191, 152, 0.9),
+    -14px 0 34px rgba(24, 14, 6, 0.28);
+}
+
+.rr-slip-paper-night {
+  background-color: #211c19;
+  background-image:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.36) 0px, rgba(0, 0, 0, 0.12) 14px, transparent 34px),
+    radial-gradient(ellipse 90% 45% at 50% 0%, rgba(206, 162, 88, 0.08) 0%, transparent 70%);
+  box-shadow:
+    -2px 0 0 rgba(56, 44, 34, 0.95),
+    -4px 0 0 rgba(204, 162, 92, 0.24),
+    -14px 0 36px rgba(0, 0, 0, 0.62);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rr-tarot-card,
   .rr-tarot-card--active,
@@ -421,7 +671,18 @@
   .rr-flip-shadow-sweep,
   .rr-page-reveal-right,
   .rr-page-reveal-left,
-  .rr-memory-highlight {
+  .rr-memory-highlight,
+  .rr-ink-drop,
+  .rr-book-open-veil,
+  .rr-book-open-leaf,
+  .rr-watercolor-ink,
+  .rr-watercolor-ink--active,
+  .rr-handle-spring,
+  .rr-sheet-spring,
+  .rr-drawer-spring,
+  .rr-bubble-spring,
+  .rr-quill-writing,
+  .rr-stardust-dot {
     animation: none !important;
     transition: none !important;
   }

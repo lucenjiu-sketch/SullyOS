@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, List, Minus, Plus, ArrowsHorizontal, ArrowsVertical, Highlighter, Check, Trash, CaretLeft, CaretRight, ChatCircleDots, Sun, Moon } from '@phosphor-icons/react';
 import { chapterIndexAtOffset, pageAtOffset, progressPercent } from './paginate';
 import { paginateBlock, pageIndexForOffset, READING_BLOCK_SIZE } from './measure';
 import { READING_PARAGRAPH_GAP_EM, splitParagraphs, verticalChapterRange } from './layout';
@@ -22,9 +21,27 @@ import {
 // （长按直接选整句），留在 caret.ts 里备用，有测试锁着。
 import { OFFSET_ATTRIBUTE, resolveOffsetAtPoint } from './caret';
 import { resolveReadingTheme, type ReadingThemeMode } from './theme';
+import {
+  AstrolabeBackIcon,
+  BurnAshIcon,
+  CheckRuneIcon,
+  CompassStarIcon,
+  CornerFiligree,
+  FlipHorizIcon,
+  FlipVertIcon,
+  InkBrushIcon,
+  MarginNoteIcon,
+  MinusRuneIcon,
+  MoonRuneIcon,
+  PageTurnChevron,
+  PlusRuneIcon,
+  SunRuneIcon,
+  TocScrollIcon,
+} from './GrimoireIcons';
 import ReadingDiscussionPanel from './ReadingDiscussionPanel';
 import type { ReadingBook, ReadingDiscussionMessage, ReadingHighlight, ReadingMessageReference } from './types';
 import type { Emoji, EmojiCategory } from '../../types';
+import './grimoire.css';
 
 /**
  * 沉浸式阅读视图。
@@ -159,6 +176,43 @@ const renderParagraphsInto = (
   host.replaceChildren(...nodes);
 };
 
+/**
+ * 将已存储的 4 种标准划线色映射为「半透明古董水彩 / 墨迹笔触」双层渐变：
+ * - 上下边缘柔和淡出，不生硬切字；
+ * - 左右略带颜料浓淡变化，配合 CSS `background-size` 实现从左往右晕染涂开；
+ * - 不改高度/行高/内边距，100% 保持分页测量与偏移解析精确。
+ */
+const buildWatercolorInkImage = (rawColor: string | undefined, isNight: boolean): string => {
+  const color = resolveHighlightColor(rawColor);
+  const idx = (READING_HIGHLIGHT_COLORS as readonly string[]).indexOf(color);
+  // 0: 暖琥珀黄  1: 复古青苔绿  2: 靛青水彩蓝  3: 暗玫胭脂粉
+  const palettesDay: ReadonlyArray<[string, string, string]> = [
+    ['rgba(236, 178, 66, 0.44)', 'rgba(248, 204, 102, 0.28)', 'rgba(222, 158, 52, 0.48)'],
+    ['rgba(116, 186, 138, 0.42)', 'rgba(142, 206, 162, 0.26)', 'rgba(98, 170, 122, 0.46)'],
+    ['rgba(122, 168, 224, 0.42)', 'rgba(150, 194, 240, 0.26)', 'rgba(104, 152, 212, 0.46)'],
+    ['rgba(224, 138, 168, 0.40)', 'rgba(240, 166, 190, 0.25)', 'rgba(208, 122, 154, 0.44)'],
+  ];
+  const palettesNight: ReadonlyArray<[string, string, string]> = [
+    ['rgba(218, 162, 58, 0.36)', 'rgba(232, 184, 84, 0.22)', 'rgba(196, 142, 48, 0.40)'],
+    ['rgba(96, 170, 122, 0.34)', 'rgba(118, 190, 142, 0.20)', 'rgba(84, 154, 110, 0.38)'],
+    ['rgba(102, 152, 212, 0.34)', 'rgba(128, 176, 232, 0.20)', 'rgba(88, 138, 198, 0.38)'],
+    ['rgba(204, 118, 148, 0.34)', 'rgba(222, 142, 170, 0.20)', 'rgba(186, 102, 134, 0.38)'],
+  ];
+  const [startC, midC, endC] = (isNight ? palettesNight : palettesDay)[idx >= 0 ? idx : 0];
+  return [
+    `linear-gradient(180deg, transparent 0%, ${midC} 14%, ${midC} 84%, transparent 100%)`,
+    `linear-gradient(94deg, ${startC} 0%, ${midC} 46%, ${endC} 100%)`,
+  ].join(', ');
+};
+
+/** 划线列表左侧纤细水彩竖条与色滴的实色映射（更温润、去荧光感）。 */
+const resolveWatercolorSwatch = (rawColor: string | undefined): string => {
+  const color = resolveHighlightColor(rawColor);
+  const idx = (READING_HIGHLIGHT_COLORS as readonly string[]).indexOf(color);
+  const tones = ['#dfb052', '#7cb891', '#7ea9db', '#d68ba6'];
+  return tones[idx >= 0 ? idx : 0];
+};
+
 const ReadingView: React.FC<ReadingViewProps> = ({
   book,
   content,
@@ -209,6 +263,10 @@ const ReadingView: React.FC<ReadingViewProps> = ({
   const [pendingOffset, setPendingOffset] = useState<number | null>(null);
   /** 点到已有划线时弹出的操作条。 */
   const [activeHighlight, setActiveHighlight] = useState<ReadingHighlight | null>(null);
+  /** 划线列表中当前展开调色盘的那一条 id（默认全部收起，界面更清爽）。 */
+  const [expandedColorId, setExpandedColorId] = useState<string | null>(null);
+  /** 激活已有划线时递增，触发右侧讨论小书签轻巧回弹跳动。 */
+  const [handleBounceNonce, setHandleBounceNonce] = useState(0);
   /**
    * 下一条划线用哪个颜色。
    *
@@ -391,6 +449,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
     const hit = highlights.find(item => point >= item.startOffset && point < item.endOffset);
     if (hit && selection.mode === 'idle') {
       setActiveHighlight(hit);
+      setHandleBounceNonce(value => value + 1);
       setPendingOffset(null);
       return;
     }
@@ -644,6 +703,20 @@ const ReadingView: React.FC<ReadingViewProps> = ({
 
 /** 当前主题的那一套颜色。所有写死的色值都从这里取。 */
   const theme = resolveReadingTheme(themeMode);
+  const isNight = themeMode === 'night';
+  const goldHairline = isNight ? 'rgba(208, 172, 104, 0.24)' : 'rgba(154, 118, 68, 0.30)';
+  const goldAccent = isNight ? '#d6b26f' : '#9c6e2e';
+  const sheetFrameStyle: React.CSSProperties = isNight
+    ? {
+      backgroundColor: '#221c18',
+      borderColor: 'rgba(208, 172, 104, 0.34)',
+      boxShadow: '0 -12px 34px rgba(0, 0, 0, 0.62)',
+    }
+    : {
+      backgroundColor: theme.sheetBg,
+      borderColor: 'rgba(166, 128, 72, 0.42)',
+      boxShadow: '0 -10px 30px rgba(34, 20, 8, 0.18)',
+    };
 
   const bumpFontSize = useCallback((step: 1 | -1) => {
     const index = READING_FONT_SIZES.indexOf(fontSize as typeof READING_FONT_SIZES[number]);
@@ -673,27 +746,33 @@ const ReadingView: React.FC<ReadingViewProps> = ({
   const atBookEnd = pageEnd >= content.length;
 
   /**
-   * 一排可选的划线颜色。创建划线和改色两处共用。
-   *
-   * 选中态用深色描边表示，不用对勾——色点只有 22px，塞个勾会把颜色本身挡掉。
+   * 一排可选的划线水彩墨滴色盘。创建划线、长按改色与划线列表展开改色共用。
    */
-  const renderColorRow = (current: string, onPick: (color: string) => void): React.ReactNode => (
+  const renderColorRow = (
+    current: string,
+    onPick: (color: string) => void,
+    compact?: boolean,
+  ): React.ReactNode => (
     <div className="flex items-center gap-2">
-      <span className="text-[11px]" style={{ color: theme.sheetMutedInk }}>颜色</span>
+      {!compact && (
+        <span className="rr-serif text-[11px]" style={{ color: theme.sheetMutedInk }}>墨色</span>
+      )}
       {READING_HIGHLIGHT_COLORS.map((color, index) => {
         const selected = resolveHighlightColor(current) === color;
+        const swatchTone = resolveWatercolorSwatch(color);
         return (
           <button
             key={color}
+            type="button"
             onClick={() => onPick(color)}
             aria-label={READING_HIGHLIGHT_COLOR_NAMES[index]}
             aria-pressed={selected}
-            className="h-[22px] w-[22px] rounded-full transition active:scale-90"
+            className={`${compact ? 'h-[19px] w-[19px]' : 'h-[22px] w-[22px]'} rounded-full transition-transform active:scale-90`}
             style={{
-              backgroundColor: color,
+              background: `radial-gradient(circle at 35% 32%, rgba(255,255,255,0.42) 0%, ${swatchTone} 55%, ${swatchTone} 100%)`,
               boxShadow: selected
-                ? `0 0 0 2px ${theme.sheetBg}, 0 0 0 4px ${theme.swatchRingActive}`
-                : `0 0 0 1px ${theme.swatchRing}`,
+                ? `0 0 0 2px ${theme.sheetBg}, 0 0 0 3.5px ${goldAccent}`
+                : `0 0 0 1px ${theme.swatchRing}, inset 0 -1px 2px rgba(0,0,0,0.16)`,
             }}
           />
         );
@@ -702,12 +781,12 @@ const ReadingView: React.FC<ReadingViewProps> = ({
   );
 
   /**
-   * 段落正文：按划线切成若干片段，划过的加底色。
+   * 段落正文：按划线切成若干片段，划过的加半透明水彩墨迹。
    *
    * 片段用 span 包起来，所以段落内部会有嵌套——`caret.ts` 取偏移那边用
    * TreeWalker 累加文本长度，不依赖「段落里只有一个文本节点」这个假设。
    *
-   * 底色用 backgroundColor，**不改行高也不加 padding**：
+   * 水彩笔触只用 backgroundImage，**不改行高也不加 padding**：
    * 一旦影响排版高度，分页测量就会跟着变，而测量容器那边没有划线。
    * 落点高亮和起点标记同理，只换颜色，不碰尺寸。
    */
@@ -737,19 +816,25 @@ const ReadingView: React.FC<ReadingViewProps> = ({
 
     /** 在一个片段里把落点/起点那一个字再切出来单独上色。 */
     const renderSegment = (segment: { text: string; offset: number; highlight: ReadingHighlight | null }): React.ReactNode => {
-      const base: React.CSSProperties = segment.highlight
-        ? { backgroundColor: resolveHighlightColor(segment.highlight.color), borderRadius: 2 }
+      const hl = segment.highlight;
+      const isActiveHl = Boolean(hl && activeHighlight && activeHighlight.id === hl.id);
+      const base: React.CSSProperties = hl
+        ? { backgroundImage: buildWatercolorInkImage(hl.color, isNight) }
         : {};
+      const hlClass = hl
+        ? `rr-watercolor-ink ${isActiveHl ? 'rr-watercolor-ink--active' : ''}`
+        : undefined;
+      const segKey = hl ? `${segment.offset}-${hl.id}-${hl.color}` : `${segment.offset}`;
       const mark = marks.find(item => item.offset >= segment.offset && item.offset < segment.offset + segment.text.length);
       if (!mark) {
-        return <span key={segment.offset} style={base}>{segment.text}</span>;
+        return <span key={segKey} className={hlClass} style={base}>{segment.text}</span>;
       }
       const cut = mark.offset - segment.offset;
       const markStyle: React.CSSProperties = mark.kind === 'caret'
         ? { backgroundColor: theme.caretBg, color: theme.caretInk, borderRadius: 2 }
         : { backgroundColor: theme.anchorBg, borderRadius: 2 };
       return (
-        <span key={segment.offset} style={base}>
+        <span key={segKey} className={hlClass} style={base}>
           {segment.text.slice(0, cut)}
           <span style={markStyle}>{segment.text.slice(cut, cut + 1)}</span>
           {segment.text.slice(cut + 1)}
@@ -761,22 +846,60 @@ const ReadingView: React.FC<ReadingViewProps> = ({
   };
   return (
     <div className="relative h-full w-full overflow-hidden" style={{ backgroundColor: theme.pageBg }}>
+      {/* 古籍棉纸微弱肌理层（不改底色值，兼容日/夜双模式，不拦点击） */}
+      <div
+        className={`pointer-events-none absolute inset-0 ${
+          isNight ? 'rr-reading-paper-grain-night' : 'rr-reading-paper-grain-day'
+        }`}
+      />
+
+      {/* 页面四角克制的暗金古典角纹（落在安全边距内，绝不挡字） */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}
+        aria-hidden="true"
+      >
+        <div className="relative h-full w-full">
+          <CornerFiligree
+            corner="tl"
+            size={14}
+            className={`absolute left-2.5 top-2 ${isNight ? 'text-[#c9a45f]/22' : 'text-[#9a743b]/32'}`}
+          />
+          <CornerFiligree
+            corner="tr"
+            size={14}
+            className={`absolute right-2.5 top-2 ${isNight ? 'text-[#c9a45f]/22' : 'text-[#9a743b]/32'}`}
+          />
+          <CornerFiligree
+            corner="bl"
+            size={14}
+            className={`absolute bottom-2 left-2.5 ${isNight ? 'text-[#c9a45f]/22' : 'text-[#9a743b]/32'}`}
+          />
+          <CornerFiligree
+            corner="br"
+            size={14}
+            className={`absolute bottom-2 right-2.5 ${isNight ? 'text-[#c9a45f]/22' : 'text-[#9a743b]/32'}`}
+          />
+        </div>
+      </div>
+
       {/*
         三层竖向结构：顶带 / 正文 / 底带。
         正文那一层是 flex-1 且自身没有纵向 padding，所以它的 clientHeight
         就是真正能排字的高度——测量依赖这一点，别把留白改回 padding。
       */}
       <div
-        className="flex h-full w-full flex-col"
+        className="relative z-10 flex h-full w-full flex-col"
         style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}
       >
-        {/* 顶带：固定高度，放很淡的章节名。正文不会再压到它上面。 */}
+        {/* 顶带：固定高度，放很淡的古籍章节眉题。正文不会再压到它上面。 */}
         <div
-          className="pointer-events-none flex shrink-0 items-end text-[11px]"
+          className="pointer-events-none flex shrink-0 items-end gap-1.5 text-[10.5px]"
           style={{ height: TOP_BAND_HEIGHT, paddingLeft: SIDE_PADDING, paddingRight: SIDE_PADDING, color: theme.bandInk }}
         >
-          <span className="line-clamp-1">
-            第{chapterIndex + 1}章{chapter?.title && chapter.title !== '全文' ? ` ${chapter.title}` : ''}
+          <CompassStarIcon size={9} className="mb-[3px] shrink-0 opacity-65" />
+          <span className="rr-serif line-clamp-1 tracking-wide">
+            第{chapterIndex + 1}章{chapter?.title && chapter.title !== '全文' ? ` · ${chapter.title}` : ''}
           </span>
         </div>
 
@@ -835,8 +958,40 @@ const ReadingView: React.FC<ReadingViewProps> = ({
           </div>
         )}
 
-        {/* 底带：固定高度，故意留空（久说右下角不用放东西）。 */}
-        <div className="pointer-events-none shrink-0" style={{ height: BOTTOM_BAND_HEIGHT }} />
+        {/* 底带：固定高度，仅放一条极克制的流金细丝进度线 + 微型星芒游标 */}
+        <div
+          className="pointer-events-none flex shrink-0 items-center"
+          style={{ height: BOTTOM_BAND_HEIGHT, paddingLeft: SIDE_PADDING, paddingRight: SIDE_PADDING }}
+        >
+          {!atBookStart && !atBookEnd && (
+            <div className="relative flex w-full items-center">
+              <div
+                className="h-[1px] w-full rounded-full"
+                style={{
+                  backgroundColor: isNight ? 'rgba(208, 172, 104, 0.14)' : 'rgba(154, 118, 68, 0.2)',
+                }}
+              />
+              <div
+                className="absolute left-0 h-[1.5px] rounded-full transition-[width] duration-300 ease-out"
+                style={{
+                  width: `${Math.max(0, Math.min(100, percent))}%`,
+                  background: isNight
+                    ? 'linear-gradient(90deg, rgba(168,128,62,0.35), rgba(224,186,112,0.75))'
+                    : 'linear-gradient(90deg, rgba(168,124,58,0.45), rgba(196,138,52,0.85))',
+                }}
+              />
+              <span
+                className="absolute -translate-x-1/2 transition-[left] duration-300 ease-out"
+                style={{
+                  left: `${Math.max(0, Math.min(100, percent))}%`,
+                  color: isNight ? 'rgba(226, 190, 118, 0.72)' : 'rgba(166, 116, 44, 0.85)',
+                }}
+              >
+                <CompassStarIcon size={9} />
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/*
@@ -854,28 +1009,36 @@ const ReadingView: React.FC<ReadingViewProps> = ({
           visibility: 'hidden',
         }}
       />
-{/* 第一次进来时提示手势，之后不再显示（只在最开头那一页出现）。 */}
+      {/* 第一次进来时提示手势，之后不再显示（只在最开头那一页出现）。 */}
       {atBookStart && !menuOpen && selection.mode === 'idle' && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 pb-[calc(var(--safe-bottom)+7px)] text-center text-[10px]" style={{ color: theme.bandInk }}>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 pb-[calc(var(--safe-bottom)+7px)] text-center text-[10px]" style={{ color: theme.bandInk }}>
           {flipMode === 'horizontal' ? '左右滑翻页 · 向下滑唤出菜单 · 长按划线' : '上下滑阅读 · 向右滑唤出菜单 · 长按划线'}
         </div>
       )}
 
       {/*
-        右侧讨论把手。
-        做成贴边的小竖条而不是大圆钮：它一直在屏幕上，存在感必须低。
-        划线流程进行中（等终点、落点小条）时藏起来，免得和那些操作抢位置。
+        右侧夹页讨论小书签把手。
+        做成贴边的暗金书签耳而不是大圆钮：它一直在屏幕上，存在感克制；
+        长按已有划线时触发轻巧的物理回弹跳动。
       */}
       {!discussionOpen && !menuOpen && selection.mode === 'idle' && pendingOffset === null && (
         <button
+          key={handleBounceNonce}
           onClick={() => openDiscussion()}
-          className="absolute right-0 top-1/2 z-30 -translate-y-1/2 rounded-l-xl py-3 pl-1.5 pr-1 backdrop-blur-sm transition active:scale-95"
-          style={{ backgroundColor: theme.handleBg, color: theme.handleInk }}
+          className={`absolute right-0 top-1/2 z-30 -translate-y-1/2 rounded-l-[10px] border-y border-l py-2.5 pl-2 pr-1.5 backdrop-blur-sm transition active:scale-95 ${
+            handleBounceNonce > 0 ? 'rr-handle-spring' : ''
+          }`}
+          style={{
+            backgroundColor: isNight ? 'rgba(38, 29, 22, 0.82)' : 'rgba(56, 36, 22, 0.74)',
+            borderColor: isNight ? 'rgba(214, 178, 110, 0.36)' : 'rgba(218, 180, 108, 0.55)',
+            color: '#f2dfb8',
+            boxShadow: '-3px 4px 14px rgba(18, 10, 4, 0.24)',
+          }}
           aria-label="打开讨论"
         >
-          <ChatCircleDots size={15} weight="bold" />
+          <MarginNoteIcon size={14} />
           {discussionMessages.length > 0 && (
-            <span className="mt-1 block text-[9px] tabular-nums leading-none opacity-80">
+            <span className="mt-1 block text-[9px] tabular-nums leading-none text-[#e7ca8d]">
               {discussionMessages.length}
             </span>
           )}
@@ -888,37 +1051,60 @@ const ReadingView: React.FC<ReadingViewProps> = ({
       */}
       {selection.mode === 'selecting-end' && (
         <div
-          className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-3 shadow-sm"
-          style={{ paddingTop: 'calc(var(--safe-top) + 6px)', paddingBottom: 6, backgroundColor: theme.noticeBg }}
+          className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 border-b px-3 shadow-sm"
+          style={{
+            paddingTop: 'calc(var(--safe-top) + 6px)',
+            paddingBottom: 7,
+            backgroundColor: isNight ? 'rgba(46, 30, 18, 0.94)' : 'rgba(246, 232, 200, 0.96)',
+            borderColor: goldHairline,
+          }}
         >
-          <Highlighter size={14} weight="bold" className="shrink-0" style={{ color: theme.noticeIconInk }} />
-          <span className="flex-1 text-[11px] leading-tight" style={{ color: theme.noticeInk }}>
-            起点已定，可以翻页 · 再长按一次定终点
+          <InkBrushIcon size={14} className="shrink-0" style={{ color: goldAccent }} />
+          <span className="rr-serif flex-1 text-[11px] leading-tight" style={{ color: theme.noticeInk }}>
+            起点已定，可翻页续寻 · 再长按一次定终点
           </span>
           <button
             onClick={cancelSelection}
-            className="shrink-0 rounded-lg px-2.5 py-1 text-[11px] transition active:scale-95"
-            style={{ backgroundColor: theme.noticeButtonBg, color: theme.noticeButtonInk }}
+            className="rr-serif shrink-0 rounded-[4px] border px-2.5 py-1 text-[11px] transition active:scale-95"
+            style={{
+              backgroundColor: theme.noticeButtonBg,
+              color: theme.noticeButtonInk,
+              borderColor: goldHairline,
+            }}
           >
             取消
           </button>
         </div>
       )}
 
-      {/* 长按落点后的小条：确认这里是起点还是终点，可以先微调。 */}
+      {/* 长按落点后的暗金书签浮条：确认这里是起点还是终点，可以先微调。 */}
       {pendingOffset !== null && caretPreview && (
         <div className="absolute inset-0 z-30" onClick={() => setPendingOffset(null)}>
+          <div className="absolute inset-0 bg-[#0d0805]/25" />
           <div
-            className="absolute bottom-0 left-0 right-0 rounded-t-2xl px-4 pt-4 shadow-[0_-8px_30px_rgba(0,0,0,0.18)]"
+            className={`rr-sheet-spring absolute bottom-0 left-0 right-0 rounded-t-[16px] border-t px-4 pt-4 ${
+              isNight ? '' : 'rr-parchment-soft'
+            }`}
             onClick={event => event.stopPropagation()}
-            style={{ paddingBottom: 'calc(var(--safe-bottom) + 14px)', backgroundColor: theme.sheetBg }}
+            style={{ paddingBottom: 'calc(var(--safe-bottom) + 14px)', ...sheetFrameStyle }}
           >
-            <p className="mb-1.5 text-[11px]" style={{ color: theme.sheetMutedInk }}>
-              {selection.mode === 'selecting-end' ? '终点落在这个字上（这个字会划进去）' : '起点落在这个字上'}
+            <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+            <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+
+            <p className="rr-serif mb-1.5 flex items-center gap-1.5 text-[11px]" style={{ color: theme.sheetMutedInk }}>
+              <CompassStarIcon size={10} style={{ color: goldAccent }} />
+              <span>{selection.mode === 'selecting-end' ? '终点落在此字（含此字）' : '起点落在此字'}</span>
             </p>
 
             {/* 落点那个字反白显示，和正文里的高亮是同一个位置。 */}
-            <p className="mb-3 break-all text-[13px] leading-relaxed" style={{ color: theme.sheetMutedInk }}>
+            <p
+              className="mb-3 break-all rounded-[6px] border px-2.5 py-2 text-[13px] leading-relaxed"
+              style={{
+                color: theme.sheetInk,
+                borderColor: goldHairline,
+                backgroundColor: isNight ? 'rgba(255,255,255,0.03)' : 'rgba(255,252,244,0.65)',
+              }}
+            >
               {caretPreview.before}
               <span
                 className="rounded px-0.5 font-semibold"
@@ -931,51 +1117,49 @@ const ReadingView: React.FC<ReadingViewProps> = ({
 
             {/* 微调：系统性偏移靠重选解决不了，只能一格一格挪。 */}
             <div className="mb-3 flex items-center gap-2">
-              <span className="text-[11px]" style={{ color: theme.sheetMutedInk }}>微调</span>
+              <span className="rr-serif text-[11px]" style={{ color: theme.sheetMutedInk }}>微调</span>
               <button
                 onClick={() => nudgePending(-1)}
-                className="rounded-lg px-3 py-1.5 transition active:scale-90"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk }}
+                className="rounded-[5px] border px-3 py-1.5 transition active:scale-90"
+                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
                 aria-label="往前挪一个字"
               >
-                <CaretLeft size={14} weight="bold" />
+                <PageTurnChevron direction="left" size={13} />
               </button>
               <button
                 onClick={() => nudgePending(1)}
-                className="rounded-lg px-3 py-1.5 transition active:scale-90"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk }}
+                className="rounded-[5px] border px-3 py-1.5 transition active:scale-90"
+                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
                 aria-label="往后挪一个字"
               >
-                <CaretRight size={14} weight="bold" />
+                <PageTurnChevron direction="right" size={13} />
               </button>
               <span className="ml-auto text-[10px]" style={{ color: theme.sheetFaintInk }}>选不准就取消重按</span>
             </div>
 
             {/* 选色：起点那一步也显示，让用户划之前就知道会是什么颜色。 */}
-            <div className="mb-3">{renderColorRow(draftColor, setDraftColor)}</div>
+            <div className="mb-3.5">{renderColorRow(draftColor, setDraftColor)}</div>
 
             <div className="flex gap-2">
               {selection.mode === 'selecting-end' ? (
                 <button
                   onClick={confirmEnd}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm transition active:scale-95"
-                  style={{ backgroundColor: theme.confirmBg, color: theme.confirmInk }}
+                  className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border border-[#c99e52]/65 bg-gradient-to-b from-[#822a22] to-[#5e1c16] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f7e7c5] shadow-md transition active:scale-95"
                 >
-                  <Check size={16} weight="bold" /> 完成划线
+                  <CheckRuneIcon size={14} /> 完成划线
                 </button>
               ) : (
                 <button
                   onClick={confirmStart}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm transition active:scale-95"
-                  style={{ backgroundColor: theme.primaryBg, color: theme.primaryInk }}
+                  className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border border-[#c99e52]/60 bg-gradient-to-b from-[#4a3220] to-[#312014] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f5e3be] shadow-md transition active:scale-95"
                 >
-                  <Highlighter size={16} weight="bold" /> 从这里划
+                  <InkBrushIcon size={14} /> 从这里划
                 </button>
               )}
               <button
                 onClick={() => { setPendingOffset(null); if (selection.mode === 'selecting-end') cancelSelection(); }}
-                className="rounded-xl px-4 py-2.5 text-sm transition active:scale-95"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk }}
+                className="rr-serif rounded-[6px] border px-4 py-2.5 text-[13px] transition active:scale-95"
+                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
               >
                 取消
               </button>
@@ -984,41 +1168,59 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         </div>
       )}
 
-      {/* 长按在已有划线上：删除，或跳到它的位置。 */}
+      {/* 长按在已有划线上：暗金书签/铭牌浮条（改色、问角色、删除）。 */}
       {activeHighlight && (
         <div className="absolute inset-0 z-30" onClick={() => setActiveHighlight(null)}>
+          <div className="absolute inset-0 bg-[#0d0805]/25" />
           <div
-            className="absolute bottom-0 left-0 right-0 rounded-t-2xl px-4 pt-4 shadow-[0_-8px_30px_rgba(0,0,0,0.18)]"
+            className={`rr-sheet-spring absolute bottom-0 left-0 right-0 rounded-t-[16px] border-t px-4 pt-4 ${
+              isNight ? '' : 'rr-parchment-soft'
+            }`}
             onClick={event => event.stopPropagation()}
-            style={{ paddingBottom: 'calc(var(--safe-bottom) + 14px)', backgroundColor: theme.sheetBg }}
+            style={{ paddingBottom: 'calc(var(--safe-bottom) + 14px)', ...sheetFrameStyle }}
           >
-            <p className="mb-1 text-[11px]" style={{ color: theme.sheetMutedInk }}>这条划线</p>
-            <p className="mb-3 line-clamp-3 text-[13px] leading-relaxed" style={{ color: theme.sheetInk }}>
+            <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+            <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+
+            <div className="mb-1.5 flex items-center gap-1.5">
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: resolveWatercolorSwatch(activeHighlight.color) }}
+              />
+              <p className="rr-serif text-[11px]" style={{ color: theme.sheetMutedInk }}>批注摘录</p>
+            </div>
+            <p
+              className="mb-3 line-clamp-3 border-l-2 pl-2.5 text-[13px] leading-relaxed"
+              style={{ color: theme.sheetInk, borderColor: resolveWatercolorSwatch(activeHighlight.color) }}
+            >
               {highlightSummary(activeHighlight.text, 120)}
             </p>
             {/* 改色：点一下立刻生效并落库，不用删了重划。 */}
-            <div className="mb-3">{renderColorRow(activeHighlight.color, recolorActiveHighlight)}</div>
+            <div className="mb-3.5">{renderColorRow(activeHighlight.color, recolorActiveHighlight)}</div>
             {/* 问角色排在最前面：这是划线之后最常做的事。 */}
             <button
               onClick={() => askAboutHighlight(activeHighlight)}
-              className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm transition active:scale-95"
-              style={{ backgroundColor: theme.primaryBg, color: theme.primaryInk }}
+              className="rr-serif mb-2 flex w-full items-center justify-center gap-1.5 rounded-[6px] border border-[#c99e52]/65 bg-gradient-to-b from-[#822a22] to-[#5e1c16] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f7e7c5] shadow-md transition active:scale-95"
             >
-              <ChatCircleDots size={16} weight="bold" />
+              <MarginNoteIcon size={15} />
               {discussionCharName ? `问${discussionCharName}` : '问角色'}
             </button>
             <div className="flex gap-2">
               <button
                 onClick={removeActiveHighlight}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm transition active:scale-95"
-                style={{ backgroundColor: theme.dangerBg, color: theme.dangerInk }}
+                className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border py-2.5 text-[13px] transition active:scale-95"
+                style={{
+                  backgroundColor: theme.dangerBg,
+                  color: theme.dangerInk,
+                  borderColor: isNight ? 'rgba(248, 113, 113, 0.25)' : 'rgba(185, 28, 28, 0.2)',
+                }}
               >
-                <Trash size={16} weight="bold" /> 删除划线
+                <BurnAshIcon size={14} /> 删除划线
               </button>
               <button
                 onClick={() => setActiveHighlight(null)}
-                className="rounded-xl px-4 py-2.5 text-sm transition active:scale-95"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk }}
+                className="rr-serif rounded-[6px] border px-4 py-2.5 text-[13px] transition active:scale-95"
+                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
               >
                 关闭
               </button>
@@ -1030,83 +1232,90 @@ const ReadingView: React.FC<ReadingViewProps> = ({
       {/* 一次性提示。放在底部中间，不挡正文。 */}
       {toast && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center pb-[calc(var(--safe-bottom)+34px)]">
-          <span className="rounded-full px-3.5 py-1.5 text-[11px] shadow-lg" style={{ backgroundColor: theme.toastBg, color: theme.toastInk }}>
+          <span
+            className="rr-serif rounded-full border border-[#d6b26f]/40 px-3.5 py-1.5 text-[11px] shadow-lg"
+            style={{ backgroundColor: theme.toastBg, color: theme.toastInk }}
+          >
             {toast}
           </span>
         </div>
       )}
 
-
-
-      {/* ——— 菜单 ——— */}
+      {/* ——— 菜单（古籍卷轴控制台） ——— */}
       {menuOpen && (
         <div className="absolute inset-0 z-30" onClick={() => setMenuOpen(false)}>
-          <div className="absolute inset-0 bg-black/25" />
+          <div className="absolute inset-0 bg-[#0c0704]/38 backdrop-blur-[1px]" />
           <div
-            className="absolute bottom-0 left-0 right-0 rounded-t-2xl shadow-[0_-8px_30px_rgba(0,0,0,0.18)]"
+            className={`rr-sheet-spring absolute bottom-0 left-0 right-0 rounded-t-[16px] border-t ${
+              isNight ? '' : 'rr-parchment-soft'
+            }`}
             onClick={event => event.stopPropagation()}
-            style={{ paddingBottom: 'calc(var(--safe-bottom) + 12px)', backgroundColor: theme.sheetBg }}
+            style={{ paddingBottom: 'calc(var(--safe-bottom) + 12px)', ...sheetFrameStyle }}
           >
-            <div className="flex items-center gap-3 px-4 pt-4">
+            <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+            <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+
+            <div className="flex items-center gap-2 px-4 pt-4">
               <button
                 onClick={onExit}
-                className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm transition active:scale-95"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk }}
+                className="rr-serif flex items-center gap-1.5 rounded-[6px] border px-3 py-2 text-[13px] transition active:scale-95"
+                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
               >
-                <ArrowLeft size={16} weight="bold" /> 书架
+                <AstrolabeBackIcon size={15} /> 书架
               </button>
               <button
                 onClick={() => { setMenuOpen(false); setChaptersOpen(true); }}
-                className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm transition active:scale-95"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk }}
+                className="rr-serif flex items-center gap-1.5 rounded-[6px] border px-3 py-2 text-[13px] transition active:scale-95"
+                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
               >
-                <List size={16} weight="bold" /> 目录
+                <TocScrollIcon size={15} /> 目录
               </button>
               <button
                 onClick={() => { setMenuOpen(false); setHighlightListOpen(true); }}
-                className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm transition active:scale-95"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk }}
+                className="rr-serif flex items-center gap-1.5 rounded-[6px] border px-3 py-2 text-[13px] transition active:scale-95"
+                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
               >
-                <Highlighter size={16} weight="bold" /> 划线
+                <InkBrushIcon size={14} /> 划线
                 {highlights.length > 0 && (
-                  <span className="tabular-nums text-[11px]" style={{ color: theme.sheetMutedInk }}>{highlights.length}</span>
+                  <span className="tabular-nums text-[11px]" style={{ color: goldAccent }}>{highlights.length}</span>
                 )}
               </button>
-              <span className="ml-auto text-xs tabular-nums" style={{ color: theme.sheetFaintInk }}>{percent}%</span>
+              <span className="rr-display ml-auto text-xs tabular-nums" style={{ color: goldAccent }}>{percent}%</span>
             </div>
 
             {/*
-              字号：A- / 当前值 / A+ 三格并成一条，和截图里那种分段控件一致。
-              保留 A- / A+ 的点按方式（久要求的），没有改成拖动滑块——
-              滑块在这个弹层里只有一行高，手指盖住就看不到当前值了。
+              字号：A- / 当前值 / A+ 三格并成一条，保留点按方式（久要求的）。
             */}
-            <div className="mt-4 px-4">
-              <div className="flex overflow-hidden rounded-2xl" style={{ backgroundColor: theme.chipBg }}>
+            <div className="mt-3.5 px-4">
+              <div
+                className="flex overflow-hidden rounded-[8px] border"
+                style={{ backgroundColor: theme.chipBg, borderColor: goldHairline }}
+              >
                 <button
                   onClick={() => bumpFontSize(-1)}
                   disabled={fontSize <= READING_FONT_SIZES[0]}
-                  className="flex flex-1 items-center justify-center py-3 transition active:scale-95 disabled:opacity-30"
+                  className="flex flex-1 items-center justify-center py-2.5 transition active:scale-95 disabled:opacity-30"
                   style={{ color: theme.chipInk }}
                   aria-label="缩小字号"
                 >
-                  <span className="text-[15px] font-semibold">A</span>
-                  <Minus size={11} weight="bold" className="-mt-1.5" />
+                  <span className="rr-serif text-[15px] font-semibold">A</span>
+                  <MinusRuneIcon size={10} className="-mt-1.5" />
                 </button>
                 <span
-                  className="flex w-16 items-center justify-center border-x text-sm tabular-nums"
-                  style={{ borderColor: theme.divider, color: theme.chipInk }}
+                  className="rr-display flex w-16 items-center justify-center border-x text-sm tabular-nums"
+                  style={{ borderColor: goldHairline, color: theme.sheetInk }}
                 >
                   {fontSize}
                 </span>
                 <button
                   onClick={() => bumpFontSize(1)}
                   disabled={fontSize >= READING_FONT_SIZES[READING_FONT_SIZES.length - 1]}
-                  className="flex flex-1 items-center justify-center py-3 transition active:scale-95 disabled:opacity-30"
+                  className="flex flex-1 items-center justify-center py-2.5 transition active:scale-95 disabled:opacity-30"
                   style={{ color: theme.chipInk }}
                   aria-label="放大字号"
                 >
-                  <span className="text-[15px] font-semibold">A</span>
-                  <Plus size={11} weight="bold" className="-mt-1.5" />
+                  <span className="rr-serif text-[15px] font-semibold">A</span>
+                  <PlusRuneIcon size={10} className="-mt-1.5" />
                 </button>
               </div>
             </div>
@@ -1114,8 +1323,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({
             {/* 日间 / 夜间。手动切，不跟系统深色模式（久定的）。 */}
             <div className="mt-2.5 flex gap-2 px-4">
               {([
-                ['day', '日间', Sun],
-                ['night', '夜间', Moon],
+                ['day', '白昼棉纸', SunRuneIcon],
+                ['night', '暗夜烛光', MoonRuneIcon],
               ] as const).map(([mode, label, Icon]) => {
                 const active = themeMode === mode;
                 return (
@@ -1123,37 +1332,49 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                     key={mode}
                     onClick={() => onChangeThemeMode(mode)}
                     aria-pressed={active}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-2.5 text-sm transition active:scale-95"
+                    className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[8px] border py-2.5 text-[13px] transition active:scale-95"
                     style={active
-                      ? { backgroundColor: theme.primaryBg, color: theme.primaryInk }
-                      : { backgroundColor: theme.chipBg, color: theme.sheetMutedInk }}
+                      ? {
+                        background: 'linear-gradient(180deg, #543823 0%, #372315 100%)',
+                        color: '#f5e2bc',
+                        borderColor: 'rgba(216, 178, 106, 0.65)',
+                      }
+                      : { backgroundColor: theme.chipBg, color: theme.sheetMutedInk, borderColor: goldHairline }}
                   >
-                    <Icon size={15} weight={active ? 'fill' : 'regular'} /> {label}
+                    <Icon size={14} /> {label}
                   </button>
                 );
               })}
             </div>
 
-            <div className="mt-2.5 flex items-center gap-3 px-4 pb-4">
-              <span className="w-10 shrink-0 text-xs" style={{ color: theme.sheetMutedInk }}>翻页</span>
+            <div className="mt-2.5 flex items-center gap-3 px-4 pb-3.5">
+              <span className="rr-serif w-10 shrink-0 text-xs" style={{ color: theme.sheetMutedInk }}>翻页</span>
               <div className="flex flex-1 gap-2">
                 <button
                   onClick={() => onChangeFlipMode('horizontal')}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-sm transition active:scale-95"
+                  className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border py-2 text-[13px] transition active:scale-95"
                   style={flipMode === 'horizontal'
-                    ? { backgroundColor: theme.primaryBg, color: theme.primaryInk }
-                    : { backgroundColor: theme.chipBg, color: theme.chipInk }}
+                    ? {
+                      background: 'linear-gradient(180deg, #543823 0%, #372315 100%)',
+                      color: '#f5e2bc',
+                      borderColor: 'rgba(216, 178, 106, 0.65)',
+                    }
+                    : { backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
                 >
-                  <ArrowsHorizontal size={16} weight="bold" /> 左右滑
+                  <FlipHorizIcon size={14} /> 左右滑
                 </button>
                 <button
                   onClick={() => onChangeFlipMode('vertical')}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-sm transition active:scale-95"
+                  className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border py-2 text-[13px] transition active:scale-95"
                   style={flipMode === 'vertical'
-                    ? { backgroundColor: theme.primaryBg, color: theme.primaryInk }
-                    : { backgroundColor: theme.chipBg, color: theme.chipInk }}
+                    ? {
+                      background: 'linear-gradient(180deg, #543823 0%, #372315 100%)',
+                      color: '#f5e2bc',
+                      borderColor: 'rgba(216, 178, 106, 0.65)',
+                    }
+                    : { backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
                 >
-                  <ArrowsVertical size={16} weight="bold" /> 上下滑
+                  <FlipVertIcon size={14} /> 上下滑
                 </button>
               </div>
             </div>
@@ -1164,106 +1385,207 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         </div>
       )}
 
-      {/* ——— 目录 ——— */}
+      {/* ——— 目录（古籍卷目抽屉） ——— */}
       {chaptersOpen && (
         <div className="absolute inset-0 z-40 flex" onClick={() => setChaptersOpen(false)}>
-          <div className="absolute inset-0 bg-black/40" />
+          <div className="absolute inset-0 bg-[#0b0704]/45 backdrop-blur-[1px]" />
           <div
-            className="relative ml-auto flex h-full w-[80%] max-w-sm flex-col shadow-2xl"
+            className={`rr-drawer-spring relative ml-auto flex h-full w-[82%] max-w-sm flex-col border-l shadow-2xl ${
+              isNight ? 'rr-slip-paper-night' : 'rr-slip-paper-day'
+            }`}
             onClick={event => event.stopPropagation()}
-            style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)', backgroundColor: theme.sheetBg }}
+            style={{
+              paddingTop: 'var(--safe-top)',
+              paddingBottom: 'var(--safe-bottom)',
+              borderColor: goldHairline,
+            }}
           >
-            <div className="border-b px-4 py-3" style={{ borderColor: theme.divider }}>
-              <p className="truncate text-sm font-semibold" style={{ color: theme.sheetInk }}>{book.title}</p>
-              <p className="text-[11px]" style={{ color: theme.sheetMutedInk }}>
-                {book.chaptersDetected ? `${book.chapters.length} 章 · ${percent}%` : '这本 TXT 没识别出章节'}
+            <div className="border-b px-4 py-3.5" style={{ borderColor: goldHairline }}>
+              <div className="flex items-center gap-1.5 text-[10px] tracking-[0.2em] uppercase" style={{ color: goldAccent }}>
+                <CompassStarIcon size={9} />
+                <span className="rr-display">INDEX · 卷目</span>
+              </div>
+              <p className="rr-serif mt-0.5 truncate text-[14.5px] font-bold" style={{ color: theme.sheetInk }}>{book.title}</p>
+              <p className="mt-0.5 text-[11px]" style={{ color: theme.sheetMutedInk }}>
+                {book.chaptersDetected ? `${book.chapters.length} 章 · 已阅 ${percent}%` : '这本 TXT 没识别出章节'}
               </p>
             </div>
             <div className="flex-1 overflow-y-auto no-scrollbar">
-              {book.chapters.map((item, index) => (
-                <button
-                  key={`${item.start}_${index}`}
-                  onClick={() => goToOffset(item.start)}
-                  className={`w-full border-b px-4 py-3 text-left text-sm ${index === chapterIndex ? 'font-semibold' : ''}`}
-                  style={{
-                    borderColor: theme.dividerSoft,
-                    color: theme.sheetInk,
-                    backgroundColor: index === chapterIndex ? theme.rowCurrentBg : 'transparent',
-                  }}
-                >
-                  <span className="line-clamp-1">{item.title}</span>
-                </button>
-              ))}
+              {book.chapters.map((item, index) => {
+                const isCurrent = index === chapterIndex;
+                return (
+                  <button
+                    key={`${item.start}_${index}`}
+                    onClick={() => goToOffset(item.start)}
+                    className={`rr-serif flex w-full items-center gap-2 border-b px-4 py-3 text-left text-[13.5px] transition active:opacity-75 ${
+                      isCurrent ? 'font-bold' : ''
+                    }`}
+                    style={{
+                      borderColor: theme.dividerSoft,
+                      color: isCurrent ? (isNight ? '#f0d494' : '#6c2c16') : theme.sheetInk,
+                      backgroundColor: isCurrent
+                        ? (isNight ? 'rgba(212, 168, 86, 0.12)' : 'rgba(196, 146, 68, 0.14)')
+                        : 'transparent',
+                    }}
+                  >
+                    {isCurrent && <CompassStarIcon size={10} className="shrink-0" style={{ color: goldAccent }} />}
+                    <span className="line-clamp-1 flex-1">{item.title}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
       )}
 
-      {/* ——— 划线列表 ——— */}
+      {/* ——— 划线列表（精简清爽的古籍摘录签，按需展开调色盘） ——— */}
       {highlightListOpen && (
-        <div className="absolute inset-0 z-40 flex" onClick={() => setHighlightListOpen(false)}>
-          <div className="absolute inset-0 bg-black/40" />
+        <div
+          className="absolute inset-0 z-40 flex"
+          onClick={() => { setHighlightListOpen(false); setExpandedColorId(null); }}
+        >
+          <div className="absolute inset-0 bg-[#0b0704]/45 backdrop-blur-[1px]" />
           <div
-            className="relative ml-auto flex h-full w-[86%] max-w-sm flex-col shadow-2xl"
+            className={`rr-drawer-spring relative ml-auto flex h-full w-[86%] max-w-sm flex-col border-l shadow-2xl ${
+              isNight ? 'rr-slip-paper-night' : 'rr-slip-paper-day'
+            }`}
             onClick={event => event.stopPropagation()}
-            style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)', backgroundColor: theme.sheetBg }}
+            style={{
+              paddingTop: 'var(--safe-top)',
+              paddingBottom: 'var(--safe-bottom)',
+              borderColor: goldHairline,
+            }}
           >
-            <div className="border-b px-4 py-3" style={{ borderColor: theme.divider }}>
-              <p className="truncate text-sm font-semibold" style={{ color: theme.sheetInk }}>我的划线</p>
-              <p className="text-[11px]" style={{ color: theme.sheetMutedInk }}>
-                {highlights.length > 0 ? `${highlights.length} 条 · 按书里的顺序排` : '还没有划线'}
+            <div className="border-b px-4 py-3.5" style={{ borderColor: goldHairline }}>
+              <div className="flex items-center gap-1.5 text-[10px] tracking-[0.2em] uppercase" style={{ color: goldAccent }}>
+                <InkBrushIcon size={11} />
+                <span className="rr-display">MARGINALIA · 墨迹摘录</span>
+              </div>
+              <p className="rr-serif mt-0.5 truncate text-[14.5px] font-bold" style={{ color: theme.sheetInk }}>我的划线</p>
+              <p className="mt-0.5 text-[11px]" style={{ color: theme.sheetMutedInk }}>
+                {highlights.length > 0 ? `${highlights.length} 条 · 按书中先后排布` : '尚未落墨划线'}
               </p>
             </div>
-            <div className="flex-1 overflow-y-auto no-scrollbar">
+            <div className="flex-1 overflow-y-auto no-scrollbar px-3 py-2.5">
               {highlights.length === 0 ? (
-                <p className="px-4 py-6 text-[12px] leading-relaxed" style={{ color: theme.sheetMutedInk }}>
+                <p className="rr-serif px-2 py-6 text-[12px] leading-relaxed" style={{ color: theme.sheetMutedInk }}>
                   在正文上长按，选「从这里划」，翻页后再长按一次定终点。
                   划线可以跨页，中间隔多少页都算同一条。
                 </p>
-              ) : highlights.map(item => (
-                <div key={item.id} className="border-b px-4 py-3" style={{ borderColor: theme.dividerSoft }}>
-                  <button
-                    onClick={() => { setHighlightListOpen(false); commitOffset(item.startOffset); }}
-                    className="w-full text-left"
-                  >
-                    <span
-                      className="mb-1 inline-block h-1.5 w-7 rounded-full"
-                      style={{ backgroundColor: resolveHighlightColor(item.color) }}
-                    />
-                    <p className="line-clamp-3 text-[13px] leading-relaxed" style={{ color: theme.sheetInk }}>
-                      {highlightSummary(item.text, 120)}
-                    </p>
-                    <p className="mt-1 text-[10px]" style={{ color: theme.sheetFaintInk }}>
-                      第{chapterIndexAtOffset(book.chapters, item.startOffset) + 1}章 ·
-                      {' '}{item.endOffset - item.startOffset} 字
-                    </p>
-                  </button>
-                  {/* 在列表里也能改色：翻回正文找那一条太费事。 */}
-                  <div className="mt-2">
-                    {renderColorRow(item.color, color => {
-                      setDraftColor(color);
-                      onRecolorHighlight(item.id, color);
-                    })}
-                  </div>
-                  <div className="mt-2 flex items-center gap-3">
-                    <button
-                      onClick={() => askAboutHighlight(item)}
-                      className="flex items-center gap-1 text-[11px] transition active:scale-95"
-                      style={{ color: theme.sheetMutedInk }}
-                    >
-                      <ChatCircleDots size={12} weight="bold" />
-                      {discussionCharName ? `问${discussionCharName}` : '问角色'}
-                    </button>
-                    <button
-                      onClick={() => { onDeleteHighlight(item.id); showToast('划线已删除'); }}
-                      className="ml-auto flex items-center gap-1 text-[11px] transition active:scale-95"
-                      style={{ color: theme.dangerInk }}
-                    >
-                      <Trash size={12} weight="bold" /> 删除
-                    </button>
-                  </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {highlights.map(item => {
+                    const swatch = resolveWatercolorSwatch(item.color);
+                    const paletteOpen = expandedColorId === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className="relative rounded-[6px] border py-2.5 pl-3.5 pr-2.5 transition"
+                        style={{
+                          borderColor: goldHairline,
+                          backgroundColor: isNight ? 'rgba(255, 248, 232, 0.035)' : 'rgba(255, 251, 241, 0.65)',
+                        }}
+                      >
+                        {/* 左侧纤细水彩墨痕竖边 */}
+                        <span
+                          className="absolute bottom-2.5 left-1.5 top-2.5 w-[2.5px] rounded-full"
+                          style={{ backgroundColor: swatch }}
+                        />
+
+                        {/* 划线原文：点一下直达书中对应位置 */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHighlightListOpen(false);
+                            setExpandedColorId(null);
+                            commitOffset(item.startOffset);
+                          }}
+                          className="w-full text-left"
+                        >
+                          <p
+                            className="line-clamp-3 text-[12.5px] leading-relaxed"
+                            style={{ color: theme.sheetInk }}
+                          >
+                            {highlightSummary(item.text, 120)}
+                          </p>
+                        </button>
+
+                        {/* 单行清爽底栏：章/字数 + 单个小色滴(点开换色) + 问角色 + 删除 */}
+                        <div className="mt-2 flex items-center gap-2.5">
+                          <span className="truncate text-[10px] tabular-nums" style={{ color: theme.sheetFaintInk }}>
+                            第{chapterIndexAtOffset(book.chapters, item.startOffset) + 1}章 · {item.endOffset - item.startOffset}字
+                          </span>
+
+                          <div className="ml-auto flex shrink-0 items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setExpandedColorId(prev => (prev === item.id ? null : item.id))}
+                              aria-label="切换划线墨色"
+                              aria-expanded={paletteOpen}
+                              title="点此换色"
+                              className="flex h-5 w-5 items-center justify-center rounded-full transition active:scale-90"
+                              style={{
+                                boxShadow: paletteOpen ? `0 0 0 1.5px ${goldAccent}` : 'none',
+                              }}
+                            >
+                              <span
+                                className="h-3.5 w-3.5 rounded-full"
+                                style={{
+                                  backgroundColor: swatch,
+                                  boxShadow: `0 0 0 1px ${theme.swatchRing}`,
+                                }}
+                              />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => askAboutHighlight(item)}
+                              className="rr-serif flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[10.5px] font-medium transition active:scale-95"
+                              style={{
+                                color: isNight ? '#eccb86' : '#6c3419',
+                                borderColor: goldHairline,
+                                backgroundColor: isNight ? 'rgba(212, 168, 86, 0.12)' : 'rgba(232, 206, 158, 0.42)',
+                              }}
+                            >
+                              <MarginNoteIcon size={11} />
+                              <span>{discussionCharName ? `问${discussionCharName}` : '问角色'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => { onDeleteHighlight(item.id); showToast('划线已删除'); }}
+                              aria-label="删除这条划线"
+                              className="flex items-center justify-center p-0.5 opacity-75 transition hover:opacity-100 active:scale-90"
+                              style={{ color: theme.dangerInk }}
+                            >
+                              <BurnAshIcon size={13} />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 仅当点开色滴时，轻巧展开 4 色水彩盘，选完自动收起 */}
+                        {paletteOpen && (
+                          <div
+                            className="rr-bubble-spring mt-2 flex items-center justify-between border-t pt-2"
+                            style={{ borderColor: theme.dividerSoft }}
+                          >
+                            <span className="rr-serif text-[10px]" style={{ color: theme.sheetMutedInk }}>更换墨色</span>
+                            {renderColorRow(
+                              item.color,
+                              color => {
+                                setDraftColor(color);
+                                onRecolorHighlight(item.id, color);
+                                setExpandedColorId(null);
+                              },
+                              true,
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
+              )}
             </div>
           </div>
         </div>
@@ -1271,7 +1593,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
 
       {/* 读到最后一页时给个收尾提示，免得以为是卡住了。 */}
       {atBookEnd && !menuOpen && selection.mode === 'idle' && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 pb-[calc(var(--safe-bottom)+14px)] text-center text-[10px]" style={{ color: theme.bandInk }}>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 pb-[calc(var(--safe-bottom)+7px)] text-center text-[10px]" style={{ color: theme.bandInk }}>
           已经是最后一页了
         </div>
       )}
@@ -1287,6 +1609,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
           charName={discussionCharName!}
           windowName={discussionWindowName!}
           theme={theme}
+          themeMode={themeMode}
           messages={discussionMessages}
           pendingQuote={pendingQuote?.reference}
           sending={discussionSending}
