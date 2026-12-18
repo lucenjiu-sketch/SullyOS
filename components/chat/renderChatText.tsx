@@ -1,6 +1,21 @@
 import React from 'react';
 import { parseColoredTextSegments } from '../../utils/coloredText';
 
+const ColoredTextSpan: React.FC<{ color: string; children: React.ReactNode }> = ({ color, children }) => {
+    const setColorRef = React.useCallback(
+        (el: HTMLSpanElement | null) => {
+            // Inline !important beats community decoration rules like `.sully-bubble-user * { color: ... !important }`
+            if (el) el.style.setProperty('color', color, 'important');
+        },
+        [color],
+    );
+    return (
+        <span ref={setColorRef} data-sully-color={color} style={{ color }}>
+            {children}
+        </span>
+    );
+};
+
 const renderColoredLeaf = (
     text: string,
     colorStack: (string | null)[],
@@ -9,7 +24,7 @@ const renderColoredLeaf = (
     const segments = parseColoredTextSegments(text, colorStack);
     return segments.map((seg) =>
         seg.color
-            ? <span key={nextKey()} data-sully-color={seg.color} style={{ color: seg.color }}>{seg.text}</span>
+            ? <ColoredTextSpan key={nextKey()} color={seg.color}>{seg.text}</ColoredTextSpan>
             : seg.text,
     );
 };
