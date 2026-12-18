@@ -250,6 +250,40 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## 🚧 共读室整套外观重构（复古魔法书 / 塔罗藏书阁 / 3D 立体卷轴）：已推预览分支，待最终验收（2026-12-18）
+
+**尚未合入 `master`。** 当前在分支 **`refactor_reading_room_ui`**（已基于最新 `origin/master` `90dc60bd` 拉起，提交到 `2a55e3f7`，已推到 `origin/refactor_reading_room_ui`）。
+下一个窗口接手：先问她真机看最新一版（古铜雕花羽毛 + 3D 立体卷轴/手工撕边）满不满意；还要微调就继续在该分支改；她说可以合了，再合进 `master` 并 `git push origin master`（分支不删，除非她说删）。
+
+### 严格约束 & 她已拍板的偏好（别擅自改回去）
+- **零业务逻辑改动**：切换角色、新建/改名/归档/撤销/删除窗口、写进记忆（含多条卡片与私聊小卡片）、分页测量、长按划线与定位、字号/日夜/翻页切换、讨论收发/编辑/删除、备份兼容性均 100% 原样保留。
+- **材质路线**：生图轻量底纹/雕花素材 + 纯代码高清矢量 SVG 与 CSS 动效组合。
+- **已有划线交互**：她明确要求**保持长按才弹出操作条**（不要改成短按，防误触）。
+- **共读设置魔法书顶沿**：删掉了此前不满意的滴墨动效，换成透明底**立体古铜雕花羽毛书签**（`brass-feather.png`），与左侧暗红丝带「新建窗口」呼应。
+- **「我的划线」列表瘦身**：去掉每条下面铺满的 4 个大色点与双行按钮；改为左侧水彩竖边 + 原文 + 单行底栏（章/字数 + 单个当前色小墨滴，点击仅为该条展开 4 色盘 + `问角色` + 删除图标）。
+- **书架点进阅读页**：新增 420ms 纯视觉 **3D 封面翻开**过渡衔接（`pointer-events-none` 覆幕，绝不干扰 `ReadingView` 分页测量）。
+- **图三 / 图四立体卷轴化**：阅读菜单、长按落点/已有划线浮条、讨论抽屉、目录与划线抽屉全部升级为 **3D 立体圆柱卷轴头 + 手工撕纸毛边**，彻底去掉现代灰底/纯白圆角框，并同步适配日间羊皮纸与夜间暗夜焦棕古卷。
+
+### 改动清单（全在共读室自身 8 个文件内，上游零冲突）
+- **全新文件**：
+  - `features/readingRoom/assets/parchment-tile.jpg`（31.8 KB，4 向无缝融合复古羊皮纸平铺贴图）
+  - `features/readingRoom/assets/brass-feather.png`（115 KB，520×162 透明底立体古铜雕花羽毛书签）
+  - `features/readingRoom/GrimoireIcons.tsx`（全套纤细线性复古 SVG 图标、角花、星轨底纹、罗马数字工具）
+  - `features/readingRoom/ParchmentScrollPrimitives.tsx`（3D 圆柱卷轴头 `ScrollRollerCap`、手工撕纸毛边 `TornDeckledLeftEdge`、焦边暗晕 `ScrollAgedEdgeShading`）
+  - `features/readingRoom/grimoire.css`（藏书阁底色、塔罗回弹抽牌与头像水彩羽化融合、3D 翻页、水彩划线从左往右晕染涂开、暖金微光、羽毛笔摇曳书写、卷轴压纹控件等全部样式与动效）
+- **既有共读室文件**：
+  - `apps/ReadingRoomApp.tsx`：共享暗夜胡桃木星轨底色、实体胡桃木书架层板（3 本一排）、精装布面默认封皮、顶部当前共读契约速览签条、暗木羊皮纸长按操作面板、点开书籍时的 3D 翻封衔接层。
+  - `features/readingRoom/ReadingRoomSettings.tsx`：顶部占星眉批、左上角扇形交错塔罗牌组（回弹抽牌 + 头像边缘水彩羽化融合 + 多角色轮转/滑牌）、偏轴摊开 3D 立体翻页魔法书（左页未归档 / 右页已归档 + 丝带书签 + 古铜羽毛书签）、羊皮纸改名弹窗。
+  - `features/readingRoom/ReadingArchiveReview.tsx`：写进记忆预览页统一为深胡桃木镶金羊皮纸抄录卷（保留私聊小卡片开关与摘要编辑，`<select>` / `<input type="date">` 已显式配 `[color-scheme:light]`）。
+  - `features/readingRoom/ReadingView.tsx`：古籍棉纸肌理与四角暗金暗纹（严守 `READING_THEMES.day` 原色值不破单测）、底部流金丝线星芒进度条、半透明水彩墨迹划线左向右晕染与长按暖金呼吸微光 + 右侧讨论小书签弹性跳动、3D 卷轴菜单/浮条/目录与瘦身后的「我的划线」撕边长卷。
+  - `features/readingRoom/ReadingDiscussionPanel.tsx`：3D 卷轴 + 手工撕纸左缘长卷（半屏露撕边投影、全屏自动贴边）、去现代纯白气泡改为泛黄宣纸手札与暗红封蜡手札、心象去 Emoji 改星眸 SVG、等待回复改羽毛笔轻摇书写 + 星尘闪烁动效。
+
+### 验证记录
+- 共读室 + 安全区 11 个测试文件：**313 passed (313)**（含 `readingRoomTheme.test.ts`、`readingRoomHighlight.test.ts`、`readingRoomArchive.test.ts`、`safeAreaApps.test.ts`）。
+- `NODE_OPTIONS="--max-old-space-size=3072" vite build` 通过：`Static cache: 54 shell files (6.5 MiB), 2067 versioned resources`（两张新贴图均已正常打入构建与静态缓存）。
+
+---
+
 ## ✅ 上游同步（`2669de28` → `c04f581a`）：已完成（2026-12-18）
 
 **经久明确要求验证通过后直接合入 `master`（便于在糯米机 APK 里直接测悬浮桌宠），已推送上线。**
