@@ -437,69 +437,6 @@ export const CaretDownRuneIcon: React.FC<IconProps> = ({ size = 11, className, s
   </svg>
 );
 
-/** 共读设置魔法书顶沿：流动墨水 / 鎏金缓慢下滴动态装饰 */
-export const GrimoireInkDripHeader: React.FC<{ className?: string }> = ({ className }) => (
-  <svg
-    viewBox="0 0 280 34"
-    fill="none"
-    preserveAspectRatio="none"
-    className={`pointer-events-none select-none ${className || ''}`}
-    aria-hidden="true"
-  >
-    <defs>
-      <linearGradient id="rr-ink-ribbon-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stopColor="#120a07" stopOpacity="0.2" />
-        <stop offset="22%" stopColor="#26150d" stopOpacity="0.95" />
-        <stop offset="55%" stopColor="#180d08" stopOpacity="0.98" />
-        <stop offset="85%" stopColor="#321c10" stopOpacity="0.92" />
-        <stop offset="100%" stopColor="#120a07" stopOpacity="0.2" />
-      </linearGradient>
-      <linearGradient id="rr-gold-ink-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#e5c176" stopOpacity="0.72" />
-        <stop offset="55%" stopColor="#8a5a26" stopOpacity="0.65" />
-        <stop offset="100%" stopColor="#1a0d07" stopOpacity="0.9" />
-      </linearGradient>
-    </defs>
-
-    {/* 顶沿细鎏金星线 */}
-    <line x1="6" y1="3.5" x2="274" y2="3.5" stroke="#d8b46d" strokeOpacity="0.34" strokeWidth="0.75" />
-
-    {/* 流动的浓墨波缘 */}
-    <path
-      d="M0 0 H280 V7 C264 7 259 14 251 14 C243 14 240 6 226 6 C210 6 206 16 196 16 C186 16 183 8 168 8 C153 8 148 19 138 19 C128 19 124 7 108 7 C92 7 88 15 78 15 C68 15 64 8 48 8 C34 8 28 13 18 13 C10 13 6 7 0 7 Z"
-      fill="url(#rr-ink-ribbon-grad)"
-    />
-    <path
-      d="M4 7 C14 7 18 13 26 13 C36 13 40 8 54 8 C68 8 72 15 82 15 C92 15 96 7 112 7 C126 7 130 18 138 18 C146 18 151 8 166 8 C181 8 185 16 195 16 C205 16 210 6 225 6 C238 6 242 14 251 14 C260 14 264 7 276 7"
-      stroke="#d6af64"
-      strokeOpacity="0.45"
-      strokeWidth="0.85"
-      fill="none"
-    />
-
-    {/* 几枚缓慢凝聚并向下滑落的墨水/鎏金液滴 */}
-    <g className="rr-ink-drop rr-ink-drop--1">
-      <path d="M46 10 C46 10 49.2 15.2 49.2 17.6 A3.2 3.2 0 1 1 42.8 17.6 C42.8 15.2 46 10 46 10 Z" fill="url(#rr-gold-ink-sheen)" stroke="#e6c37c" strokeOpacity="0.55" strokeWidth="0.6" />
-    </g>
-    <g className="rr-ink-drop rr-ink-drop--2">
-      <path d="M138 14 C138 14 141.6 19.8 141.6 22.5 A3.6 3.6 0 1 1 134.4 22.5 C134.4 19.8 138 14 138 14 Z" fill="url(#rr-gold-ink-sheen)" stroke="#eccb86" strokeOpacity="0.68" strokeWidth="0.65" />
-    </g>
-    <g className="rr-ink-drop rr-ink-drop--3">
-      <path d="M196 12 C196 12 198.8 16.5 198.8 18.6 A2.8 2.8 0 1 1 193.2 18.6 C193.2 16.5 196 12 196 12 Z" fill="url(#rr-gold-ink-sheen)" stroke="#e6c37c" strokeOpacity="0.5" strokeWidth="0.55" />
-    </g>
-    <g className="rr-ink-drop rr-ink-drop--4">
-      <path d="M251 10 C251 10 253.6 14.4 253.6 16.4 A2.6 2.6 0 1 1 248.4 16.4 C248.4 14.4 251 10 251 10 Z" fill="url(#rr-gold-ink-sheen)" stroke="#e6c37c" strokeOpacity="0.5" strokeWidth="0.55" />
-    </g>
-
-    {/* 极细星尘微点 */}
-    <g fill="#ebd092" fillOpacity="0.55">
-      <circle cx="96" cy="11" r="0.9" className="rr-stardust-dot rr-stardust-dot--1" />
-      <circle cx="166" cy="12" r="1.1" className="rr-stardust-dot rr-stardust-dot--2" />
-      <circle cx="226" cy="10" r="0.85" className="rr-stardust-dot rr-stardust-dot--3" />
-    </g>
-  </svg>
-);
-
 /** 古典烫金装饰角花（四个方向复用） */
 export const CornerFiligree: React.FC<{
   corner: 'tl' | 'tr' | 'bl' | 'br';

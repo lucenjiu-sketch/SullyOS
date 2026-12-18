@@ -22,7 +22,6 @@ import {
   BurnAshIcon,
   CompassStarIcon,
   CornerFiligree,
-  GrimoireInkDripHeader,
   MemoryCrystalIcon,
   PageTurnChevron,
   QuillIcon,
@@ -32,6 +31,7 @@ import {
   UnsealScrollIcon,
   WaxSealIcon,
 } from './GrimoireIcons';
+import brassFeatherUrl from './assets/brass-feather.png';
 import ReadingArchiveReview, { type ReadingArchiveChatCardOption } from './ReadingArchiveReview';
 import { ReadingRoomStore } from './store';
 import type { ReadingDiscussionWindow } from './types';
@@ -844,8 +844,8 @@ const ReadingRoomSettings: React.FC<Props> = ({
             <CornerFiligree corner="bl" size={14} className="pointer-events-none absolute bottom-1 left-1 z-30 text-[#d8b46d]/70" />
             <CornerFiligree corner="br" size={14} className="pointer-events-none absolute bottom-1 right-1 z-30 text-[#d8b46d]/70" />
 
-            {/* 书壳顶沿：暗红丝带书签「新建窗口」+ 右侧流动墨水/鎏金下滴动态装饰 */}
-            <div className="relative z-30 flex h-[32px] items-start justify-between overflow-visible">
+            {/* 书壳顶沿：左侧暗红丝带书签「新建窗口」+ 右侧立体古铜雕花羽毛书签 */}
+            <div className="relative z-30 flex h-[34px] items-center justify-between overflow-visible">
               <button
                 type="button"
                 onClick={handleCreateWindow}
@@ -855,8 +855,15 @@ const ReadingRoomSettings: React.FC<Props> = ({
                 <BookmarkRibbonIcon size={12} className="text-[#f0cf89]" />
                 <span className="rr-serif">新建窗口</span>
               </button>
-              <div className="relative min-w-0 flex-1 self-stretch overflow-visible pl-1 pr-3">
-                <GrimoireInkDripHeader className="h-[34px] w-full" />
+              <div className="pointer-events-none relative flex min-w-0 flex-1 items-center justify-end overflow-visible pr-2.5">
+                {/* 极细古典烫金顶沿装饰暗线 */}
+                <span className="mr-1 h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#c7a05d]/25 to-[#c7a05d]/45" />
+                <img
+                  src={brassFeatherUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="rr-brass-feather relative -mb-2.5 -mt-1.5 h-[44px] w-auto max-w-[186px] object-contain"
+                />
               </div>
             </div>
 

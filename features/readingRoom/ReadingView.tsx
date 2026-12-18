@@ -38,6 +38,11 @@ import {
   SunRuneIcon,
   TocScrollIcon,
 } from './GrimoireIcons';
+import {
+  ScrollAgedEdgeShading,
+  ScrollRollerCap,
+  TornDeckledLeftEdge,
+} from './ParchmentScrollPrimitives';
 import ReadingDiscussionPanel from './ReadingDiscussionPanel';
 import type { ReadingBook, ReadingDiscussionMessage, ReadingHighlight, ReadingMessageReference } from './types';
 import type { Emoji, EmojiCategory } from '../../types';
@@ -704,19 +709,10 @@ const ReadingView: React.FC<ReadingViewProps> = ({
 /** 当前主题的那一套颜色。所有写死的色值都从这里取。 */
   const theme = resolveReadingTheme(themeMode);
   const isNight = themeMode === 'night';
-  const goldHairline = isNight ? 'rgba(208, 172, 104, 0.24)' : 'rgba(154, 118, 68, 0.30)';
-  const goldAccent = isNight ? '#d6b26f' : '#9c6e2e';
-  const sheetFrameStyle: React.CSSProperties = isNight
-    ? {
-      backgroundColor: '#221c18',
-      borderColor: 'rgba(208, 172, 104, 0.34)',
-      boxShadow: '0 -12px 34px rgba(0, 0, 0, 0.62)',
-    }
-    : {
-      backgroundColor: theme.sheetBg,
-      borderColor: 'rgba(166, 128, 72, 0.42)',
-      boxShadow: '0 -10px 30px rgba(34, 20, 8, 0.18)',
-    };
+  const goldHairline = isNight ? 'rgba(208, 172, 104, 0.24)' : 'rgba(146, 104, 52, 0.34)';
+  const goldAccent = isNight ? '#d6b26f' : '#946326';
+  const scrollBtnClass = isNight ? 'rr-scroll-btn-night' : 'rr-scroll-btn-day';
+  const scrollBodyClass = isNight ? 'rr-scroll-body-night' : 'rr-scroll-body-day';
 
   const bumpFontSize = useCallback((step: 1 | -1) => {
     const index = READING_FONT_SIZES.indexOf(fontSize as typeof READING_FONT_SIZES[number]);
@@ -1077,153 +1073,163 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         </div>
       )}
 
-      {/* 长按落点后的暗金书签浮条：确认这里是起点还是终点，可以先微调。 */}
+      {/* 长按落点后的 3D 立体卷轴浮条：确认这里是起点还是终点，可以先微调。 */}
       {pendingOffset !== null && caretPreview && (
         <div className="absolute inset-0 z-30" onClick={() => setPendingOffset(null)}>
-          <div className="absolute inset-0 bg-[#0d0805]/25" />
+          <div className="absolute inset-0 bg-[#0d0805]/30 backdrop-blur-[1px]" />
           <div
-            className={`rr-sheet-spring absolute bottom-0 left-0 right-0 rounded-t-[16px] border-t px-4 pt-4 ${
-              isNight ? '' : 'rr-parchment-soft'
-            }`}
+            className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1"
             onClick={event => event.stopPropagation()}
-            style={{ paddingBottom: 'calc(var(--safe-bottom) + 14px)', ...sheetFrameStyle }}
           >
-            <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
-            <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
-
-            <p className="rr-serif mb-1.5 flex items-center gap-1.5 text-[11px]" style={{ color: theme.sheetMutedInk }}>
-              <CompassStarIcon size={10} style={{ color: goldAccent }} />
-              <span>{selection.mode === 'selecting-end' ? '终点落在此字（含此字）' : '起点落在此字'}</span>
-            </p>
-
-            {/* 落点那个字反白显示，和正文里的高亮是同一个位置。 */}
-            <p
-              className="mb-3 break-all rounded-[6px] border px-2.5 py-2 text-[13px] leading-relaxed"
+            <ScrollRollerCap position="top" isNight={isNight} />
+            <div
+              className={`relative mx-2 -mt-[2px] overflow-hidden border-x px-4 pt-4 shadow-[0_-8px_28px_rgba(24,12,4,0.34)] ${scrollBodyClass}`}
               style={{
-                color: theme.sheetInk,
+                paddingBottom: 'calc(var(--safe-bottom) + 14px)',
                 borderColor: goldHairline,
-                backgroundColor: isNight ? 'rgba(255,255,255,0.03)' : 'rgba(255,252,244,0.65)',
               }}
             >
-              {caretPreview.before}
-              <span
-                className="rounded px-0.5 font-semibold"
-                style={{ backgroundColor: theme.caretBg, color: theme.caretInk }}
-              >
-                {caretPreview.charAt || '␀'}
-              </span>
-              {caretPreview.after}
-            </p>
+              <ScrollAgedEdgeShading isNight={isNight} />
+              <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+              <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
 
-            {/* 微调：系统性偏移靠重选解决不了，只能一格一格挪。 */}
-            <div className="mb-3 flex items-center gap-2">
-              <span className="rr-serif text-[11px]" style={{ color: theme.sheetMutedInk }}>微调</span>
-              <button
-                onClick={() => nudgePending(-1)}
-                className="rounded-[5px] border px-3 py-1.5 transition active:scale-90"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
-                aria-label="往前挪一个字"
-              >
-                <PageTurnChevron direction="left" size={13} />
-              </button>
-              <button
-                onClick={() => nudgePending(1)}
-                className="rounded-[5px] border px-3 py-1.5 transition active:scale-90"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
-                aria-label="往后挪一个字"
-              >
-                <PageTurnChevron direction="right" size={13} />
-              </button>
-              <span className="ml-auto text-[10px]" style={{ color: theme.sheetFaintInk }}>选不准就取消重按</span>
-            </div>
+              <p className="rr-serif relative z-10 mb-1.5 flex items-center gap-1.5 text-[11px]" style={{ color: theme.sheetMutedInk }}>
+                <CompassStarIcon size={10} style={{ color: goldAccent }} />
+                <span>{selection.mode === 'selecting-end' ? '终点落在此字（含此字）' : '起点落在此字'}</span>
+              </p>
 
-            {/* 选色：起点那一步也显示，让用户划之前就知道会是什么颜色。 */}
-            <div className="mb-3.5">{renderColorRow(draftColor, setDraftColor)}</div>
-
-            <div className="flex gap-2">
-              {selection.mode === 'selecting-end' ? (
-                <button
-                  onClick={confirmEnd}
-                  className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border border-[#c99e52]/65 bg-gradient-to-b from-[#822a22] to-[#5e1c16] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f7e7c5] shadow-md transition active:scale-95"
+              {/* 落点那个字反白显示，和正文里的高亮是同一个位置。 */}
+              <p
+                className="relative z-10 mb-3 break-all rounded-[4px] border px-2.5 py-2 text-[13px] leading-relaxed"
+                style={{
+                  color: theme.sheetInk,
+                  borderColor: goldHairline,
+                  backgroundColor: isNight ? 'rgba(255,250,238,0.04)' : 'rgba(255,250,238,0.52)',
+                }}
+              >
+                {caretPreview.before}
+                <span
+                  className="rounded px-0.5 font-semibold"
+                  style={{ backgroundColor: theme.caretBg, color: theme.caretInk }}
                 >
-                  <CheckRuneIcon size={14} /> 完成划线
-                </button>
-              ) : (
+                  {caretPreview.charAt || '␀'}
+                </span>
+                {caretPreview.after}
+              </p>
+
+              {/* 微调：系统性偏移靠重选解决不了，只能一格一格挪。 */}
+              <div className="relative z-10 mb-3 flex items-center gap-2">
+                <span className="rr-serif text-[11px]" style={{ color: theme.sheetMutedInk }}>微调</span>
                 <button
-                  onClick={confirmStart}
-                  className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border border-[#c99e52]/60 bg-gradient-to-b from-[#4a3220] to-[#312014] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f5e3be] shadow-md transition active:scale-95"
+                  onClick={() => nudgePending(-1)}
+                  className={`rounded-[4px] px-3 py-1.5 transition active:scale-90 ${scrollBtnClass}`}
+                  aria-label="往前挪一个字"
                 >
-                  <InkBrushIcon size={14} /> 从这里划
+                  <PageTurnChevron direction="left" size={13} />
                 </button>
-              )}
-              <button
-                onClick={() => { setPendingOffset(null); if (selection.mode === 'selecting-end') cancelSelection(); }}
-                className="rr-serif rounded-[6px] border px-4 py-2.5 text-[13px] transition active:scale-95"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
-              >
-                取消
-              </button>
+                <button
+                  onClick={() => nudgePending(1)}
+                  className={`rounded-[4px] px-3 py-1.5 transition active:scale-90 ${scrollBtnClass}`}
+                  aria-label="往后挪一个字"
+                >
+                  <PageTurnChevron direction="right" size={13} />
+                </button>
+                <span className="ml-auto text-[10px]" style={{ color: theme.sheetFaintInk }}>选不准就取消重按</span>
+              </div>
+
+              {/* 选色：起点那一步也显示，让用户划之前就知道会是什么颜色。 */}
+              <div className="relative z-10 mb-3.5">{renderColorRow(draftColor, setDraftColor)}</div>
+
+              <div className="relative z-10 flex gap-2">
+                {selection.mode === 'selecting-end' ? (
+                  <button
+                    onClick={confirmEnd}
+                    className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] border border-[#c99e52]/65 bg-gradient-to-b from-[#822a22] to-[#5e1c16] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f7e7c5] shadow-md transition active:scale-95"
+                  >
+                    <CheckRuneIcon size={14} /> 完成划线
+                  </button>
+                ) : (
+                  <button
+                    onClick={confirmStart}
+                    className="rr-serif rr-scroll-btn-active flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2.5 text-[13.5px] font-semibold tracking-wide transition active:scale-95"
+                  >
+                    <InkBrushIcon size={14} /> 从这里划
+                  </button>
+                )}
+                <button
+                  onClick={() => { setPendingOffset(null); if (selection.mode === 'selecting-end') cancelSelection(); }}
+                  className={`rr-serif rounded-[4px] px-4 py-2.5 text-[13px] transition active:scale-95 ${scrollBtnClass}`}
+                >
+                  取消
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* 长按在已有划线上：暗金书签/铭牌浮条（改色、问角色、删除）。 */}
+      {/* 长按在已有划线上：3D 立体卷轴铭牌浮条（改色、问角色、删除）。 */}
       {activeHighlight && (
         <div className="absolute inset-0 z-30" onClick={() => setActiveHighlight(null)}>
-          <div className="absolute inset-0 bg-[#0d0805]/25" />
+          <div className="absolute inset-0 bg-[#0d0805]/30 backdrop-blur-[1px]" />
           <div
-            className={`rr-sheet-spring absolute bottom-0 left-0 right-0 rounded-t-[16px] border-t px-4 pt-4 ${
-              isNight ? '' : 'rr-parchment-soft'
-            }`}
+            className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1"
             onClick={event => event.stopPropagation()}
-            style={{ paddingBottom: 'calc(var(--safe-bottom) + 14px)', ...sheetFrameStyle }}
           >
-            <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
-            <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+            <ScrollRollerCap position="top" isNight={isNight} />
+            <div
+              className={`relative mx-2 -mt-[2px] overflow-hidden border-x px-4 pt-4 shadow-[0_-8px_28px_rgba(24,12,4,0.34)] ${scrollBodyClass}`}
+              style={{
+                paddingBottom: 'calc(var(--safe-bottom) + 14px)',
+                borderColor: goldHairline,
+              }}
+            >
+              <ScrollAgedEdgeShading isNight={isNight} />
+              <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+              <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
 
-            <div className="mb-1.5 flex items-center gap-1.5">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: resolveWatercolorSwatch(activeHighlight.color) }}
-              />
-              <p className="rr-serif text-[11px]" style={{ color: theme.sheetMutedInk }}>批注摘录</p>
-            </div>
-            <p
-              className="mb-3 line-clamp-3 border-l-2 pl-2.5 text-[13px] leading-relaxed"
-              style={{ color: theme.sheetInk, borderColor: resolveWatercolorSwatch(activeHighlight.color) }}
-            >
-              {highlightSummary(activeHighlight.text, 120)}
-            </p>
-            {/* 改色：点一下立刻生效并落库，不用删了重划。 */}
-            <div className="mb-3.5">{renderColorRow(activeHighlight.color, recolorActiveHighlight)}</div>
-            {/* 问角色排在最前面：这是划线之后最常做的事。 */}
-            <button
-              onClick={() => askAboutHighlight(activeHighlight)}
-              className="rr-serif mb-2 flex w-full items-center justify-center gap-1.5 rounded-[6px] border border-[#c99e52]/65 bg-gradient-to-b from-[#822a22] to-[#5e1c16] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f7e7c5] shadow-md transition active:scale-95"
-            >
-              <MarginNoteIcon size={15} />
-              {discussionCharName ? `问${discussionCharName}` : '问角色'}
-            </button>
-            <div className="flex gap-2">
-              <button
-                onClick={removeActiveHighlight}
-                className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border py-2.5 text-[13px] transition active:scale-95"
-                style={{
-                  backgroundColor: theme.dangerBg,
-                  color: theme.dangerInk,
-                  borderColor: isNight ? 'rgba(248, 113, 113, 0.25)' : 'rgba(185, 28, 28, 0.2)',
-                }}
+              <div className="relative z-10 mb-1.5 flex items-center gap-1.5">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: resolveWatercolorSwatch(activeHighlight.color) }}
+                />
+                <p className="rr-serif text-[11px]" style={{ color: theme.sheetMutedInk }}>批注摘录</p>
+              </div>
+              <p
+                className="relative z-10 mb-3 line-clamp-3 border-l-2 pl-2.5 text-[13px] leading-relaxed"
+                style={{ color: theme.sheetInk, borderColor: resolveWatercolorSwatch(activeHighlight.color) }}
               >
-                <BurnAshIcon size={14} /> 删除划线
-              </button>
+                {highlightSummary(activeHighlight.text, 120)}
+              </p>
+              {/* 改色：点一下立刻生效并落库，不用删了重划。 */}
+              <div className="relative z-10 mb-3.5">{renderColorRow(activeHighlight.color, recolorActiveHighlight)}</div>
+              {/* 问角色排在最前面：这是划线之后最常做的事。 */}
               <button
-                onClick={() => setActiveHighlight(null)}
-                className="rr-serif rounded-[6px] border px-4 py-2.5 text-[13px] transition active:scale-95"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
+                onClick={() => askAboutHighlight(activeHighlight)}
+                className="rr-serif relative z-10 mb-2 flex w-full items-center justify-center gap-1.5 rounded-[4px] border border-[#c99e52]/65 bg-gradient-to-b from-[#822a22] to-[#5e1c16] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f7e7c5] shadow-md transition active:scale-95"
               >
-                关闭
+                <MarginNoteIcon size={15} />
+                {discussionCharName ? `问${discussionCharName}` : '问角色'}
               </button>
+              <div className="relative z-10 flex gap-2">
+                <button
+                  onClick={removeActiveHighlight}
+                  className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] border py-2.5 text-[13px] transition active:scale-95"
+                  style={{
+                    backgroundColor: isNight ? 'rgba(116, 30, 24, 0.45)' : 'rgba(180, 48, 36, 0.1)',
+                    color: theme.dangerInk,
+                    borderColor: isNight ? 'rgba(220, 110, 96, 0.35)' : 'rgba(166, 46, 34, 0.32)',
+                  }}
+                >
+                  <BurnAshIcon size={14} /> 删除划线
+                </button>
+                <button
+                  onClick={() => setActiveHighlight(null)}
+                  className={`rr-serif rounded-[4px] px-4 py-2.5 text-[13px] transition active:scale-95 ${scrollBtnClass}`}
+                >
+                  关闭
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1241,166 +1247,155 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         </div>
       )}
 
-      {/* ——— 菜单（古籍卷轴控制台） ——— */}
+      {/* ——— 菜单（仿图六 · 3D 立体卷轴控制台，彻底去除现代灰底圆角框） ——— */}
       {menuOpen && (
         <div className="absolute inset-0 z-30" onClick={() => setMenuOpen(false)}>
-          <div className="absolute inset-0 bg-[#0c0704]/38 backdrop-blur-[1px]" />
+          <div className="absolute inset-0 bg-[#0c0704]/42 backdrop-blur-[1.5px]" />
           <div
-            className={`rr-sheet-spring absolute bottom-0 left-0 right-0 rounded-t-[16px] border-t ${
-              isNight ? '' : 'rr-parchment-soft'
-            }`}
+            className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1"
             onClick={event => event.stopPropagation()}
-            style={{ paddingBottom: 'calc(var(--safe-bottom) + 12px)', ...sheetFrameStyle }}
           >
-            <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
-            <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+            {/* 顶部 3D 立体圆柱卷轴头 */}
+            <ScrollRollerCap position="top" isNight={isNight} />
 
-            <div className="flex items-center gap-2 px-4 pt-4">
-              <button
-                onClick={onExit}
-                className="rr-serif flex items-center gap-1.5 rounded-[6px] border px-3 py-2 text-[13px] transition active:scale-95"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
-              >
-                <AstrolabeBackIcon size={15} /> 书架
-              </button>
-              <button
-                onClick={() => { setMenuOpen(false); setChaptersOpen(true); }}
-                className="rr-serif flex items-center gap-1.5 rounded-[6px] border px-3 py-2 text-[13px] transition active:scale-95"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
-              >
-                <TocScrollIcon size={15} /> 目录
-              </button>
-              <button
-                onClick={() => { setMenuOpen(false); setHighlightListOpen(true); }}
-                className="rr-serif flex items-center gap-1.5 rounded-[6px] border px-3 py-2 text-[13px] transition active:scale-95"
-                style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
-              >
-                <InkBrushIcon size={14} /> 划线
-                {highlights.length > 0 && (
-                  <span className="tabular-nums text-[11px]" style={{ color: goldAccent }}>{highlights.length}</span>
-                )}
-              </button>
-              <span className="rr-display ml-auto text-xs tabular-nums" style={{ color: goldAccent }}>{percent}%</span>
-            </div>
+            {/* 摊开的古卷纸身（略收进卷筒内缘，两侧带做旧焦边暗晕） */}
+            <div
+              className={`relative mx-2 -mt-[2px] overflow-hidden border-x shadow-[0_-10px_30px_rgba(24,12,4,0.36)] ${scrollBodyClass}`}
+              style={{
+                paddingBottom: 'calc(var(--safe-bottom) + 12px)',
+                borderColor: goldHairline,
+              }}
+            >
+              <ScrollAgedEdgeShading isNight={isNight} />
+              <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+              <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
 
-            {/*
-              字号：A- / 当前值 / A+ 三格并成一条，保留点按方式（久要求的）。
-            */}
-            <div className="mt-3.5 px-4">
-              <div
-                className="flex overflow-hidden rounded-[8px] border"
-                style={{ backgroundColor: theme.chipBg, borderColor: goldHairline }}
-              >
+              <div className="relative z-10 flex items-center gap-2 px-4 pt-4">
                 <button
-                  onClick={() => bumpFontSize(-1)}
-                  disabled={fontSize <= READING_FONT_SIZES[0]}
-                  className="flex flex-1 items-center justify-center py-2.5 transition active:scale-95 disabled:opacity-30"
-                  style={{ color: theme.chipInk }}
-                  aria-label="缩小字号"
+                  onClick={onExit}
+                  className={`rr-serif flex items-center gap-1.5 rounded-[4px] px-3 py-2 text-[13px] transition active:scale-95 ${scrollBtnClass}`}
                 >
-                  <span className="rr-serif text-[15px] font-semibold">A</span>
-                  <MinusRuneIcon size={10} className="-mt-1.5" />
+                  <AstrolabeBackIcon size={15} /> 书架
                 </button>
-                <span
-                  className="rr-display flex w-16 items-center justify-center border-x text-sm tabular-nums"
-                  style={{ borderColor: goldHairline, color: theme.sheetInk }}
-                >
-                  {fontSize}
-                </span>
                 <button
-                  onClick={() => bumpFontSize(1)}
-                  disabled={fontSize >= READING_FONT_SIZES[READING_FONT_SIZES.length - 1]}
-                  className="flex flex-1 items-center justify-center py-2.5 transition active:scale-95 disabled:opacity-30"
-                  style={{ color: theme.chipInk }}
-                  aria-label="放大字号"
+                  onClick={() => { setMenuOpen(false); setChaptersOpen(true); }}
+                  className={`rr-serif flex items-center gap-1.5 rounded-[4px] px-3 py-2 text-[13px] transition active:scale-95 ${scrollBtnClass}`}
                 >
-                  <span className="rr-serif text-[15px] font-semibold">A</span>
-                  <PlusRuneIcon size={10} className="-mt-1.5" />
+                  <TocScrollIcon size={15} /> 目录
                 </button>
+                <button
+                  onClick={() => { setMenuOpen(false); setHighlightListOpen(true); }}
+                  className={`rr-serif flex items-center gap-1.5 rounded-[4px] px-3 py-2 text-[13px] transition active:scale-95 ${scrollBtnClass}`}
+                >
+                  <InkBrushIcon size={14} /> 划线
+                  {highlights.length > 0 && (
+                    <span className="tabular-nums text-[11px] font-semibold" style={{ color: goldAccent }}>{highlights.length}</span>
+                  )}
+                </button>
+                <span className="rr-display ml-auto text-xs font-semibold tabular-nums" style={{ color: goldAccent }}>{percent}%</span>
               </div>
-            </div>
 
-            {/* 日间 / 夜间。手动切，不跟系统深色模式（久定的）。 */}
-            <div className="mt-2.5 flex gap-2 px-4">
-              {([
-                ['day', '白昼棉纸', SunRuneIcon],
-                ['night', '暗夜烛光', MoonRuneIcon],
-              ] as const).map(([mode, label, Icon]) => {
-                const active = themeMode === mode;
-                return (
+              {/*
+                字号：A- / 当前值 / A+ 压纹刻度条（保留点按方式，久要求的）。
+              */}
+              <div className="relative z-10 mt-3.5 px-4">
+                <div className={`flex overflow-hidden rounded-[4px] ${scrollBtnClass}`}>
                   <button
-                    key={mode}
-                    onClick={() => onChangeThemeMode(mode)}
-                    aria-pressed={active}
-                    className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[8px] border py-2.5 text-[13px] transition active:scale-95"
-                    style={active
-                      ? {
-                        background: 'linear-gradient(180deg, #543823 0%, #372315 100%)',
-                        color: '#f5e2bc',
-                        borderColor: 'rgba(216, 178, 106, 0.65)',
-                      }
-                      : { backgroundColor: theme.chipBg, color: theme.sheetMutedInk, borderColor: goldHairline }}
+                    onClick={() => bumpFontSize(-1)}
+                    disabled={fontSize <= READING_FONT_SIZES[0]}
+                    className="flex flex-1 items-center justify-center py-2.5 transition active:scale-95 disabled:opacity-30"
+                    aria-label="缩小字号"
                   >
-                    <Icon size={14} /> {label}
+                    <span className="rr-serif text-[15px] font-semibold">A</span>
+                    <MinusRuneIcon size={10} className="-mt-1.5" />
                   </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-2.5 flex items-center gap-3 px-4 pb-3.5">
-              <span className="rr-serif w-10 shrink-0 text-xs" style={{ color: theme.sheetMutedInk }}>翻页</span>
-              <div className="flex flex-1 gap-2">
-                <button
-                  onClick={() => onChangeFlipMode('horizontal')}
-                  className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border py-2 text-[13px] transition active:scale-95"
-                  style={flipMode === 'horizontal'
-                    ? {
-                      background: 'linear-gradient(180deg, #543823 0%, #372315 100%)',
-                      color: '#f5e2bc',
-                      borderColor: 'rgba(216, 178, 106, 0.65)',
-                    }
-                    : { backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
-                >
-                  <FlipHorizIcon size={14} /> 左右滑
-                </button>
-                <button
-                  onClick={() => onChangeFlipMode('vertical')}
-                  className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border py-2 text-[13px] transition active:scale-95"
-                  style={flipMode === 'vertical'
-                    ? {
-                      background: 'linear-gradient(180deg, #543823 0%, #372315 100%)',
-                      color: '#f5e2bc',
-                      borderColor: 'rgba(216, 178, 106, 0.65)',
-                    }
-                    : { backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
-                >
-                  <FlipVertIcon size={14} /> 上下滑
-                </button>
+                  <span
+                    className="rr-display flex w-16 items-center justify-center border-x text-sm font-semibold tabular-nums"
+                    style={{ borderColor: goldHairline }}
+                  >
+                    {fontSize}
+                  </span>
+                  <button
+                    onClick={() => bumpFontSize(1)}
+                    disabled={fontSize >= READING_FONT_SIZES[READING_FONT_SIZES.length - 1]}
+                    className="flex flex-1 items-center justify-center py-2.5 transition active:scale-95 disabled:opacity-30"
+                    aria-label="放大字号"
+                  >
+                    <span className="rr-serif text-[15px] font-semibold">A</span>
+                    <PlusRuneIcon size={10} className="-mt-1.5" />
+                  </button>
+                </div>
               </div>
+
+              {/* 日间 / 夜间。手动切，不跟系统深色模式（久定的）。 */}
+              <div className="relative z-10 mt-2.5 flex gap-2 px-4">
+                {([
+                  ['day', '白昼棉纸', SunRuneIcon],
+                  ['night', '暗夜烛光', MoonRuneIcon],
+                ] as const).map(([mode, label, Icon]) => {
+                  const active = themeMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      onClick={() => onChangeThemeMode(mode)}
+                      aria-pressed={active}
+                      className={`rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2.5 text-[13px] transition active:scale-95 ${
+                        active ? 'rr-scroll-btn-active font-semibold' : scrollBtnClass
+                      }`}
+                    >
+                      <Icon size={14} /> {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="relative z-10 mt-2.5 flex items-center gap-3 px-4 pb-3">
+                <span className="rr-serif w-10 shrink-0 text-xs" style={{ color: theme.sheetMutedInk }}>翻页</span>
+                <div className="flex flex-1 gap-2">
+                  <button
+                    onClick={() => onChangeFlipMode('horizontal')}
+                    className={`rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2 text-[13px] transition active:scale-95 ${
+                      flipMode === 'horizontal' ? 'rr-scroll-btn-active font-semibold' : scrollBtnClass
+                    }`}
+                  >
+                    <FlipHorizIcon size={14} /> 左右滑
+                  </button>
+                  <button
+                    onClick={() => onChangeFlipMode('vertical')}
+                    className={`rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2 text-[13px] transition active:scale-95 ${
+                      flipMode === 'vertical' ? 'rr-scroll-btn-active font-semibold' : scrollBtnClass
+                    }`}
+                  >
+                    <FlipVertIcon size={14} /> 上下滑
+                  </button>
+                </div>
+              </div>
+              <p className="relative z-10 px-4 pb-1 text-[10px] leading-relaxed" style={{ color: theme.sheetFaintInk }}>
+                {flipMode === 'horizontal' ? '左右滑翻页，向下滑唤出这个菜单' : '上下滑阅读，向右滑唤出这个菜单'}
+              </p>
             </div>
-            <p className="px-4 pb-1 text-[10px] leading-relaxed" style={{ color: theme.sheetFaintInk }}>
-              {flipMode === 'horizontal' ? '左右滑翻页，向下滑唤出这个菜单' : '上下滑阅读，向右滑唤出这个菜单'}
-            </p>
           </div>
         </div>
       )}
 
-      {/* ——— 目录（古籍卷目抽屉） ——— */}
+      {/* ——— 目录（仿图五 · 立体卷轴 + 手工撕纸毛边抽屉） ——— */}
       {chaptersOpen && (
         <div className="absolute inset-0 z-40 flex" onClick={() => setChaptersOpen(false)}>
-          <div className="absolute inset-0 bg-[#0b0704]/45 backdrop-blur-[1px]" />
+          <div className="absolute inset-0 bg-[#0b0704]/46 backdrop-blur-[1px]" />
           <div
-            className={`rr-drawer-spring relative ml-auto flex h-full w-[82%] max-w-sm flex-col border-l shadow-2xl ${
-              isNight ? 'rr-slip-paper-night' : 'rr-slip-paper-day'
-            }`}
+            className={`rr-drawer-spring relative ml-auto flex h-full w-[82%] max-w-sm flex-col overflow-visible ${scrollBodyClass}`}
             onClick={event => event.stopPropagation()}
             style={{
               paddingTop: 'var(--safe-top)',
               paddingBottom: 'var(--safe-bottom)',
-              borderColor: goldHairline,
             }}
           >
-            <div className="border-b px-4 py-3.5" style={{ borderColor: goldHairline }}>
+            {/* 左侧自然手工撕裂毛边 */}
+            <TornDeckledLeftEdge isNight={isNight} />
+            {/* 顶部立体圆柱卷轴头 */}
+            <ScrollRollerCap position="top" isNight={isNight} compact className="-ml-2 w-[calc(100%+8px)]" />
+
+            <div className="border-b px-4 py-3" style={{ borderColor: goldHairline }}>
               <div className="flex items-center gap-1.5 text-[10px] tracking-[0.2em] uppercase" style={{ color: goldAccent }}>
                 <CompassStarIcon size={9} />
                 <span className="rr-display">INDEX · 卷目</span>
@@ -1424,7 +1419,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                       borderColor: theme.dividerSoft,
                       color: isCurrent ? (isNight ? '#f0d494' : '#6c2c16') : theme.sheetInk,
                       backgroundColor: isCurrent
-                        ? (isNight ? 'rgba(212, 168, 86, 0.12)' : 'rgba(196, 146, 68, 0.14)')
+                        ? (isNight ? 'rgba(212, 168, 86, 0.14)' : 'rgba(184, 132, 54, 0.16)')
                         : 'transparent',
                     }}
                   >
@@ -1434,29 +1429,34 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                 );
               })}
             </div>
+
+            {/* 底部立体圆柱卷轴收口 */}
+            <ScrollRollerCap position="bottom" isNight={isNight} compact className="-ml-2 w-[calc(100%+8px)]" />
           </div>
         </div>
       )}
 
-      {/* ——— 划线列表（精简清爽的古籍摘录签，按需展开调色盘） ——— */}
+      {/* ——— 划线列表（仿图五 · 立体卷轴撕边长卷 + 精简摘录签） ——— */}
       {highlightListOpen && (
         <div
           className="absolute inset-0 z-40 flex"
           onClick={() => { setHighlightListOpen(false); setExpandedColorId(null); }}
         >
-          <div className="absolute inset-0 bg-[#0b0704]/45 backdrop-blur-[1px]" />
+          <div className="absolute inset-0 bg-[#0b0704]/46 backdrop-blur-[1px]" />
           <div
-            className={`rr-drawer-spring relative ml-auto flex h-full w-[86%] max-w-sm flex-col border-l shadow-2xl ${
-              isNight ? 'rr-slip-paper-night' : 'rr-slip-paper-day'
-            }`}
+            className={`rr-drawer-spring relative ml-auto flex h-full w-[85%] max-w-sm flex-col overflow-visible ${scrollBodyClass}`}
             onClick={event => event.stopPropagation()}
             style={{
               paddingTop: 'var(--safe-top)',
               paddingBottom: 'var(--safe-bottom)',
-              borderColor: goldHairline,
             }}
           >
-            <div className="border-b px-4 py-3.5" style={{ borderColor: goldHairline }}>
+            {/* 左侧自然手工撕裂毛边 */}
+            <TornDeckledLeftEdge isNight={isNight} />
+            {/* 顶部立体圆柱卷轴头 */}
+            <ScrollRollerCap position="top" isNight={isNight} compact className="-ml-2 w-[calc(100%+8px)]" />
+
+            <div className="border-b px-4 py-3" style={{ borderColor: goldHairline }}>
               <div className="flex items-center gap-1.5 text-[10px] tracking-[0.2em] uppercase" style={{ color: goldAccent }}>
                 <InkBrushIcon size={11} />
                 <span className="rr-display">MARGINALIA · 墨迹摘录</span>
@@ -1480,10 +1480,10 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                     return (
                       <div
                         key={item.id}
-                        className="relative rounded-[6px] border py-2.5 pl-3.5 pr-2.5 transition"
+                        className="relative rounded-[4px] border py-2.5 pl-3.5 pr-2.5 transition"
                         style={{
                           borderColor: goldHairline,
-                          backgroundColor: isNight ? 'rgba(255, 248, 232, 0.035)' : 'rgba(255, 251, 241, 0.65)',
+                          backgroundColor: isNight ? 'rgba(255, 248, 232, 0.035)' : 'rgba(255, 250, 236, 0.48)',
                         }}
                       >
                         {/* 左侧纤细水彩墨痕竖边 */}
@@ -1540,12 +1540,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                             <button
                               type="button"
                               onClick={() => askAboutHighlight(item)}
-                              className="rr-serif flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[10.5px] font-medium transition active:scale-95"
-                              style={{
-                                color: isNight ? '#eccb86' : '#6c3419',
-                                borderColor: goldHairline,
-                                backgroundColor: isNight ? 'rgba(212, 168, 86, 0.12)' : 'rgba(232, 206, 158, 0.42)',
-                              }}
+                              className={`rr-serif flex items-center gap-1 rounded-[4px] px-2 py-0.5 text-[10.5px] font-medium transition active:scale-95 ${scrollBtnClass}`}
                             >
                               <MarginNoteIcon size={11} />
                               <span>{discussionCharName ? `问${discussionCharName}` : '问角色'}</span>
@@ -1587,6 +1582,9 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                 </div>
               )}
             </div>
+
+            {/* 底部立体圆柱卷轴收口 */}
+            <ScrollRollerCap position="bottom" isNight={isNight} compact className="-ml-2 w-[calc(100%+8px)]" />
           </div>
         </div>
       )}

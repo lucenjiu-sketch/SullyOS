@@ -22,6 +22,11 @@ import {
   StopRuneIcon,
   WarningSigilIcon,
 } from './GrimoireIcons';
+import {
+  ScrollAgedEdgeShading,
+  ScrollRollerCap,
+  TornDeckledLeftEdge,
+} from './ParchmentScrollPrimitives';
 import './grimoire.css';
 
 /**
@@ -248,10 +253,10 @@ const ThinkingBlock: React.FC<{ chain: string; theme: ReadingTheme; isNight: boo
   const accent = isNight ? '#d6b26f' : '#9c6e2e';
   return (
     <div
-      className="mb-1.5 overflow-hidden rounded-[6px] border"
+      className="mb-1.5 overflow-hidden rounded-[4px] border"
       style={{
-        borderColor: isNight ? 'rgba(208, 172, 104, 0.25)' : 'rgba(154, 118, 68, 0.30)',
-        backgroundColor: theme.reasoningBg,
+        borderColor: isNight ? 'rgba(208, 172, 104, 0.24)' : 'rgba(146, 104, 52, 0.30)',
+        backgroundColor: isNight ? 'rgba(24, 19, 15, 0.55)' : 'rgba(232, 212, 176, 0.36)',
       }}
     >
       <button
@@ -316,8 +321,12 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
   });
 
   const isNight = themeMode === 'night';
-  const goldHairline = isNight ? 'rgba(208, 172, 104, 0.25)' : 'rgba(154, 118, 68, 0.30)';
-  const goldAccent = isNight ? '#d8b46d' : '#9c6e2e';
+  const goldHairline = isNight ? 'rgba(208, 172, 104, 0.25)' : 'rgba(146, 104, 52, 0.34)';
+  const goldAccent = isNight ? '#d8b46d' : '#946326';
+  const scrollBodyClass = isNight ? 'rr-scroll-body-night' : 'rr-scroll-body-day';
+  const scrollBtnClass = isNight ? 'rr-scroll-btn-night' : 'rr-scroll-btn-day';
+  const assistantNoteClass = isNight ? 'rr-scroll-note-assistant-night' : 'rr-scroll-note-assistant-day';
+  const userNoteClass = isNight ? 'rr-scroll-note-user-night' : 'rr-scroll-note-user-day';
 
   useEffect(() => () => {
     if (longPressRef.current.timer !== null) window.clearTimeout(longPressRef.current.timer);
@@ -432,27 +441,38 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
         aria-hidden="true"
       />
 
-      {/* 从书页间滑出的「夹页信笺 / 批注手札」 */}
+      {/* 从书页间滑出的仿图五「3D 立体卷轴 + 手工撕纸毛边长卷」 */}
       <div
-        className={`absolute inset-y-0 right-0 z-40 flex flex-col border-l ${
-          isNight ? 'rr-slip-paper-night' : 'rr-slip-paper-day'
-        }`}
+        className={`absolute inset-y-0 right-0 z-40 flex flex-col overflow-visible ${scrollBodyClass}`}
         style={{
           width: full ? '100%' : HALF_WIDTH,
-          transform: open ? 'translateX(0)' : 'translateX(106%)',
+          transform: open ? 'translateX(0)' : 'translateX(calc(100% + 28px))',
+          opacity: open ? 1 : 0,
           pointerEvents: open ? 'auto' : 'none',
           paddingTop: 'var(--safe-top)',
-          borderColor: goldHairline,
-          transition: 'transform 340ms cubic-bezier(0.22, 1.16, 0.36, 1), width 280ms cubic-bezier(0.22, 1.1, 0.36, 1)',
+          paddingBottom: 'var(--safe-bottom)',
+          transition: 'transform 340ms cubic-bezier(0.22, 1.16, 0.36, 1), width 280ms cubic-bezier(0.22, 1.1, 0.36, 1), opacity 220ms ease',
+          boxShadow: full ? 'none' : (isNight ? '-10px 0 32px rgba(0,0,0,0.62)' : '-8px 0 26px rgba(48,26,10,0.22)'),
         }}
         onTouchStart={stopTouch}
         onTouchMove={stopTouch}
         onTouchEnd={stopTouch}
         onClick={event => event.stopPropagation()}
       >
+        {/* 半屏时左缘铺设自然撕裂的羊皮纸毛边（直接投下不规则纸影到书页上） */}
+        {!full && <TornDeckledLeftEdge isNight={isNight} />}
+
+        {/* 顶部 3D 立体圆柱卷轴卷边 */}
+        <ScrollRollerCap
+          position="top"
+          isNight={isNight}
+          compact
+          className={full ? '' : '-ml-2 w-[calc(100%+8px)]'}
+        />
+
         {/* 夹页手札标题栏：谁、哪个窗口、半屏/全屏、关闭。 */}
         <div
-          className="relative flex shrink-0 items-center gap-2 border-b px-3 py-2.5"
+          className="relative flex shrink-0 items-center gap-2 border-b px-3 py-2"
           style={{ borderColor: goldHairline }}
         >
           <span className="min-w-0 flex-1">
@@ -469,8 +489,7 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
           <button
             type="button"
             onClick={() => setFull(previous => !previous)}
-            className="shrink-0 rounded-[5px] border p-1.5 transition active:scale-90"
-            style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
+            className={`shrink-0 rounded-[4px] p-1.5 transition active:scale-90 ${scrollBtnClass}`}
             aria-label={full ? '收回半屏' : '展开全屏'}
           >
             {full ? <CollapseScrollIcon size={13} /> : <ExpandScrollIcon size={13} />}
@@ -478,8 +497,7 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="shrink-0 rounded-[5px] border p-1.5 transition active:scale-90"
-            style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
+            className={`shrink-0 rounded-[4px] p-1.5 transition active:scale-90 ${scrollBtnClass}`}
             aria-label="关闭讨论"
           >
             <CloseRuneIcon size={13} />
@@ -490,13 +508,13 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto no-scrollbar px-3 py-3">
           {messages.length === 0 && !sending ? (
             <div
-              className="rounded-[6px] border border-dashed px-3 py-5 text-center"
+              className="rounded-[4px] border border-dashed px-3 py-5 text-center"
               style={{ borderColor: goldHairline }}
             >
               <QuillIcon size={18} className="mx-auto mb-2 opacity-60" style={{ color: goldAccent }} />
               <p className="rr-serif text-[11px] leading-relaxed" style={{ color: theme.sheetMutedInk }}>
-                这页手札尚未落笔。在正文里长按划线，选「问{charName}」，
-                划下的句子会夹在下方信笺上。
+                这卷手札尚未落笔。在正文里长按划线，选「问{charName}」，
+                划下的句子会夹在下方卷笺上。
               </p>
             </div>
           ) : (
@@ -518,28 +536,14 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
                       onTouchMove={handleBubbleTouchMove}
                       onTouchEnd={handleBubbleTouchEnd}
                       onTouchCancel={handleBubbleTouchEnd}
-                      className={`max-w-[89%] select-none px-3 py-2 transition ${
-                        isUser
-                          ? 'rounded-[10px] rounded-tr-[3px]'
-                          : 'rounded-[10px] rounded-tl-[3px]'
+                      className={`max-w-[91%] select-none rounded-[4px] px-3 py-2 transition ${
+                        isUser ? userNoteClass : assistantNoteClass
                       }`}
                       style={{
-                        ...(isUser
-                          ? {
-                            background: isNight
-                              ? 'linear-gradient(160deg, #5e3124 0%, #452218 100%)'
-                              : 'linear-gradient(160deg, #6b2a20 0%, #4f1d16 100%)',
-                            color: '#f8ecd4',
-                          }
-                          : {
-                            backgroundColor: isNight ? 'rgba(46, 39, 34, 0.92)' : 'rgba(255, 251, 242, 0.88)',
-                            color: theme.bubbleInk,
-                          }),
+                        color: isUser ? undefined : theme.bubbleInk,
                         boxShadow: actionMessage?.id === message.id
                           ? `0 0 0 2px ${theme.focusRing}`
-                          : isUser
-                            ? '0 3px 10px rgba(34, 14, 8, 0.22), inset 0 0 0 1px rgba(226, 188, 118, 0.32)'
-                            : `0 2px 8px rgba(38, 24, 10, 0.08), inset 0 0 0 1px ${goldHairline}`,
+                          : undefined,
                       }}
                     >
                       {message.reference && (
@@ -577,12 +581,8 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
               {sending && (
                 <div className="rr-bubble-spring flex justify-start">
                   <div
-                    className="max-w-[89%] rounded-[10px] rounded-tl-[3px] px-3 py-2"
-                    style={{
-                      backgroundColor: isNight ? 'rgba(46, 39, 34, 0.92)' : 'rgba(255, 251, 242, 0.88)',
-                      color: theme.bubbleInk,
-                      boxShadow: `0 2px 8px rgba(38, 24, 10, 0.08), inset 0 0 0 1px ${goldHairline}`,
-                    }}
+                    className={`max-w-[91%] rounded-[4px] px-3 py-2 ${assistantNoteClass}`}
+                    style={{ color: theme.bubbleInk }}
                   >
                     {streamingText
                       ? (() => {
@@ -621,14 +621,14 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
         <div
           className="shrink-0 border-t px-3 pt-2.5"
           style={{
-            paddingBottom: 'calc(var(--safe-bottom) + var(--keyboard-inset, 0px) + 10px)',
+            paddingBottom: 'calc(var(--keyboard-inset, 0px) + 8px)',
             borderColor: goldHairline,
           }}
         >
           {/* 失败提示。用户那条消息还在上面，没有被删掉。 */}
           {errorText && (
             <div
-              className="rr-bubble-spring mb-2 flex items-start gap-1.5 rounded-[6px] px-2.5 py-2"
+              className="rr-bubble-spring mb-2 flex items-start gap-1.5 rounded-[4px] px-2.5 py-2"
               style={{ backgroundColor: theme.errorBg, boxShadow: `0 0 0 1px ${theme.errorRing}` }}
             >
               <WarningSigilIcon size={13} className="mt-0.5 shrink-0" style={{ color: theme.errorInk }} />
@@ -651,11 +651,11 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
           {/* 待发送的引用，在输入框**上方**。久定的顺序：先引用，再写感想。 */}
           {pendingQuote && (
             <div
-              className="rr-bubble-spring mb-2 flex items-start gap-2 rounded-[6px] border-l-[2.5px] px-2.5 py-2"
+              className="rr-bubble-spring mb-2 flex items-start gap-2 rounded-[4px] border-l-[2.5px] px-2.5 py-2"
               style={{
-                backgroundColor: theme.quoteBg,
+                backgroundColor: isNight ? 'rgba(62, 38, 18, 0.55)' : 'rgba(246, 231, 198, 0.72)',
                 borderLeftColor: goldAccent,
-                boxShadow: `0 0 0 1px ${theme.quoteRing}`,
+                boxShadow: `inset 0 0 0 1px ${goldHairline}`,
               }}
             >
               <QuotesFiligreeIcon size={13} className="mt-0.5 shrink-0" style={{ color: theme.quoteIconInk }} />
@@ -685,18 +685,18 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
               onChange={event => setDraft(event.target.value)}
               rows={2}
               placeholder={pendingQuote ? '写下感想，或直接寄出这段摘录' : `提笔与${charName}共议…`}
-              className="max-h-28 min-h-[44px] flex-1 resize-none rounded-[6px] px-2.5 py-2 text-[12px] leading-relaxed outline-none"
+              className="max-h-28 min-h-[44px] flex-1 resize-none rounded-[4px] px-2.5 py-2 text-[12px] leading-relaxed outline-none"
               style={{
-                backgroundColor: isNight ? 'rgba(42, 36, 32, 0.92)' : 'rgba(255, 251, 242, 0.92)',
+                backgroundColor: isNight ? 'rgba(30, 24, 19, 0.72)' : 'rgba(255, 250, 237, 0.56)',
                 color: theme.inputInk,
-                boxShadow: `inset 0 0 0 1px ${goldHairline}`,
+                boxShadow: `inset 0 1px 3px rgba(48, 28, 10, 0.12), 0 0 0 1px ${goldHairline}`,
               }}
             />
             {sending ? (
               <button
                 type="button"
                 onClick={onStop}
-                className="mb-0.5 shrink-0 rounded-[6px] border p-2.5 transition active:scale-90"
+                className="mb-0.5 shrink-0 rounded-[4px] border p-2.5 transition active:scale-90"
                 style={{
                   backgroundColor: theme.dangerBg,
                   color: theme.dangerInk,
@@ -711,7 +711,7 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
                 type="button"
                 onClick={handleSend}
                 disabled={!canSend}
-                className="mb-0.5 shrink-0 rounded-[6px] border border-[#c99e52]/60 bg-gradient-to-b from-[#822a22] to-[#5e1c16] p-2.5 text-[#f7e7c5] shadow-sm transition active:scale-90 disabled:opacity-35"
+                className="mb-0.5 shrink-0 rounded-[4px] border border-[#c99e52]/65 bg-gradient-to-b from-[#822a22] to-[#5e1c16] p-2.5 text-[#f7e7c5] shadow-sm transition active:scale-90 disabled:opacity-35"
                 aria-label="发送"
               >
                 <SendWaxIcon size={14} />
@@ -720,73 +720,82 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
           </div>
         </div>
 
+        {/* 底部 3D 立体圆柱卷轴收口 */}
+        <ScrollRollerCap
+          position="bottom"
+          isNight={isNight}
+          compact
+          className={full ? '' : '-ml-2 w-[calc(100%+8px)]'}
+        />
+
         {/*
-          长按某条消息后的操作菜单。
+          长按某条消息后的操作菜单（同款 3D 卷轴头）。
           自己那条可以收回来重编辑；角色那条只能删（它说过的话没法替它改）。
         */}
         {actionMessage && (
           <div className="absolute inset-0 z-50" onClick={() => setActionMessage(null)}>
-            <div className="absolute inset-0 bg-[#0b0704]/38 backdrop-blur-[1px]" />
+            <div className="absolute inset-0 bg-[#0b0704]/40 backdrop-blur-[1px]" />
             <div
-              className={`rr-sheet-spring absolute bottom-0 left-0 right-0 rounded-t-[14px] border-t px-3.5 pt-3.5 ${
-                isNight ? '' : 'rr-parchment-soft'
-              }`}
+              className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-0.5"
               onClick={event => event.stopPropagation()}
-              style={{
-                paddingBottom: 'calc(var(--safe-bottom) + 12px)',
-                backgroundColor: isNight ? '#221c18' : theme.sheetBg,
-                borderColor: goldHairline,
-                boxShadow: '0 -10px 30px rgba(0, 0, 0, 0.35)',
-              }}
             >
-              <CornerFiligree corner="tl" size={11} className="pointer-events-none absolute left-2 top-2 opacity-60" style={{ color: goldAccent }} />
-              <CornerFiligree corner="tr" size={11} className="pointer-events-none absolute right-2 top-2 opacity-60" style={{ color: goldAccent }} />
+              <ScrollRollerCap position="top" isNight={isNight} compact />
+              <div
+                className={`relative mx-1.5 -mt-[2px] overflow-hidden border-x px-3.5 pt-3.5 shadow-[0_-10px_28px_rgba(0,0,0,0.35)] ${scrollBodyClass}`}
+                style={{
+                  paddingBottom: 'calc(var(--safe-bottom) + 12px)',
+                  borderColor: goldHairline,
+                }}
+              >
+                <ScrollAgedEdgeShading isNight={isNight} />
+                <CornerFiligree corner="tl" size={11} className="pointer-events-none absolute left-2 top-2 opacity-60" style={{ color: goldAccent }} />
+                <CornerFiligree corner="tr" size={11} className="pointer-events-none absolute right-2 top-2 opacity-60" style={{ color: goldAccent }} />
 
-              <p className="rr-serif mb-1 text-[10.5px]" style={{ color: theme.sheetMutedInk }}>
-                {actionMessage.role === 'user' ? '你落笔的这条' : `${charName}落笔的这条`}
-              </p>
-              <p className="mb-3 line-clamp-2 text-[11.5px] leading-relaxed" style={{ color: theme.sheetInk }}>
-                {actionMessage.content.replace(/\s+/g, ' ').trim()
-                  || (actionMessage.reference ? `［引用］${actionMessage.reference.quote}` : '（空消息）')}
-              </p>
+                <p className="rr-serif relative z-10 mb-1 text-[10.5px]" style={{ color: theme.sheetMutedInk }}>
+                  {actionMessage.role === 'user' ? '你落笔的这条' : `${charName}落笔的这条`}
+                </p>
+                <p className="relative z-10 mb-3 line-clamp-2 text-[11.5px] leading-relaxed" style={{ color: theme.sheetInk }}>
+                  {actionMessage.content.replace(/\s+/g, ' ').trim()
+                    || (actionMessage.reference ? `［引用］${actionMessage.reference.quote}` : '（空消息）')}
+                </p>
 
-              {actionMessage.role === 'user' && (
-                <button
-                  type="button"
-                  onClick={() => { onEditMessage(actionMessage); setActionMessage(null); }}
-                  className="rr-serif mb-2 flex w-full items-center justify-center gap-1.5 rounded-[6px] border border-[#c99e52]/60 bg-gradient-to-b from-[#4a3220] to-[#312014] py-2.5 text-[13px] font-medium text-[#f5e3be] transition active:scale-95"
-                >
-                  <QuillIcon size={14} /> 收回来改
-                </button>
-              )}
+                {actionMessage.role === 'user' && (
+                  <button
+                    type="button"
+                    onClick={() => { onEditMessage(actionMessage); setActionMessage(null); }}
+                    className="rr-serif rr-scroll-btn-active relative z-10 mb-2 flex w-full items-center justify-center gap-1.5 rounded-[4px] py-2.5 text-[13px] font-medium transition active:scale-95"
+                  >
+                    <QuillIcon size={14} /> 收回来改
+                  </button>
+                )}
 
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => { onDeleteMessage(actionMessage.id); setActionMessage(null); }}
-                  className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[6px] border py-2.5 text-[13px] transition active:scale-95"
-                  style={{
-                    backgroundColor: theme.dangerBg,
-                    color: theme.dangerInk,
-                    borderColor: isNight ? 'rgba(248, 113, 113, 0.25)' : 'rgba(185, 28, 28, 0.2)',
-                  }}
-                >
-                  <BurnAshIcon size={14} />
-                  {actionMessage.role === 'assistant' && actionMessage.thinkingChain ? '删掉（连心象）' : '删掉这条'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActionMessage(null)}
-                  className="rr-serif rounded-[6px] border px-4 py-2.5 text-[13px] transition active:scale-95"
-                  style={{ backgroundColor: theme.chipBg, color: theme.chipInk, borderColor: goldHairline }}
-                >
-                  取消
-                </button>
+                <div className="relative z-10 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { onDeleteMessage(actionMessage.id); setActionMessage(null); }}
+                    className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] border py-2.5 text-[13px] transition active:scale-95"
+                    style={{
+                      backgroundColor: isNight ? 'rgba(116, 30, 24, 0.45)' : 'rgba(180, 48, 36, 0.1)',
+                      color: theme.dangerInk,
+                      borderColor: isNight ? 'rgba(220, 110, 96, 0.35)' : 'rgba(166, 46, 34, 0.32)',
+                    }}
+                  >
+                    <BurnAshIcon size={14} />
+                    {actionMessage.role === 'assistant' && actionMessage.thinkingChain ? '删掉（连心象）' : '删掉这条'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActionMessage(null)}
+                    className={`rr-serif rounded-[4px] px-4 py-2.5 text-[13px] transition active:scale-95 ${scrollBtnClass}`}
+                  >
+                    取消
+                  </button>
+                </div>
+
+                <p className="relative z-10 mt-2 px-0.5 text-[9.5px] leading-relaxed" style={{ color: theme.sheetFaintInk }}>
+                  删掉之后，下一轮发给{charName}的历史里也不会再有这条。
+                </p>
               </div>
-
-              <p className="mt-2 px-0.5 text-[9.5px] leading-relaxed" style={{ color: theme.sheetFaintInk }}>
-                删掉之后，下一轮发给{charName}的历史里也不会再有这条。
-              </p>
             </div>
           </div>
         )}
