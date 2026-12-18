@@ -60,6 +60,7 @@ import ThinkingActionsMenu from './ThinkingActionsMenu';
 import { readThinkingTranslation, thinkingTranslationPairs, type ThinkingTranslation } from '../../utils/thinkingTranslation';
 import { readTurnTranslation } from '../../utils/chatTurnTranslation';
 import { splitTouchMessage } from '../../utils/touchSpaceTranslate';
+import { stripColoredTextTags } from '../../utils/coloredText';
 // 心象卡片的「破格」装饰：溢出卡片边框的风格化元素。
 // 必须渲染在卡片（overflow-hidden）的兄弟层、且父容器 relative + 不裁剪，才能真的探出边框。
 // 被 ThinkingChainBlock 与设置弹窗的 StylePreview 共用；compact 用于迷你预览缩小尺寸。
@@ -3531,7 +3532,7 @@ const MessageItem = React.memo(({
     const replyPreview = m.replyTo
         ? (isImageValue(m.replyTo.content)
             ? buildReplySnapshotContent({ content: m.replyTo.content })
-            : stripJunk(m.replyTo.content))
+            : stripColoredTextTags(stripJunk(m.replyTo.content)))
         : '';
 
     // Parse %%BILINGUAL%% for bilingual display (langA = "选" language, langB = "译" language)

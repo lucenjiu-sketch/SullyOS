@@ -16,6 +16,7 @@ import { stopInstantChat } from '../utils/amsgInstantChat';
 import {resolvePsycheAppearance} from '../utils/psycheAppearance';
 import { readThinkingTranslation, translateThinkingMessage } from '../utils/thinkingTranslation';
 import { stripTranslatableText, translateLatestTurn } from '../utils/chatTurnTranslation';
+import { stripColoredTextTags } from '../utils/coloredText';
 import { buildTouchMessage, countTouchStrokes, mergeTouchPackets } from '../utils/touchSpaceTranslate';
 import TouchSpaceOverlay from '../components/chat/TouchSpaceOverlay';
 import { isRunnableLlmApi, resolveAuxiliaryApi } from '../utils/apiSlots';
@@ -3547,7 +3548,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     const handleCopyMessage = () => {
         if (!selectedMessage) return;
-        navigator.clipboard.writeText(selectedMessage.content);
+        navigator.clipboard.writeText(stripColoredTextTags(selectedMessage.content));
         setModalType('none');
         setSelectedMessage(null);
         addToast('已复制到剪贴板', 'success');

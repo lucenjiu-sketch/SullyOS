@@ -24,6 +24,7 @@ import { cleanTextForTts, cleanVoiceMarkupForDisplay } from './minimaxTts';
 import { cleanTextForTtsFish, fishS3DirectionsActive, resolveFishAudioApiKey, resolveFishModel, stripFishMarkupForDisplay } from './fishAudioTts';
 import { resolveMiniMaxApiKey } from './minimaxApiKey';
 import { supportsElevenLabsAudioTags } from './elevenLabsModels';
+import { stripColoredTextTags } from './coloredText';
 
 export type { TtsResult };
 
@@ -51,14 +52,15 @@ export async function synthesizeSpeechDetailed(
   options?: TtsSynthesisOptions,
 ): Promise<TtsResult> {
   assertTtsLanguageSupported(char, apiConfig, options?.languageBoost);
+  const cleanText = stripColoredTextTags(text);
   const provider = resolveTtsProvider(apiConfig);
   if (provider === 'fishaudio') {
-    return synthesizeSpeechFishDetailed(text, char, apiConfig, options);
+    return synthesizeSpeechFishDetailed(cleanText, char, apiConfig, options);
   }
   if (provider === 'elevenlabs') {
-    return synthesizeSpeechElevenLabsDetailed(text, char, apiConfig, options);
+    return synthesizeSpeechElevenLabsDetailed(cleanText, char, apiConfig, options);
   }
-  return minimaxSynthesizeDetailed(text, char, apiConfig, options);
+  return minimaxSynthesizeDetailed(cleanText, char, apiConfig, options);
 }
 
 export async function synthesizeSpeech(
@@ -97,10 +99,11 @@ export const canSynthesizeSpeech = (char: CharacterProfile, apiConfig: APIConfig
 
 /** 按服务商清洗待朗读文本，调用方不应再自己猜哪种标签该保留。 */
 export const cleanTextForTtsProvider = (text: string, apiConfig: APIConfig): string => {
+  const plainText = stripColoredTextTags(text);
   const provider = resolveTtsProvider(apiConfig);
-  if (provider === 'fishaudio') return cleanTextForTtsFish(text, fishS3DirectionsActive(apiConfig));
-  if (provider === 'elevenlabs') return cleanTextForTtsElevenLabs(text, resolveElevenLabsModel(apiConfig));
-  return cleanTextForTts(text);
+  if (provider === 'fishaudio') return cleanTextForTtsFish(plainText, fishS3DirectionsActive(apiConfig));
+  if (provider === 'elevenlabs') return cleanTextForTtsElevenLabs(plainText, resolveElevenLabsModel(apiConfig));
+  return cleanTextForTts(plainText);
 };
 
 export const stripTtsMarkupForDisplay = (text: string, apiConfig: APIConfig): string => {

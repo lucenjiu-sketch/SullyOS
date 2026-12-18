@@ -7,6 +7,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { IS_IOS_PACKAGE } from './iosPackage';
 import { CharacterProfile, CharPlaylistSong, type Task } from '../types';
 import { sanitizeForBubble } from './sanitize';
+import { stripColoredTextTags } from './coloredText';
 import { extractTransferCommands } from './transferFormat';
 import { executeLifeDirectives } from './lifeRecords';
 import { contractTimestamp, deviceContractMinute, deviceContractTimeZone } from './contractAppointments';
@@ -638,7 +639,7 @@ export const ChatParser = {
      * Used to decide whether a chunk is worth saving as a message.
      */
     hasDisplayContent: (text: string): boolean => {
-        const stripped = text
+        const stripped = stripColoredTextTags(text)
             .replace(/%%BILINGUAL%%/gi, '')
             .replace(/%%TRANS%%[\s\S]*/gi, '')
             // 容错版 (对齐 MessageItem stripJunk): 截断/全角/简繁的破翻译标签也不算显示内容

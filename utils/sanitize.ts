@@ -2,6 +2,7 @@ import { deduplicateVoiceText } from './voiceTextDedup';
 import { splitInlineThinking } from './assistantThinking';
 import { SULLY_HELP_COMMAND, SULLY_HELP_PREVIEW } from './sullyHelpCommand';
 import {extractFriendFeedReplyTags} from './friendFeedReplyFormat';
+import { stripColoredTextTags } from './coloredText';
 /**
  * 共享 sanitize 工具 — 零依赖纯字符串处理.
  *
@@ -411,6 +412,8 @@ export function sanitizeForNotification(text: string): string {
   result = stripInnerState(result);
   result = stripBusinessTagsForNotification(result);
   result = stripQuotes(result);
+  // 8.5. 彩色文字标记剥除（保留文字，避免通知横幅露出 [color=...]，同时避免 [color=...](括号) 误判为链接）
+  result = stripColoredTextTags(result);
   // 9. 链接 → [链接：text] (必须先于 markdown header/bold strip, 避免 [text](url) 内的 # 被误剥)
   result = replaceMarkdownLinks(result);
   // 10. markdown 修饰
@@ -454,9 +457,11 @@ export function sanitizeForBubble(
   if (!options?.keepCitations) {
     result = stripQuotes(result);
   }
-  // 3. backtick / markdown link (chatParser 老行为: 剥 url 留 text)
+  // 3. backtick / markdown link (chatParser 老行为: 剥 url 留 text; 保护 [color=...](括号) 不被误当链接)
   result = stripBackticks(result);
-  result = result.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+  result = result.replace(/\[([^\]]+)\]\([^)]+\)/g, (full, label: string) =>
+    /^\s*(?:color\s*[=\uFF1D:\uFF1A]|[/\uFF0F]\s*color\s*$)/i.test(label) ? full : label,
+  );
   // 4. markdown bold / dividers
   result = stripMarkdownBold(result);
   result = stripMarkdownDividers(result);
@@ -658,6 +663,7 @@ function sanitizeTextForBanner(text: string): string {
   result = stripQuotes(result);                  // 引用 / 回复 → ''
   result = stripSystemLogLeak(result);           // [系统: 你向xx转账 1999] 等历史日志 leak → ''
   result = replaceEmojiReverseTag(result);       // [xxx 发送了表情包: yyy] → [表情：yyy]
+  result = stripColoredTextTags(result);         // [color=...]...[/color] → 内部文字
   result = replaceMarkdownLinks(result);         // [text](url) → [链接：text]
   result = stripMarkdownHeaders(result);
   result = stripMarkdownBold(result);
