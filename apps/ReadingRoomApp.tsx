@@ -1,6 +1,23 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useOS } from '../context/OSContext';
-import { ArrowLeft, Books, Plus, Trash, PencilSimple, TextAa, BookOpen, SlidersHorizontal, ImageSquare, Check } from '@phosphor-icons/react';
+import {
+  AstrolabeBackIcon,
+  AstrolabeSettingsIcon,
+  BookshelfArchIcon,
+  BurnAshIcon,
+  CelestialBackdropSvg,
+  CheckRuneIcon,
+  CompassStarIcon,
+  CornerFiligree,
+  ImageFrameIcon,
+  OpenGrimoireIcon,
+  PageTurnChevron,
+  PlusRuneIcon,
+  QuillIcon,
+  ScriptEncodingIcon,
+  StarOrbitDivider,
+} from '../features/readingRoom/GrimoireIcons';
+import '../features/readingRoom/grimoire.css';
 import { DB } from '../utils/db';
 import { processImage } from '../utils/file';
 import type { Emoji, EmojiCategory } from '../types';
@@ -960,30 +977,66 @@ const ReadingRoomApp: React.FC = () => {
     }
   };
 
+  // 将书籍与「入藏 TXT」空位按每排 3 格分组，便于在每排下方铺设实体胡桃木层板。
+  const shelfSlots: Array<{ kind: 'book'; book: ReadingBook } | { kind: 'upload' }> = [
+    ...books.map(book => ({ kind: 'book' as const, book })),
+    ...(!managing ? [{ kind: 'upload' as const }] : []),
+  ];
+  const shelfRows: Array<Array<{ kind: 'book'; book: ReadingBook } | { kind: 'upload' }>> = [];
+  for (let i = 0; i < shelfSlots.length; i += 3) {
+    shelfRows.push(shelfSlots.slice(i, i + 3));
+  }
+
   return (
-    <div className="flex h-full w-full flex-col bg-[#f7f4ee] text-stone-900">
-      <div className="shrink-0 bg-[#f7f4ee]" style={{ paddingTop: 'var(--safe-top)' }}>
-        <div className="flex items-center gap-2 px-3 py-3">
-          <button onClick={closeApp} className="-ml-1 rounded-full p-2 active:scale-90 transition-transform" aria-label="返回">
-            <ArrowLeft size={20} weight="bold" className="text-stone-600" />
+    <div className="rr-library-bg relative flex h-full w-full flex-col overflow-hidden text-[#efe0be]">
+      {/* 共享暗夜胡桃木星轨与颗粒背景层（书架与设置页无缝共用） */}
+      <CelestialBackdropSvg className="absolute inset-0 h-full w-full opacity-95" />
+      <div className="rr-grain-overlay absolute inset-0" />
+
+      {/* ——— 顶栏：古典暗金星线藏书阁页眉 ——— */}
+      <div
+        className="relative z-20 shrink-0 border-b border-[#c7a05d]/22 bg-[#1a120d]/82 backdrop-blur-[4px]"
+        style={{ paddingTop: 'var(--safe-top)' }}
+      >
+        <div className="flex items-center gap-2 px-3 py-2.5">
+          <button
+            onClick={closeApp}
+            className="-ml-1 flex h-9 w-9 items-center justify-center rounded-full border border-[#c7a05d]/25 bg-[#241912]/70 text-[#e4c687] transition active:scale-90"
+            aria-label="返回"
+          >
+            <AstrolabeBackIcon size={18} />
           </button>
-          <h1 className="text-[17px] font-bold">{tab === 'settings' ? '共读设置' : '共读室'}</h1>
+          <div className="min-w-0">
+            <h1 className="rr-serif text-[16.5px] font-bold tracking-[0.12em] text-[#f3e1ba]">
+              {tab === 'settings' ? '共读设置' : '共读室'}
+            </h1>
+            <p className="rr-display -mt-0.5 text-[9px] tracking-[0.24em] text-[#bfa065]/75 uppercase">
+              {tab === 'settings' ? 'ARCANA & GRIMOIRE' : 'BIBLIOTHECA NOCTIS'}
+            </p>
+          </div>
           {/*
             管理按钮只在书架页出现，而且书架为空时不显示——
             没有书可管，摆一个点了没反应的按钮只会让人疑惑。
           */}
           {tab === 'shelf' && books.length > 0 ? (
-            <button
-              onClick={() => (managing ? exitManaging() : setManaging(true))}
-              className={`ml-auto rounded-lg px-2.5 py-1.5 text-xs transition active:scale-95 ${
-                managing ? 'bg-stone-700 text-stone-50' : 'bg-stone-200/80 text-stone-600'
-              }`}
-            >
-              {managing ? '完成' : '管理'}
-            </button>
+            <div className="ml-auto flex items-center gap-2">
+              <span className="rr-serif text-[10.5px] tabular-nums text-[#bfa068]/80">
+                {books.length} 卷
+              </span>
+              <button
+                onClick={() => (managing ? exitManaging() : setManaging(true))}
+                className={`rr-serif rounded-[4px] border px-2.5 py-1 text-[11.5px] tracking-wide transition active:scale-95 ${
+                  managing
+                    ? 'border-[#d6af67]/80 bg-gradient-to-b from-[#d8b46e] to-[#ab813c] font-semibold text-[#231408]'
+                    : 'border-[#c7a05d]/35 bg-[#261a12]/80 text-[#e4ca94]'
+                }`}
+              >
+                {managing ? '完成' : '整理'}
+              </button>
+            </div>
           ) : (
-            <span className="ml-auto text-[11px] text-stone-400">
-              {tab === 'shelf' && books.length > 0 ? `${books.length} 本` : ''}
+            <span className="ml-auto flex items-center gap-1 text-[10.5px] text-[#bfa068]/75">
+              {tab === 'settings' && <CompassStarIcon size={12} className="text-[#d6b16c]/70" />}
             </span>
           )}
         </div>
@@ -1005,127 +1058,223 @@ const ReadingRoomApp: React.FC = () => {
           onNotify={handleSettingsNotify}
         />
       ) : (
-      <div className="flex-1 overflow-y-auto no-scrollbar px-4" style={{ paddingBottom: 20 }}>
-        {loading ? (
-          <p className="py-20 text-center text-sm text-stone-400">正在翻开书架…</p>
-        ) : (
-          <div className="grid grid-cols-3 gap-x-3 gap-y-5">
-            {books.map(book => {
-              const offset = progressByBook[book.id] || 0;
-              const percent = progressPercent(book, offset);
-              const palette = coverPalette(book.id);
-              const cover = resolveCoverUrl(book.coverUrl);
-              const checked = selectedIds.has(book.id);
-              return (
-                <div key={book.id} className="flex flex-col">
-                  <button
-                    /*
-                      管理模式下不挂长按（长按菜单里有删除，和批量删会打架），
-                      点一下就是勾选/取消。正常模式照旧：点开书、长按出菜单。
-                    */
-                    onPointerDown={managing ? undefined : () => startLongPress(book)}
-                    onPointerUp={managing ? undefined : cancelLongPress}
-                    onPointerLeave={managing ? undefined : cancelLongPress}
-                    onPointerCancel={managing ? undefined : cancelLongPress}
-                    onClick={() => {
-                      if (managing) {
-                        setSelectedIds(previous => toggleShelfSelection(previous, book.id));
-                        return;
-                      }
-                      if (!longPressRef.current.fired) void handleOpenBook(book);
-                    }}
-                    onContextMenu={event => {
-                      event.preventDefault();
-                      if (!managing) setActionBook(book);
-                    }}
-                    aria-pressed={managing ? checked : undefined}
-                    className="relative aspect-[3/4] w-full overflow-hidden rounded-[3px] text-left shadow-[2px_3px_8px_rgba(0,0,0,0.18)] transition-transform active:scale-[0.97]"
-                    style={{ background: `linear-gradient(145deg, ${palette.from}, ${palette.to})` }}
-                  >
-                    {/*
-                      自定义封面铺在渐变色上面。
-                      用 img 而不是 backgroundImage：img 有 onError，
-                      图床链接哪天挂了可以把它摘掉、露出下面的渐变封面，
-                      不会留一个破图框（久知道这条退路，图挂了只会看到颜色变回去）。
-                    */}
-                    {cover && (
-                      <img
-                        src={cover}
-                        alt=""
-                        className="absolute inset-0 h-full w-full object-cover"
-                        onError={event => { event.currentTarget.style.display = 'none'; }}
-                      />
-                    )}
-                    {/* 书脊：靠左一条更深的窄边，让纯色块看起来像一本书。 */}
-                    <span className="absolute inset-y-0 left-0 w-[6px] bg-black/15" />
-                    {/*
-                      有自定义封面时不再压书名——图上多半自带书名，
-                      再叠一层会糊成一团。书名在封面下面那行照样显示。
-                    */}
-                    {!cover && (
-                      <span
-                        className="absolute inset-x-0 top-0 px-2 pb-2 pt-3 text-[11px] font-semibold leading-snug"
-                        style={{ color: palette.ink, wordBreak: 'break-word' }}
-                      >
-                        {coverTitleLines(book.title)}
-                      </span>
-                    )}
-                    {percent > 0 && (
-                      <span className="absolute bottom-1 right-1 rounded-sm bg-black/35 px-1 py-[1px] text-[9px] tabular-nums text-white/95">
-                        {percent === 100 ? '读完' : `${percent}%`}
-                      </span>
-                    )}
-                    {/*
-                      管理模式的勾选圈。选中时整张封面压一层暗罩，
-                      让「选了哪几本」在一眼之内看得出来，而不是去数小圆圈。
-                    */}
-                    {managing && (
-                      <>
-                        {checked && <span className="absolute inset-0 bg-black/35" />}
-                        <span
-                          className={`absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full border-2 ${
-                            checked ? 'border-white bg-orange-600' : 'border-white/90 bg-black/25'
-                          }`}
-                        >
-                          {checked && <Check size={12} weight="bold" className="text-white" />}
-                        </span>
-                      </>
-                    )}
-                  </button>
-                  <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-stone-600">{book.title}</p>
-                </div>
-              );
-            })}
+        <div className="relative z-10 flex-1 overflow-y-auto no-scrollbar px-3.5" style={{ paddingBottom: 24 }}>
+          {/* 顶部共读契约速览签条（轻触直达共读设置抽牌/换窗） */}
+          {!managing && (
+            <button
+              type="button"
+              onClick={() => setTab('settings')}
+              className="group relative mt-3 flex w-full items-center gap-2.5 overflow-hidden rounded-[6px] border border-[#c7a05d]/30 bg-[#221711]/78 px-3 py-2 text-left transition active:scale-[0.99]"
+            >
+              <CornerFiligree corner="tl" size={10} className="pointer-events-none absolute left-1 top-1 text-[#c7a05d]/55" />
+              <CornerFiligree corner="br" size={10} className="pointer-events-none absolute bottom-1 right-1 text-[#c7a05d]/55" />
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#c9a45f]/40 bg-[#2e1f15] text-[#e0bc74]">
+                <CompassStarIcon size={13} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[9.5px] tracking-[0.18em] text-[#b99a65]/80 uppercase">
+                  当前共读契约
+                </span>
+                <span className="rr-serif block truncate text-[12.5px] font-semibold text-[#f1deb5]">
+                  {discussionChar ? discussionChar.name : '尚未择定角色'}
+                  <span className="mx-1.5 text-[#c7a05d]/55">·</span>
+                  <span className="font-normal text-[#d4ba8b]">
+                    {discussionWindow ? discussionWindow.name : '轻触前往抽牌与建卷'}
+                  </span>
+                </span>
+              </span>
+              <PageTurnChevron direction="right" size={13} className="shrink-0 text-[#c9a45f]/70 transition-transform group-active:translate-x-0.5" />
+            </button>
+          )}
 
-            {/*
-              最后一格：虚线空框 + 加号，点它上传 TXT。
-              管理模式下藏掉——那一格不是书，摆在勾选网格里只会被误点。
-            */}
-            {!managing && (
-            <div className="flex flex-col">
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={importing}
-                className="flex aspect-[3/4] w-full items-center justify-center rounded-[3px] border-2 border-dashed border-stone-300 bg-white/50 transition-transform active:scale-[0.97] disabled:opacity-50"
-                aria-label="上传 TXT"
-              >
-                {importing
-                  ? <span className="text-[11px] text-stone-400">导入中…</span>
-                  : <Plus size={30} weight="light" className="text-stone-400" />}
-              </button>
-              <p className="mt-1.5 text-[11px] text-stone-400">上传 TXT</p>
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-20 text-[#bfa274]">
+              <CompassStarIcon size={20} className="animate-spin text-[#d6b16c]" />
+              <p className="rr-serif mt-2.5 text-[13px] tracking-wider">正在开启藏书阁…</p>
             </div>
-            )}
-          </div>
-        )}
+          ) : (
+            <div className="mt-4 flex flex-col gap-6">
+              {shelfRows.map((row, rowIndex) => (
+                <div key={rowIndex} className="relative">
+                  {/* 该排书本：稳稳立于胡桃木层板之上 */}
+                  <div className="grid grid-cols-3 items-end gap-x-3.5 px-1.5">
+                    {row.map(slot => {
+                      if (slot.kind === 'upload') {
+                        return (
+                          <div key="__upload__" className="flex flex-col">
+                            <button
+                              type="button"
+                              onClick={() => fileInputRef.current?.click()}
+                              disabled={importing}
+                              className="group relative flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 rounded-t-[4px] rounded-b-[2px] border border-dashed border-[#c9a45f]/45 bg-[#231710]/60 transition-transform active:scale-[0.97] disabled:opacity-50"
+                              aria-label="上传 TXT"
+                            >
+                              <CornerFiligree corner="tl" size={9} className="pointer-events-none absolute left-1 top-1 text-[#c7a05d]/45" />
+                              <CornerFiligree corner="br" size={9} className="pointer-events-none absolute bottom-1 right-1 text-[#c7a05d]/45" />
+                              {importing ? (
+                                <span className="rr-serif text-[11px] text-[#d6b880]">入藏中…</span>
+                              ) : (
+                                <>
+                                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#c7a05d]/35 bg-[#2c1e15]/80 text-[#d8b46d]">
+                                    <PlusRuneIcon size={16} />
+                                  </span>
+                                  <span className="rr-serif text-[10px] tracking-widest text-[#c6a66e]/85">
+                                    入藏典籍
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        );
+                      }
 
-        {!loading && books.length === 0 && (
-          <div className="py-10 text-center">
-            <Books size={40} weight="thin" className="mx-auto text-stone-300" />
-            <p className="mt-2 text-xs text-stone-400">书架是空的，点上面那个加号放一本进来</p>
-          </div>
-        )}
-      </div>
+                      const { book } = slot;
+                      const offset = progressByBook[book.id] || 0;
+                      const percent = progressPercent(book, offset);
+                      const palette = coverPalette(book.id);
+                      const cover = resolveCoverUrl(book.coverUrl);
+                      const checked = selectedIds.has(book.id);
+
+                      return (
+                        <div key={book.id} className="flex flex-col">
+                          <button
+                            /*
+                              管理模式下不挂长按（长按菜单里有删除，和批量删会打架），
+                              点一下就是勾选/取消。正常模式照旧：点开书、长按出菜单。
+                            */
+                            onPointerDown={managing ? undefined : () => startLongPress(book)}
+                            onPointerUp={managing ? undefined : cancelLongPress}
+                            onPointerLeave={managing ? undefined : cancelLongPress}
+                            onPointerCancel={managing ? undefined : cancelLongPress}
+                            onClick={() => {
+                              if (managing) {
+                                setSelectedIds(previous => toggleShelfSelection(previous, book.id));
+                                return;
+                              }
+                              if (!longPressRef.current.fired) void handleOpenBook(book);
+                            }}
+                            onContextMenu={event => {
+                              event.preventDefault();
+                              if (!managing) setActionBook(book);
+                            }}
+                            aria-pressed={managing ? checked : undefined}
+                            className="rr-tome-shadow relative aspect-[3/4] w-full overflow-hidden rounded-r-[4px] rounded-l-[2px] text-left transition-transform active:scale-[0.97]"
+                            style={{ background: `linear-gradient(150deg, ${palette.from}, ${palette.to})` }}
+                          >
+                            {/*
+                              自定义封面铺在渐变色上面。
+                              用 img 而不是 backgroundImage：img 有 onError，
+                              图床链接哪天挂了可以把它摘掉、露出下面的渐变封面，
+                              不会留一个破图框（久知道这条退路，图挂了只会看到颜色变回去）。
+                            */}
+                            {cover && (
+                              <img
+                                src={cover}
+                                alt=""
+                                className="absolute inset-0 h-full w-full object-cover"
+                                onError={event => { event.currentTarget.style.display = 'none'; }}
+                              />
+                            )}
+
+                            {/* 精装书脊压痕与折槽阴影 */}
+                            <span className="pointer-events-none absolute inset-y-0 left-0 w-[8px] bg-gradient-to-r from-black/35 via-black/15 to-transparent" />
+                            <span className="pointer-events-none absolute inset-y-0 left-[7px] w-[1px] bg-white/15" />
+
+                            {/*
+                              有自定义封面时不再压书名——图上多半自带书名，
+                              再叠一层会糊成一团。无封面时呈现古典烫金精装布面封皮。
+                            */}
+                            {!cover && (
+                              <>
+                                {/* 古典精装烫金双线框 + 书脊横筋 */}
+                                <span
+                                  className="pointer-events-none absolute inset-[5px] left-[11px] rounded-[2px] border"
+                                  style={{ borderColor: `${palette.ink}38` }}
+                                />
+                                <span
+                                  className="pointer-events-none absolute left-0 top-[18%] h-[1px] w-[7px]"
+                                  style={{ backgroundColor: `${palette.ink}55` }}
+                                />
+                                <span
+                                  className="pointer-events-none absolute left-0 bottom-[18%] h-[1px] w-[7px]"
+                                  style={{ backgroundColor: `${palette.ink}55` }}
+                                />
+                                <span
+                                  className="rr-serif absolute inset-x-0 top-0 pb-2 pl-4 pr-2.5 pt-3.5 text-[11px] font-bold leading-snug tracking-wide"
+                                  style={{ color: palette.ink, wordBreak: 'break-word' }}
+                                >
+                                  {coverTitleLines(book.title)}
+                                </span>
+                                <span
+                                  className="pointer-events-none absolute bottom-2 left-4 opacity-50"
+                                  style={{ color: palette.ink }}
+                                >
+                                  <CompassStarIcon size={9} />
+                                </span>
+                              </>
+                            )}
+
+                            {percent > 0 && (
+                              <span className="absolute bottom-1.5 right-1.5 rounded-[2px] border border-[#d6b26f]/45 bg-[#19110c]/75 px-1.5 py-[1px] text-[9px] tabular-nums text-[#f2dfb7]">
+                                {percent === 100 ? '读完' : `${percent}%`}
+                              </span>
+                            )}
+
+                            {/*
+                              管理模式的勾选圈。选中时整张封面压一层暗罩，
+                              让「选了哪几本」在一眼之内看得出来，而不是去数小圆圈。
+                            */}
+                            {managing && (
+                              <>
+                                {checked && <span className="absolute inset-0 bg-[#120b07]/45" />}
+                                <span
+                                  className={`absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full border ${
+                                    checked
+                                      ? 'border-[#f0cf89] bg-[#8e2d25] text-[#f9ebc8]'
+                                      : 'border-[#e6cb93]/75 bg-[#1a110b]/55'
+                                  }`}
+                                >
+                                  {checked && <CheckRuneIcon size={11} />}
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* 实体胡桃木层板 */}
+                  <div className="rr-shelf-ledge mt-0" />
+
+                  {/* 层板下方书名铭牌 */}
+                  <div className="mt-2 grid grid-cols-3 gap-x-3.5 px-1.5">
+                    {row.map(slot => (
+                      <p
+                        key={slot.kind === 'upload' ? '__upload_title__' : slot.book.id}
+                        className={`rr-serif line-clamp-2 text-center text-[11px] leading-snug ${
+                          slot.kind === 'upload' ? 'text-[#9e8560]' : 'text-[#e3cfa9]'
+                        }`}
+                      >
+                        {slot.kind === 'upload' ? '上传 TXT' : slot.book.title}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!loading && books.length === 0 && (
+            <div className="mt-8 rounded-[8px] border border-[#c7a05d]/22 bg-[#201610]/65 px-5 py-7 text-center">
+              <OpenGrimoireIcon size={32} className="mx-auto text-[#c7a05d]/65" />
+              <StarOrbitDivider className="mx-auto my-3 max-w-[160px]" />
+              <p className="rr-serif text-[12.5px] text-[#d6be92]">
+                书架尚为空阁，轻触上方虚线书位放入第一本 TXT 典籍。
+              </p>
+            </div>
+          )}
+        </div>
       )}
 
       {/*
@@ -1136,130 +1285,158 @@ const ReadingRoomApp: React.FC = () => {
         两条带子叠着会把书架挤掉一行，而管理模式下也不该去切设置页。
       */}
       <div
-        className="shrink-0 border-t border-stone-200/80 bg-[#f7f4ee]"
+        className="relative z-20 shrink-0 border-t border-[#c7a05d]/25 bg-[#17100b]/92 backdrop-blur-[6px]"
         style={{ paddingBottom: 'var(--safe-bottom)' }}
       >
         {managing && tab === 'shelf' ? (
-          <div className="flex items-center gap-2 px-3 py-2.5">
+          <div className="flex items-center gap-2 px-3.5 py-2.5">
             <button
               onClick={() => setSelectedIds(previous => toggleSelectAll(previous, books))}
-              className="rounded-lg bg-stone-200/80 px-3 py-2 text-xs text-stone-700 transition active:scale-95"
+              className="rr-serif rounded-[4px] border border-[#c7a05d]/35 bg-[#281c14] px-3 py-1.5 text-xs text-[#ebd5a7] transition active:scale-95"
             >
               {isAllSelected(selectedIds, books) ? '取消全选' : '全选'}
             </button>
-            <span className="text-[11px] tabular-nums text-stone-500">
-              已选 {selectedIds.size} 本
+            <span className="rr-serif text-[11px] tabular-nums text-[#bca074]">
+              已选 {selectedIds.size} 卷
             </span>
             <button
               onClick={() => { void handleDeleteSelected(); }}
               disabled={selectedIds.size === 0 || deletingBatch}
-              className="ml-auto rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-red-50 transition active:scale-95 disabled:bg-stone-200 disabled:text-stone-400"
+              className="rr-serif ml-auto rounded-[4px] border border-[#d68878]/45 bg-[#842921] px-3.5 py-1.5 text-xs font-semibold text-[#fae7cc] transition active:scale-95 disabled:border-[#c7a05d]/15 disabled:bg-[#261b14] disabled:text-[#7c664a]"
             >
               {deletingBatch ? '正在删…' : '删除'}
             </button>
           </div>
         ) : (
-        <div className="flex">
-          {([
-            ['shelf', '书架', BookOpen],
-            ['settings', '设置', SlidersHorizontal],
-          ] as const).map(([value, label, Icon]) => {
-            const active = tab === value;
-            return (
-              <button
-                key={value}
-                onClick={() => setTab(value)}
-                aria-current={active ? 'page' : undefined}
-                className={`flex flex-1 flex-col items-center gap-0.5 py-2 transition active:scale-95 ${active ? 'text-orange-700' : 'text-stone-400'}`}
-              >
-                <Icon size={21} weight={active ? 'fill' : 'regular'} />
-                <span className={`text-[10px] ${active ? 'font-semibold' : ''}`}>{label}</span>
-              </button>
-            );
-          })}
-        </div>
+          <div className="flex">
+            {([
+              ['shelf', '书架'],
+              ['settings', '共读设置'],
+            ] as const).map(([value, label]) => {
+              const active = tab === value;
+              return (
+                <button
+                  key={value}
+                  onClick={() => setTab(value)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 transition active:scale-95 ${
+                    active ? 'text-[#eac982]' : 'text-[#9a8261]'
+                  }`}
+                >
+                  {active && (
+                    <span className="absolute top-0 h-[1.5px] w-12 bg-gradient-to-r from-transparent via-[#e5c176] to-transparent" />
+                  )}
+                  {value === 'shelf' ? (
+                    <BookshelfArchIcon size={20} active={active} />
+                  ) : (
+                    <AstrolabeSettingsIcon size={20} active={active} />
+                  )}
+                  <span className={`rr-serif text-[10px] tracking-wider ${active ? 'font-semibold' : ''}`}>
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         )}
       </div>
 
-      {/* ——— 长按书封的操作面板 ——— */}
+      {/* ——— 长按书封的操作面板（暗胡桃木镶金 + 羊皮纸卷） ——— */}
       {actionBook && (
         <div className="absolute inset-0 z-40" onClick={() => setActionBook(null)}>
-          <div className="absolute inset-0 bg-black/30" />
+          <div className="absolute inset-0 bg-[#0b0705]/68 backdrop-blur-[2px]" />
           <div
-            className="absolute bottom-0 left-0 right-0 rounded-t-2xl bg-white"
+            className="absolute bottom-0 left-0 right-0 rounded-t-[14px] border-t-2 border-[#c8a25b]/60 bg-gradient-to-b from-[#2f1d14] to-[#1e120c] px-2 pt-2 shadow-[0_-12px_36px_rgba(0,0,0,0.72)]"
             onClick={event => event.stopPropagation()}
-            style={{ paddingBottom: 'calc(var(--safe-bottom) + 8px)' }}
           >
-            <div className="border-b border-stone-200 px-4 py-3">
-              <p className="line-clamp-1 text-sm font-semibold">{actionBook.title}</p>
-              <p className="mt-0.5 text-[11px] text-stone-500">
-                {formatCharCount(actionBook.charCount)}
-                {' · '}
-                {actionBook.chaptersDetected ? `${actionBook.chapters.length} 章` : '无目录'}
-                {' · '}
-                {ENCODING_LABELS[actionBook.encoding]}
-              </p>
-            </div>
-<button
-              onClick={() => handleRename(actionBook)}
-              className="flex w-full items-center gap-2 px-4 py-3.5 text-left text-sm active:bg-stone-100"
+            <div
+              className="rr-parchment relative rounded-t-[9px] text-[#2e1e10]"
+              style={{ paddingBottom: 'calc(var(--safe-bottom) + 10px)' }}
             >
-              <PencilSimple size={16} weight="bold" className="text-stone-500" /> 改书名
-            </button>
+              <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2 top-2 text-[#9a7335]/65" />
+              <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2 top-2 text-[#9a7335]/65" />
 
-            {/* ——— 封面 ——— */}
-            <div className="flex items-center gap-2 border-t border-stone-200 px-4 pb-1 pt-3 text-[11px] text-stone-400">
-              <ImageSquare size={14} weight="bold" /> 封面
-            </div>
-            <div className="flex flex-wrap gap-2 px-4 pb-3">
-              <button
-                onClick={() => {
-                  // 先记下是哪本书，再打开相册——面板会被系统的选图界面盖掉。
-                  coverTargetRef.current = actionBook;
-                  setActionBook(null);
-                  coverInputRef.current?.click();
-                }}
-                className="rounded-lg bg-stone-100 px-2.5 py-1.5 text-xs text-stone-600 transition active:scale-95"
-              >
-                从相册选
-              </button>
-              <button
-                onClick={() => { void handlePasteCover(actionBook); }}
-                className="rounded-lg bg-stone-100 px-2.5 py-1.5 text-xs text-stone-600 transition active:scale-95"
-              >
-                粘图片链接
-              </button>
-              {resolveCoverUrl(actionBook.coverUrl) && (
-                <button
-                  onClick={() => { setActionBook(null); void applyCover(actionBook, undefined); }}
-                  className="rounded-lg bg-stone-100 px-2.5 py-1.5 text-xs text-stone-600 transition active:scale-95"
-                >
-                  恢复默认
-                </button>
-              )}
-            </div>
+              <div className="border-b border-[#9a7744]/30 px-4 py-3.5">
+                <p className="rr-serif line-clamp-1 text-[14.5px] font-bold text-[#2b1b0e]">
+                  {actionBook.title}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#735638]">
+                  {formatCharCount(actionBook.charCount)}
+                  {' · '}
+                  {actionBook.chaptersDetected ? `${actionBook.chapters.length} 章` : '无目录'}
+                  {' · '}
+                  {ENCODING_LABELS[actionBook.encoding]}
+                </p>
+              </div>
 
-            <div className="flex items-center gap-2 border-t border-stone-200 px-4 pb-1 pt-3 text-[11px] text-stone-400">
-              <TextAa size={14} weight="bold" /> 文字乱码时换个编码重读
-            </div>
-            <div className="flex flex-wrap gap-2 px-4 pb-3">
-              {RETRY_ENCODINGS.map(encoding => (
+              <button
+                onClick={() => handleRename(actionBook)}
+                className="rr-serif flex w-full items-center gap-2.5 px-4 py-3.5 text-left text-[13.5px] font-medium text-[#342212] transition active:bg-[#dfcda9]/60"
+              >
+                <QuillIcon size={15} className="text-[#845a28]" /> 改书名
+              </button>
+
+              {/* ——— 封面 ——— */}
+              <div className="flex items-center gap-2 border-t border-[#9a7744]/25 px-4 pb-1.5 pt-3 text-[11px] text-[#785b3b]">
+                <ImageFrameIcon size={13} className="text-[#8a6230]" />
+                <span className="rr-serif font-medium">装帧封面</span>
+              </div>
+              <div className="flex flex-wrap gap-2 px-4 pb-3">
                 <button
-                  key={encoding}
-                  onClick={() => handleReopenWithEncoding(actionBook, encoding)}
-                  disabled={importing}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs transition active:scale-95 disabled:opacity-40 ${actionBook.encoding === encoding ? 'bg-stone-700 text-stone-50' : 'bg-stone-100 text-stone-600'}`}
+                  onClick={() => {
+                    // 先记下是哪本书，再打开相册——面板会被系统的选图界面盖掉。
+                    coverTargetRef.current = actionBook;
+                    setActionBook(null);
+                    coverInputRef.current?.click();
+                  }}
+                  className="rr-serif rounded-[4px] border border-[#9a7744]/40 bg-[#fbf3e1]/85 px-2.5 py-1.5 text-xs text-[#432e1a] transition active:scale-95"
                 >
-                  {ENCODING_LABELS[encoding]}
+                  从相册选
                 </button>
-              ))}
+                <button
+                  onClick={() => { void handlePasteCover(actionBook); }}
+                  className="rr-serif rounded-[4px] border border-[#9a7744]/40 bg-[#fbf3e1]/85 px-2.5 py-1.5 text-xs text-[#432e1a] transition active:scale-95"
+                >
+                  粘图片链接
+                </button>
+                {resolveCoverUrl(actionBook.coverUrl) && (
+                  <button
+                    onClick={() => { setActionBook(null); void applyCover(actionBook, undefined); }}
+                    className="rr-serif rounded-[4px] border border-[#9a7744]/40 bg-[#e6d5b4]/85 px-2.5 py-1.5 text-xs text-[#594026] transition active:scale-95"
+                  >
+                    恢复默认
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 border-t border-[#9a7744]/25 px-4 pb-1.5 pt-3 text-[11px] text-[#785b3b]">
+                <ScriptEncodingIcon size={13} className="text-[#8a6230]" />
+                <span className="rr-serif font-medium">文字乱码时换个编码重读</span>
+              </div>
+              <div className="flex flex-wrap gap-2 px-4 pb-3">
+                {RETRY_ENCODINGS.map(encoding => (
+                  <button
+                    key={encoding}
+                    onClick={() => handleReopenWithEncoding(actionBook, encoding)}
+                    disabled={importing}
+                    className={`rounded-[4px] border px-2.5 py-1.5 text-xs transition active:scale-95 disabled:opacity-40 ${
+                      actionBook.encoding === encoding
+                        ? 'border-[#b9833d] bg-[#6e241d] font-semibold text-[#f8e7c4]'
+                        : 'border-[#9a7744]/40 bg-[#fbf3e1]/85 text-[#47311c]'
+                    }`}
+                  >
+                    {ENCODING_LABELS[encoding]}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                onClick={() => handleDeleteBook(actionBook)}
+                className="rr-serif flex w-full items-center gap-2.5 border-t border-[#9a7744]/30 px-4 py-3.5 text-left text-[13.5px] font-medium text-[#8e2820] transition active:bg-[#e8cfc5]/60"
+              >
+                <BurnAshIcon size={15} /> 从书架删除
+              </button>
             </div>
-            <button
-              onClick={() => handleDeleteBook(actionBook)}
-              className="flex w-full items-center gap-2 border-t border-stone-200 px-4 py-3.5 text-left text-sm text-red-600 active:bg-red-50"
-            >
-              <Trash size={16} weight="bold" /> 从书架删除
-            </button>
           </div>
         </div>
       )}
