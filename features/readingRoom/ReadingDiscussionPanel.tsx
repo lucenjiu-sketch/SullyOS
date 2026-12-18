@@ -25,7 +25,7 @@ import {
 import {
   ScrollAgedEdgeShading,
   ScrollRollerCap,
-  TornDeckledLeftEdge,
+  TornParchmentBackdrop,
 } from './ParchmentScrollPrimitives';
 import './grimoire.css';
 
@@ -441,68 +441,74 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
         aria-hidden="true"
       />
 
-      {/* 从书页间滑出的仿图五「3D 立体卷轴 + 手工撕纸毛边长卷」 */}
+      {/* 从书页间滑出的「3D 哑光羊皮纸卷轴 + 一体手撕毛边长卷」 */}
       <div
-        className={`absolute inset-y-0 right-0 z-40 flex flex-col overflow-visible ${scrollBodyClass}`}
+        className={`absolute inset-y-0 right-0 z-40 flex flex-col overflow-visible ${full ? 'px-1' : ''}`}
         style={{
           width: full ? '100%' : HALF_WIDTH,
+          backgroundColor: full ? (isNight ? '#16110d' : '#e6d5b7') : 'transparent',
           transform: open ? 'translateX(0)' : 'translateX(calc(100% + 28px))',
           opacity: open ? 1 : 0,
           pointerEvents: open ? 'auto' : 'none',
           paddingTop: 'var(--safe-top)',
           paddingBottom: 'var(--safe-bottom)',
           transition: 'transform 340ms cubic-bezier(0.22, 1.16, 0.36, 1), width 280ms cubic-bezier(0.22, 1.1, 0.36, 1), opacity 220ms ease',
-          boxShadow: full ? 'none' : (isNight ? '-10px 0 32px rgba(0,0,0,0.62)' : '-8px 0 26px rgba(48,26,10,0.22)'),
         }}
         onTouchStart={stopTouch}
         onTouchMove={stopTouch}
         onTouchEnd={stopTouch}
         onClick={event => event.stopPropagation()}
       >
-        {/* 半屏时左缘铺设自然撕裂的羊皮纸毛边（直接投下不规则纸影到书页上） */}
-        {!full && <TornDeckledLeftEdge isNight={isNight} />}
-
-        {/* 顶部 3D 立体圆柱卷轴卷边 */}
+        {/* 顶部 3D 立体羊皮纸卷轴 */}
         <ScrollRollerCap
           position="top"
           isNight={isNight}
           compact
-          className={full ? '' : '-ml-2 w-[calc(100%+8px)]'}
+          flushRight={!full}
+          leftOverhangPx={full ? 0 : 13}
         />
 
-        {/* 夹页手札标题栏：谁、哪个窗口、半屏/全屏、关闭。 */}
-        <div
-          className="relative flex shrink-0 items-center gap-2 border-b px-3 py-2"
-          style={{ borderColor: goldHairline }}
-        >
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1">
-              <CompassStarIcon size={9} className="shrink-0" style={{ color: goldAccent }} />
-              <span className="rr-serif block truncate text-[12.5px] font-bold tracking-wide" style={{ color: theme.sheetInk }}>
-                {charName}
+        {/* 卷轴纸身（严丝合缝夹在上下卷轴之间；半屏左侧直接裁出带纹理的自然手撕毛边） */}
+        <div className={`relative flex min-h-0 flex-1 flex-col overflow-visible ${full ? 'mx-[9px]' : ''}`}>
+          <TornParchmentBackdrop isNight={isNight} tornLeft={!full} />
+
+          <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+            {/* 夹页手札标题栏：谁、哪个窗口、半屏/全屏、关闭。 */}
+            <div className="relative flex shrink-0 items-center gap-2 px-3 py-2">
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1">
+                  <CompassStarIcon size={9} className="shrink-0" style={{ color: goldAccent }} />
+                  <span className="rr-serif block truncate text-[12.5px] font-bold tracking-wide" style={{ color: theme.sheetInk }}>
+                    {charName}
+                  </span>
+                </span>
+                <span className="block truncate text-[10px]" style={{ color: theme.sheetFaintInk }}>
+                  {sending ? '正在执笔落墨…' : windowName}
+                </span>
               </span>
-            </span>
-            <span className="block truncate text-[10px]" style={{ color: theme.sheetFaintInk }}>
-              {sending ? '正在执笔落墨…' : windowName}
-            </span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setFull(previous => !previous)}
-            className={`shrink-0 rounded-[4px] p-1.5 transition active:scale-90 ${scrollBtnClass}`}
-            aria-label={full ? '收回半屏' : '展开全屏'}
-          >
-            {full ? <CollapseScrollIcon size={13} /> : <ExpandScrollIcon size={13} />}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className={`shrink-0 rounded-[4px] p-1.5 transition active:scale-90 ${scrollBtnClass}`}
-            aria-label="关闭讨论"
-          >
-            <CloseRuneIcon size={13} />
-          </button>
-        </div>
+              <button
+                type="button"
+                onClick={() => setFull(previous => !previous)}
+                className={`shrink-0 rounded-[4px] p-1.5 transition active:scale-90 ${scrollBtnClass}`}
+                aria-label={full ? '收回半屏' : '展开全屏'}
+              >
+                {full ? <CollapseScrollIcon size={13} /> : <ExpandScrollIcon size={13} />}
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className={`shrink-0 rounded-[4px] p-1.5 transition active:scale-90 ${scrollBtnClass}`}
+                aria-label="关闭讨论"
+              >
+                <CloseRuneIcon size={13} />
+              </button>
+              <div
+                className="pointer-events-none absolute inset-x-2 bottom-0 h-[1px]"
+                style={{
+                  background: `linear-gradient(90deg, transparent, ${goldHairline} 14%, ${goldHairline} 86%, transparent)`,
+                }}
+              />
+            </div>
 
         {/* 聊天记录。独立滚动区域。 */}
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto no-scrollbar px-3 py-3">
@@ -619,12 +625,17 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
           不加这一条键盘弹起来会把输入框压到屏幕外面。
         */}
         <div
-          className="shrink-0 border-t px-3 pt-2.5"
+          className="relative shrink-0 px-3 pt-2.5"
           style={{
             paddingBottom: 'calc(var(--keyboard-inset, 0px) + 8px)',
-            borderColor: goldHairline,
           }}
         >
+          <div
+            className="pointer-events-none absolute inset-x-2 top-0 h-[1px]"
+            style={{
+              background: `linear-gradient(90deg, transparent, ${goldHairline} 14%, ${goldHairline} 86%, transparent)`,
+            }}
+          />
           {/* 失败提示。用户那条消息还在上面，没有被删掉。 */}
           {errorText && (
             <div
@@ -719,13 +730,16 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
             )}
           </div>
         </div>
+          </div>
+        </div>
 
-        {/* 底部 3D 立体圆柱卷轴收口 */}
+        {/* 底部 3D 立体羊皮纸卷轴收口 */}
         <ScrollRollerCap
           position="bottom"
           isNight={isNight}
           compact
-          className={full ? '' : '-ml-2 w-[calc(100%+8px)]'}
+          flushRight={!full}
+          leftOverhangPx={full ? 0 : 13}
         />
 
         {/*
@@ -736,15 +750,15 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
           <div className="absolute inset-0 z-50" onClick={() => setActionMessage(null)}>
             <div className="absolute inset-0 bg-[#0b0704]/40 backdrop-blur-[1px]" />
             <div
-              className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-0.5"
+              className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1"
               onClick={event => event.stopPropagation()}
             >
               <ScrollRollerCap position="top" isNight={isNight} compact />
               <div
-                className={`relative mx-1.5 -mt-[2px] overflow-hidden border-x px-3.5 pt-3.5 shadow-[0_-10px_28px_rgba(0,0,0,0.35)] ${scrollBodyClass}`}
+                className={`relative mx-[9px] -mt-[4px] overflow-hidden border-x px-3.5 pt-4 shadow-[0_-10px_28px_rgba(0,0,0,0.32)] ${scrollBodyClass}`}
                 style={{
                   paddingBottom: 'calc(var(--safe-bottom) + 12px)',
-                  borderColor: goldHairline,
+                  borderColor: isNight ? 'rgba(206, 166, 98, 0.2)' : 'rgba(136, 92, 42, 0.26)',
                 }}
               >
                 <ScrollAgedEdgeShading isNight={isNight} />

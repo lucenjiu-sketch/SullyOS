@@ -1,221 +1,301 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface ScrollRollerCapProps {
   position: 'top' | 'bottom';
   isNight: boolean;
   /** 紧凑模式用于窄边抽屉或底部收口 */
   compact?: boolean;
+  /** 贴着屏幕右侧的半屏/侧边抽屉：右侧顺延贴边不画被挤切的右卷口 */
+  flushRight?: boolean;
+  /** 向左超出容器本体的像素数（让卷轴微幅探出左撕纸毛边，使用内联 style 避开 Tailwind 运行时类名覆盖顺序） */
+  leftOverhangPx?: number;
   className?: string;
 }
 
 /**
- * 3D 立体卷轴圆筒卷边（仿图五 / 图六羊皮纸古卷）。
+ * 3D 立体羊皮纸卷轴卷边（仿复古羊皮纸古卷参考图）。
  *
- * 采用「左定宽立体螺旋卷头 + 中间可伸缩圆柱纸筒 + 右定宽立体螺旋卷头」三段结构，
- * 无论半屏、全屏还是横竖弹窗，左右卷角永不变形拉伸，中间圆柱光影始终连贯。
+ * 整根卷筒是一个连续无拼接的圆角纸卷，日间为温润哑光羊皮纸、夜间为暗夜焦棕古卷，
+ * 表面铺一层无缝羊皮纸肌理；左右螺旋卷口以透明 SVG 直接嵌在圆筒端面之内，
+ * 彻底消除三段硬拼带来的高度断层、竖向接缝和金属管反光感。
  */
 export const ScrollRollerCap: React.FC<ScrollRollerCapProps> = ({
   position,
   isNight,
   compact = false,
+  flushRight = false,
+  leftOverhangPx = 0,
   className = '',
 }) => {
-  const height = compact ? 18 : 24;
-  const endWidth = compact ? 18 : 24;
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const height = compact ? 20 : 24;
+  const capWidth = compact ? 18 : 22;
   const isTop = position === 'top';
+  const radius = height / 2;
 
-  // 日间：温润古董羊皮纸卷筒（亮面暖米 -> 焦糖棕 -> 卷底深影）
-  // 夜间：暗夜焦棕古卷（柔暗暖棕高光 -> 深胡桃木 -> 暗金卷边）
-  const tubeBg = isNight
+  // 哑光羊皮纸圆柱明暗：顶部微收影 -> 柔和纸面受光高光 -> 温润中调 -> 卷底柔和深影
+  const cylinderBg = isNight
     ? isTop
-      ? 'linear-gradient(180deg, #211811 0%, #3d2e21 24%, #493829 36%, #2f231a 64%, #1b130d 90%, #100b07 100%)'
-      : 'linear-gradient(0deg, #1a120d 0%, #3a2b1f 26%, #463526 40%, #2d2219 68%, #19120c 92%, #0e0906 100%)'
+      ? 'linear-gradient(180deg, #1d150f 0%, #34271c 17%, #473728 35%, #382b1f 58%, #251b13 82%, #150f0a 95%, #0c0805 100%)'
+      : 'linear-gradient(180deg, #140e09 0%, #2b2017 16%, #3f3123 36%, #49392a 52%, #33261b 74%, #1e1610 91%, #0e0906 100%)'
     : isTop
-      ? 'linear-gradient(180deg, #b88b55 0%, #ebd2a8 22%, #f7e7c8 36%, #dfb983 62%, #b5834b 88%, #82552b 100%)'
-      : 'linear-gradient(0deg, #a87a46 0%, #e6c899 24%, #f4e2bf 38%, #d9b078 65%, #a87640 90%, #784c24 100%)';
+      ? 'linear-gradient(180deg, #c69f6c 0%, #e4cca2 16%, #f5e8ce 34%, #ead6b0 54%, #cfa772 78%, #a67742 93%, #825529 100%)'
+      : 'linear-gradient(180deg, #9d6f3c 0%, #cda570 14%, #ead6b0 34%, #f4e6cb 52%, #dfc394 74%, #b58650 91%, #85582c 100%)';
 
-  const outerRim = isNight ? '#584432' : '#f3dfbb';
-  const curlFill = isNight ? '#2c2118' : '#d6ab74';
-  const curlDark = isNight ? '#120c08' : '#734520';
-  const cavityOuter = isNight ? '#1c140e' : '#8d592e';
-  const cavityInner = isNight ? '#0a0704' : '#4a2912';
-  const spiralStroke = isNight ? '#c8a05d' : '#ebd0a4';
+  const cylinderShadow = isNight
+    ? '0 4px 10px rgba(0, 0, 0, 0.56), inset 0 1px 1px rgba(226, 192, 132, 0.14), inset 0 -1.5px 2.5px rgba(0, 0, 0, 0.52)'
+    : '0 3px 7px rgba(64, 36, 12, 0.24), inset 0 1px 1.5px rgba(255, 249, 235, 0.42), inset 0 -1.5px 2.5px rgba(72, 42, 16, 0.34)';
 
-  const renderEndCap = (side: 'left' | 'right') => {
-    const flip = side === 'right' ? 'scaleX(-1)' : undefined;
+  // 卷筒端面微弱焦边暗晕，模拟复古纸卷两端轻度磨损泛深
+  const endVignetteBg = isNight
+    ? flushRight
+      ? 'linear-gradient(90deg, rgba(8, 5, 3, 0.34) 0%, transparent 22px)'
+      : 'linear-gradient(90deg, rgba(8, 5, 3, 0.34) 0%, transparent 22px, transparent calc(100% - 22px), rgba(8, 5, 3, 0.34) 100%)'
+    : flushRight
+      ? 'linear-gradient(90deg, rgba(114, 72, 30, 0.22) 0%, transparent 22px)'
+      : 'linear-gradient(90deg, rgba(114, 72, 30, 0.22) 0%, transparent 22px, transparent calc(100% - 22px), rgba(114, 72, 30, 0.22) 100%)';
+
+  // 螺旋卷口配色（嵌在圆筒端面内，无独立外框，绝无台阶或接缝）
+  const cavityCore = isNight ? '#080503' : '#4e2d12';
+  const cavityMid = isNight ? '#1f160f' : '#8e5d30';
+  const cavityWall = isNight ? '#3a2b1e' : '#caa06c';
+  const spiralLip = isNight ? '#b5925d' : '#f3e3c3';
+  const spiralShadow = isNight ? '#0b0704' : '#6b401b';
+
+  const renderSpiralHollow = (side: 'left' | 'right') => {
+    const gradId = `rr-cav-${uid}-${side}`;
+    const lipId = `rr-lip-${uid}-${side}`;
+    const isRight = side === 'right';
     return (
       <svg
-        width={endWidth}
+        width={capWidth}
         height={height}
-        viewBox="0 0 24 24"
+        viewBox="0 0 22 24"
         fill="none"
-        className="shrink-0"
-        style={{ transform: flip }}
+        className={`pointer-events-none absolute inset-y-0 ${isRight ? 'right-0' : 'left-0'}`}
+        style={isRight ? { transform: 'scaleX(-1)' } : undefined}
         aria-hidden="true"
       >
         <defs>
-          <linearGradient id={`rr-cap-${side}-${position}-${isNight ? 'n' : 'd'}`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor={outerRim} />
-            <stop offset="45%" stopColor={curlFill} />
-            <stop offset="100%" stopColor={curlDark} />
-          </linearGradient>
-          <radialGradient id={`rr-cav-${side}-${position}-${isNight ? 'n' : 'd'}`} cx="45%" cy="50%" r="55%">
-            <stop offset="0%" stopColor={cavityInner} />
-            <stop offset="72%" stopColor={cavityOuter} />
-            <stop offset="100%" stopColor={curlDark} />
+          <radialGradient id={gradId} cx="46%" cy="52%" r="58%">
+            <stop offset="0%" stopColor={cavityCore} />
+            <stop offset="56%" stopColor={cavityMid} />
+            <stop offset="88%" stopColor={cavityWall} />
+            <stop offset="100%" stopColor={cavityWall} stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={lipId} cx="38%" cy="50%" r="62%">
+            <stop offset="0%" stopColor={spiralShadow} stopOpacity="0.26" />
+            <stop offset="58%" stopColor={spiralShadow} stopOpacity="0.10" />
+            <stop offset="100%" stopColor={spiralShadow} stopOpacity="0" />
           </radialGradient>
         </defs>
-        {/* 卷轴外圆筒端盖 */}
-        <path
-          d="M11 1.5 H24 V22.5 H11 C5.5 22.5 2 17.8 2 12 C2 6.2 5.5 1.5 11 1.5 Z"
-          fill={`url(#rr-cap-${side}-${position}-${isNight ? 'n' : 'd'})`}
-        />
-        {/* 端盖内凹纸筒空腔（3D 立体纵深） */}
+        {/* 端面到筒身的柔弧过渡暗影（纯椭圆径向衰减，无任何竖向硬边） */}
+        <ellipse cx="11.5" cy="12" rx="9.5" ry="11.2" fill={`url(#${lipId})`} />
+        {/* 卷纸内凹空腔 */}
         <ellipse
-          cx="10.2"
+          cx="9.2"
           cy="12"
           rx="6.2"
-          ry="8.6"
-          fill={`url(#rr-cav-${side}-${position}-${isNight ? 'n' : 'd'})`}
-          stroke={spiralStroke}
-          strokeOpacity={isNight ? '0.45' : '0.65'}
-          strokeWidth="0.9"
+          ry="9.4"
+          fill={`url(#${gradId})`}
         />
-        {/* 纸张螺旋卷心线条 */}
+        {/* 卷纸内圈暗影，增强层次厚度 */}
         <path
-          d="M10.2 5.2 C13 5.2 14.4 8.2 14.4 11.8 C14.4 15.6 12.6 18 10 18 C7.7 18 6.4 15.8 6.4 12.8 C6.4 10.1 7.9 8.4 9.8 8.4 C11.3 8.4 12.1 9.8 12.1 11.6 C12.1 13.1 11.2 14.1 10.1 14.1"
-          stroke={spiralStroke}
-          strokeOpacity={isNight ? '0.62' : '0.82'}
-          strokeWidth="1.05"
+          d="M11.6 3.9 C14.6 5.4 15.6 9.3 15.1 13.1 C14.6 16.9 12.1 19.3 9.2 19.3 C6.3 19.3 4.6 16.7 4.7 13.1 C4.8 9.6 6.8 7.3 9.3 7.4 C11.4 7.5 12.6 9.4 12.4 11.7 C12.2 13.7 10.9 14.9 9.4 14.8 C8.2 14.7 7.6 13.6 7.8 12.3"
+          stroke={spiralShadow}
+          strokeOpacity={isNight ? '0.68' : '0.52'}
+          strokeWidth="1.9"
           strokeLinecap="round"
           fill="none"
         />
-        {/* 卷边微细高光线 */}
+        {/* 卷纸纸层螺旋亮边 */}
         <path
-          d="M12 3.2 H24"
-          stroke={isNight ? '#a8844c' : '#fff5df'}
-          strokeOpacity={isNight ? '0.28' : '0.52'}
-          strokeWidth="0.9"
+          d="M11.4 3.5 C14.4 5.0 15.4 9.0 14.9 12.8 C14.4 16.5 12.0 18.9 9.1 18.9 C6.2 18.9 4.5 16.3 4.6 12.8 C4.7 9.3 6.7 7.0 9.2 7.1 C11.3 7.2 12.4 9.1 12.2 11.4 C12.0 13.4 10.7 14.5 9.3 14.4 C8.2 14.3 7.6 13.3 7.9 12.1"
+          stroke={spiralLip}
+          strokeOpacity={isNight ? '0.58' : '0.84'}
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          fill="none"
         />
       </svg>
     );
   };
 
+  // 卷筒向下方/上方纸面投射的柔和落影（仅落在纸身宽度内，不突出到卷口外）
+  const shadowInsetLeft = Math.round(capWidth * 0.52);
+  const shadowInsetRight = flushRight ? 0 : Math.round(capWidth * 0.52);
+
   return (
     <div
-      className={`pointer-events-none relative z-20 flex w-full select-none items-center ${className}`}
+      className={`pointer-events-none relative z-20 shrink-0 select-none overflow-visible ${className}`}
       style={{
         height,
-        filter: isNight
-          ? 'drop-shadow(0 4px 8px rgba(0, 0, 0, 0.58))'
-          : 'drop-shadow(0 4px 7px rgba(68, 38, 14, 0.28))',
+        width: leftOverhangPx ? `calc(100% + ${leftOverhangPx}px)` : '100%',
+        marginLeft: leftOverhangPx ? -leftOverhangPx : undefined,
       }}
       aria-hidden="true"
     >
-      {renderEndCap('left')}
-
-      {/* 中间圆柱纸筒（带羊皮纸纤维、立体明暗、微残缺切口与投向卷身的阴影） */}
+      {/* 卷轴向纸面投射的柔和弯曲落影 */}
       <div
-        className="relative h-full min-w-0 flex-1 overflow-visible"
+        className="pointer-events-none absolute z-0 h-[12px]"
         style={{
-          background: tubeBg,
-          borderTop: isTop
-            ? `1px solid ${isNight ? 'rgba(210, 174, 108, 0.32)' : 'rgba(255, 244, 218, 0.65)'}`
-            : `1px solid ${isNight ? 'rgba(10, 6, 4, 0.7)' : 'rgba(118, 72, 32, 0.45)'}`,
-          borderBottom: isTop
-            ? `1px solid ${isNight ? 'rgba(10, 6, 4, 0.75)' : 'rgba(116, 70, 30, 0.52)'}`
-            : `1px solid ${isNight ? 'rgba(210, 174, 108, 0.24)' : 'rgba(255, 240, 212, 0.48)'}`,
+          left: shadowInsetLeft,
+          right: shadowInsetRight,
+          ...(isTop ? { top: 'calc(100% - 2px)' } : { bottom: 'calc(100% - 2px)' }),
+          background: isTop
+            ? isNight
+              ? 'linear-gradient(180deg, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0.24) 42%, rgba(0, 0, 0, 0.05) 75%, transparent 100%)'
+              : 'linear-gradient(180deg, rgba(78, 45, 16, 0.30) 0%, rgba(102, 64, 26, 0.13) 40%, rgba(120, 82, 40, 0.03) 74%, transparent 100%)'
+            : isNight
+              ? 'linear-gradient(0deg, rgba(0, 0, 0, 0.50) 0%, rgba(0, 0, 0, 0.20) 42%, rgba(0, 0, 0, 0.04) 75%, transparent 100%)'
+              : 'linear-gradient(0deg, rgba(78, 45, 16, 0.26) 0%, rgba(102, 64, 26, 0.11) 40%, rgba(120, 82, 40, 0.03) 74%, transparent 100%)',
+        }}
+      />
+
+      {/* 一体成型圆角纸卷本体 */}
+      <div
+        className="relative z-10 h-full w-full overflow-hidden"
+        style={{
+          borderTopLeftRadius: radius,
+          borderBottomLeftRadius: radius,
+          borderTopRightRadius: flushRight ? 0 : radius,
+          borderBottomRightRadius: flushRight ? 0 : radius,
+          background: cylinderBg,
+          boxShadow: cylinderShadow,
         }}
       >
-        {/* 筒身纸张纤维与做旧斜纹 */}
+        {/* 整卷无缝羊皮纸纸纹 */}
         <div
-          className="absolute inset-0 opacity-30"
-          style={{
-            backgroundImage: isNight
-              ? 'repeating-linear-gradient(90deg, transparent 0 18px, rgba(220,185,120,0.08) 18px 19px, transparent 19px 44px)'
-              : 'repeating-linear-gradient(90deg, transparent 0 16px, rgba(124,78,34,0.12) 16px 17px, transparent 17px 38px)',
-          }}
+          className={`pointer-events-none absolute inset-0 ${
+            isNight ? 'rr-scroll-roll-grain-night' : 'rr-scroll-roll-grain-day'
+          }`}
         />
-        {/* 筒身中部星芒压印小装饰 */}
+        {/* 纸卷两端做旧微暗晕 */}
         <div
-          className="absolute inset-x-6 top-1/2 h-[1px] -translate-y-1/2"
+          className="pointer-events-none absolute inset-0"
+          style={{ background: endVignetteBg }}
+        />
+        {/* 嵌入圆筒端面的立体螺旋卷口 */}
+        {renderSpiralHollow('left')}
+        {!flushRight && renderSpiralHollow('right')}
+      </div>
+    </div>
+  );
+};
+
+// 320px 周期无缝衔接的温润复古手工毛边轮廓（小幅有机起伏 + 偶发轻柔豁口，参考复古旧纸图，无尖锐重复锯齿）
+const DECKLED_LEFT_PATH =
+  'M5.0 0 L4.4 10 L5.3 21 L4.6 33 L3.8 44 L4.7 56 L7.3 62 L5.3 69 L4.5 82 L3.6 96 L4.9 109 L5.7 122 L4.4 136 L3.9 148 L6.7 155 L8.0 160 L5.1 167 L4.2 182 L5.1 198 L4.0 214 L5.4 229 L4.3 244 L7.1 252 L5.0 260 L4.1 275 L5.5 290 L4.4 306 L5.0 320';
+
+const DECKLED_LEFT_MASK_SVG = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='320' viewBox='0 0 16 320'%3E%3Cpath d='${encodeURIComponent(`${DECKLED_LEFT_PATH} H16 V0 Z`)}' fill='%23000'/%3E%3C/svg%3E")`;
+
+const buildDeckledRimStrokeSvg = (isNight: boolean): string => {
+  const stroke = isNight ? '%23947343' : '%239e713e';
+  const opacity = isNight ? '0.32' : '0.42';
+  return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='320' viewBox='0 0 16 320'%3E%3Cpath d='${encodeURIComponent(DECKLED_LEFT_PATH)}' fill='none' stroke='${stroke}' stroke-opacity='${opacity}' stroke-width='0.9' stroke-linejoin='round'/%3E%3C/svg%3E")`;
+};
+
+interface TornParchmentBackdropProps {
+  isNight: boolean;
+  /** 半屏 / 侧边抽屉开启左侧自然手撕毛边；全屏时退回规整复古焦边 */
+  tornLeft?: boolean;
+}
+
+/**
+ * 整张连续的羊皮纸长卷底纸层（置于滚动内容背后，不随消息滚动重绘阴影）。
+ *
+ * 与之前「矩形阴影 + 外贴纯色锯齿条」不同：
+ * 直接把带羊皮纸纹理的整张纸面在左侧裁出自然起伏的手工毛边，
+ * 并在外层沿毛边轮廓投出柔和阴影——彻底消除纸身与毛边之间的竖向接缝和色差。
+ * 上下各向卷轴下方微缩 4px，严丝合缝夹在上下卷轴之间，绝不戳出卷轴之外。
+ */
+export const TornParchmentBackdrop: React.FC<TornParchmentBackdropProps> = ({
+  isNight,
+  tornLeft = true,
+}) => {
+  const scrollBodyClass = isNight ? 'rr-scroll-body-night' : 'rr-scroll-body-day';
+
+  if (!tornLeft) {
+    return (
+      <div
+        className={`pointer-events-none absolute -bottom-[4px] -top-[4px] inset-x-0 z-0 overflow-hidden ${scrollBodyClass}`}
+        aria-hidden="true"
+      >
+        <ScrollAgedEdgeShading isNight={isNight} />
+      </div>
+    );
+  }
+
+  // 两层遮罩无缝并集：左侧 16px 走手撕轮廓（x=12..16 全实心），右侧从 x=13px 起铺满实心（3px 重叠，任意屏幕倍率零白缝）
+  const combinedMask = `${DECKLED_LEFT_MASK_SVG}, linear-gradient(#000, #000)`;
+  const maskStyle: React.CSSProperties = {
+    WebkitMaskImage: combinedMask,
+    maskImage: combinedMask,
+    WebkitMaskPosition: '0 0, 13px 0',
+    maskPosition: '0 0, 13px 0',
+    WebkitMaskSize: '16px 320px, 100% 100%',
+    maskSize: '16px 320px, 100% 100%',
+    WebkitMaskRepeat: 'repeat-y, no-repeat',
+    maskRepeat: 'repeat-y, no-repeat',
+  };
+
+  return (
+    <div
+      className="pointer-events-none absolute -bottom-[4px] -left-[10px] -top-[4px] right-0 z-0 select-none"
+      style={{
+        filter: isNight
+          ? 'drop-shadow(-5px 1px 8px rgba(0, 0, 0, 0.64))'
+          : 'drop-shadow(-4px 1px 6px rgba(52, 28, 10, 0.28))',
+      }}
+      aria-hidden="true"
+    >
+      <div
+        className={`relative h-full w-full ${scrollBodyClass}`}
+        style={maskStyle}
+      >
+        {/* 左侧随毛边裁切的温润做旧焦边暗晕（与纸面一体，无硬竖线） */}
+        <div
+          className="pointer-events-none absolute inset-y-0 left-0 w-6"
           style={{
             background: isNight
-              ? 'linear-gradient(90deg, transparent, rgba(214,176,104,0.34), transparent)'
-              : 'linear-gradient(90deg, transparent, rgba(132,84,38,0.28), transparent)',
+              ? 'linear-gradient(90deg, rgba(8, 5, 3, 0.48) 0%, rgba(12, 8, 4, 0.16) 52%, transparent 100%)'
+              : 'linear-gradient(90deg, rgba(134, 88, 38, 0.24) 0%, rgba(168, 120, 62, 0.08) 54%, transparent 100%)',
           }}
         />
-        {/* 卷轴向纸面投射的真实柔和落影 */}
+        {/* 极淡纸纤维撕口边线，增强手工羊皮纸触感 */}
         <div
-          className={`absolute inset-x-0 h-[10px] ${isTop ? 'top-full' : 'bottom-full'}`}
+          className="pointer-events-none absolute inset-y-0 left-0 w-[16px]"
           style={{
-            background: isTop
-              ? isNight
-                ? 'linear-gradient(180deg, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.14) 55%, transparent 100%)'
-                : 'linear-gradient(180deg, rgba(72,42,14,0.28) 0%, rgba(92,58,24,0.08) 55%, transparent 100%)'
-              : isNight
-                ? 'linear-gradient(0deg, rgba(0,0,0,0.48) 0%, rgba(0,0,0,0.12) 55%, transparent 100%)'
-                : 'linear-gradient(0deg, rgba(72,42,14,0.24) 0%, rgba(92,58,24,0.07) 55%, transparent 100%)',
+            backgroundImage: buildDeckledRimStrokeSvg(isNight),
+            backgroundRepeat: 'repeat-y',
+            backgroundSize: '16px 320px',
           }}
         />
       </div>
-
-      {renderEndCap('right')}
     </div>
   );
 };
 
 /**
- * 手工撕裂毛边 / 残缺切口竖向边缘（用于讨论长卷、目录与划线抽屉的左缘）。
- *
- * 贴在抽屉外侧（-left-[13px]），绝不裁切内部任何文字或按钮，
- * 并在底部书页上投出真实的不规则撕纸阴影。
- */
-export const TornDeckledLeftEdge: React.FC<{ isNight: boolean }> = ({ isNight }) => {
-  const fill = isNight ? '%23231d18' : '%23f0e0bf';
-  const shade = isNight ? '%2315100c' : '%23c79e69';
-  const stroke = isNight ? '%23947240' : '%23a47642';
-  const strokeOpacity = isNight ? '0.45' : '0.58';
-
-  // 200px 高度周期无缝拼接的手工撕边毛刺路径（含 V 型小裂口与有机纸纤维起伏）
-  const svgTile = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='200' viewBox='0 0 18 200'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='${shade}'/%3E%3Cstop offset='58%25' stop-color='${fill}'/%3E%3Cstop offset='100%25' stop-color='${fill}'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M18 0 H9 L7.2 8 L10.5 14 L5.4 20 L8.5 28 L12.8 33 L6.8 39 L8.4 48 L4.2 55 L9.4 61 L7.6 70 L11.8 75 L6.2 82 L8.8 92 L5.1 99 L9.8 106 L7.1 115 L12.4 121 L6.4 129 L8.9 138 L4.8 145 L9.2 152 L7.2 162 L11.5 168 L6.2 175 L8.6 184 L5.8 192 L9 200 H18 Z' fill='url(%23g)'/%3E%3Cpath d='M9 0 L7.2 8 L10.5 14 L5.4 20 L8.5 28 L12.8 33 L6.8 39 L8.4 48 L4.2 55 L9.4 61 L7.6 70 L11.8 75 L6.2 82 L8.8 92 L5.1 99 L9.8 106 L7.1 115 L12.4 121 L6.4 129 L8.9 138 L4.8 145 L9.2 152 L7.2 162 L11.5 168 L6.2 175 L8.6 184 L5.8 192 L9 200' fill='none' stroke='${stroke}' stroke-opacity='${strokeOpacity}' stroke-width='1'/%3E%3C/svg%3E`;
-
-  return (
-    <div
-      className="pointer-events-none absolute inset-y-0 -left-[16px] z-10 w-[18px] select-none"
-      style={{
-        backgroundImage: `url("${svgTile}")`,
-        backgroundRepeat: 'repeat-y',
-        backgroundSize: '18px 200px',
-        filter: isNight
-          ? 'drop-shadow(-4px 1px 6px rgba(0, 0, 0, 0.72))'
-          : 'drop-shadow(-4px 1px 5px rgba(56, 32, 12, 0.34))',
-      }}
-      aria-hidden="true"
-    />
-  );
-};
-
-/**
- * 底部卷轴弹窗左右两侧的微妙做旧焦边暗晕（与顶部 3D 卷轴头衔接，去现代圆角框感）。
+ * 底部卷轴弹窗 / 全屏长卷左右两侧的微妙做旧焦边暗晕（与顶部 3D 卷轴衔接，去现代圆角框感）。
  */
 export const ScrollAgedEdgeShading: React.FC<{ isNight: boolean }> = ({ isNight }) => (
   <>
     <div
-      className="pointer-events-none absolute inset-y-0 left-0 w-3.5"
+      className="pointer-events-none absolute inset-y-0 left-0 w-4"
       style={{
         background: isNight
-          ? 'linear-gradient(90deg, rgba(8,5,3,0.55) 0%, transparent 100%)'
-          : 'linear-gradient(90deg, rgba(138,94,44,0.22) 0%, transparent 100%)',
+          ? 'linear-gradient(90deg, rgba(8, 5, 3, 0.54) 0%, rgba(8, 5, 3, 0.16) 55%, transparent 100%)'
+          : 'linear-gradient(90deg, rgba(136, 90, 40, 0.22) 0%, rgba(164, 118, 62, 0.07) 55%, transparent 100%)',
       }}
       aria-hidden="true"
     />
     <div
-      className="pointer-events-none absolute inset-y-0 right-0 w-3.5"
+      className="pointer-events-none absolute inset-y-0 right-0 w-4"
       style={{
         background: isNight
-          ? 'linear-gradient(270deg, rgba(8,5,3,0.55) 0%, transparent 100%)'
-          : 'linear-gradient(270deg, rgba(138,94,44,0.22) 0%, transparent 100%)',
+          ? 'linear-gradient(270deg, rgba(8, 5, 3, 0.54) 0%, rgba(8, 5, 3, 0.16) 55%, transparent 100%)'
+          : 'linear-gradient(270deg, rgba(136, 90, 40, 0.22) 0%, rgba(164, 118, 62, 0.07) 55%, transparent 100%)',
       }}
       aria-hidden="true"
     />

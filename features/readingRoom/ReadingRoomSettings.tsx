@@ -844,7 +844,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
             <CornerFiligree corner="bl" size={14} className="pointer-events-none absolute bottom-1 left-1 z-30 text-[#d8b46d]/70" />
             <CornerFiligree corner="br" size={14} className="pointer-events-none absolute bottom-1 right-1 z-30 text-[#d8b46d]/70" />
 
-            {/* 书壳顶沿：左侧暗红丝带书签「新建窗口」+ 右侧立体古铜雕花羽毛书签 */}
+            {/* 书壳顶沿：左侧暗红丝带书签「新建窗口」+ 极细古典烫金顶沿装饰暗线 */}
             <div className="relative z-30 flex h-[34px] items-center justify-between overflow-visible">
               <button
                 type="button"
@@ -855,17 +855,24 @@ const ReadingRoomSettings: React.FC<Props> = ({
                 <BookmarkRibbonIcon size={12} className="text-[#f0cf89]" />
                 <span className="rr-serif">新建窗口</span>
               </button>
-              <div className="pointer-events-none relative flex min-w-0 flex-1 items-center justify-end overflow-visible pr-2.5">
-                {/* 极细古典烫金顶沿装饰暗线 */}
-                <span className="mr-1 h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#c7a05d]/25 to-[#c7a05d]/45" />
-                <img
-                  src={brassFeatherUrl}
-                  alt=""
-                  aria-hidden="true"
-                  className="rr-brass-feather relative -mb-2.5 -mt-1.5 h-[44px] w-auto max-w-[186px] object-contain"
-                />
+              <div className="pointer-events-none flex min-w-0 flex-1 items-center pl-3 pr-8">
+                <span className="h-[1px] flex-1 bg-gradient-to-r from-[#c7a05d]/35 via-[#c7a05d]/20 to-transparent" />
               </div>
             </div>
+
+            {/* 斜搁在魔法书右上角的立体古铜雕花羽毛笔（纯装饰，不拦点击） */}
+            <img
+              src={brassFeatherUrl}
+              alt=""
+              aria-hidden="true"
+              className="rr-brass-feather pointer-events-none absolute z-30 h-auto w-[150px] object-contain"
+              style={{
+                right: -4,
+                top: 26,
+                transform: 'rotate(51deg)',
+                transformOrigin: 'center center',
+              }}
+            />
 
             {!selectedCharId ? (
               /* 尚未选角色时的羊皮纸扉页 */

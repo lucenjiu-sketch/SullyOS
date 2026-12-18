@@ -41,7 +41,7 @@ import {
 import {
   ScrollAgedEdgeShading,
   ScrollRollerCap,
-  TornDeckledLeftEdge,
+  TornParchmentBackdrop,
 } from './ParchmentScrollPrimitives';
 import ReadingDiscussionPanel from './ReadingDiscussionPanel';
 import type { ReadingBook, ReadingDiscussionMessage, ReadingHighlight, ReadingMessageReference } from './types';
@@ -1078,15 +1078,15 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         <div className="absolute inset-0 z-30" onClick={() => setPendingOffset(null)}>
           <div className="absolute inset-0 bg-[#0d0805]/30 backdrop-blur-[1px]" />
           <div
-            className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1"
+            className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1.5"
             onClick={event => event.stopPropagation()}
           >
             <ScrollRollerCap position="top" isNight={isNight} />
             <div
-              className={`relative mx-2 -mt-[2px] overflow-hidden border-x px-4 pt-4 shadow-[0_-8px_28px_rgba(24,12,4,0.34)] ${scrollBodyClass}`}
+              className={`relative mx-[11px] -mt-[4px] overflow-hidden border-x px-4 pt-4 shadow-[0_-8px_28px_rgba(24,12,4,0.30)] ${scrollBodyClass}`}
               style={{
                 paddingBottom: 'calc(var(--safe-bottom) + 14px)',
-                borderColor: goldHairline,
+                borderColor: isNight ? 'rgba(206, 166, 98, 0.2)' : 'rgba(136, 92, 42, 0.26)',
               }}
             >
               <ScrollAgedEdgeShading isNight={isNight} />
@@ -1173,15 +1173,15 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         <div className="absolute inset-0 z-30" onClick={() => setActiveHighlight(null)}>
           <div className="absolute inset-0 bg-[#0d0805]/30 backdrop-blur-[1px]" />
           <div
-            className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1"
+            className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1.5"
             onClick={event => event.stopPropagation()}
           >
             <ScrollRollerCap position="top" isNight={isNight} />
             <div
-              className={`relative mx-2 -mt-[2px] overflow-hidden border-x px-4 pt-4 shadow-[0_-8px_28px_rgba(24,12,4,0.34)] ${scrollBodyClass}`}
+              className={`relative mx-[11px] -mt-[4px] overflow-hidden border-x px-4 pt-4 shadow-[0_-8px_28px_rgba(24,12,4,0.30)] ${scrollBodyClass}`}
               style={{
                 paddingBottom: 'calc(var(--safe-bottom) + 14px)',
-                borderColor: goldHairline,
+                borderColor: isNight ? 'rgba(206, 166, 98, 0.2)' : 'rgba(136, 92, 42, 0.26)',
               }}
             >
               <ScrollAgedEdgeShading isNight={isNight} />
@@ -1252,18 +1252,18 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         <div className="absolute inset-0 z-30" onClick={() => setMenuOpen(false)}>
           <div className="absolute inset-0 bg-[#0c0704]/42 backdrop-blur-[1.5px]" />
           <div
-            className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1"
+            className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1.5"
             onClick={event => event.stopPropagation()}
           >
-            {/* 顶部 3D 立体圆柱卷轴头 */}
+            {/* 顶部 3D 立体羊皮纸卷轴 */}
             <ScrollRollerCap position="top" isNight={isNight} />
 
-            {/* 摊开的古卷纸身（略收进卷筒内缘，两侧带做旧焦边暗晕） */}
+            {/* 摊开的古卷纸身（略收进卷筒内缘并藏入卷底阴影，两侧带做旧焦边暗晕） */}
             <div
-              className={`relative mx-2 -mt-[2px] overflow-hidden border-x shadow-[0_-10px_30px_rgba(24,12,4,0.36)] ${scrollBodyClass}`}
+              className={`relative mx-[11px] -mt-[4px] overflow-hidden border-x shadow-[0_-10px_30px_rgba(24,12,4,0.32)] ${scrollBodyClass}`}
               style={{
                 paddingBottom: 'calc(var(--safe-bottom) + 12px)',
-                borderColor: goldHairline,
+                borderColor: isNight ? 'rgba(206, 166, 98, 0.2)' : 'rgba(136, 92, 42, 0.26)',
               }}
             >
               <ScrollAgedEdgeShading isNight={isNight} />
@@ -1378,65 +1378,75 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         </div>
       )}
 
-      {/* ——— 目录（仿图五 · 立体卷轴 + 手工撕纸毛边抽屉） ——— */}
+      {/* ——— 目录（3D 哑光羊皮纸卷轴 + 一体手撕毛边抽屉） ——— */}
       {chaptersOpen && (
         <div className="absolute inset-0 z-40 flex" onClick={() => setChaptersOpen(false)}>
           <div className="absolute inset-0 bg-[#0b0704]/46 backdrop-blur-[1px]" />
           <div
-            className={`rr-drawer-spring relative ml-auto flex h-full w-[82%] max-w-sm flex-col overflow-visible ${scrollBodyClass}`}
+            className="rr-drawer-spring relative ml-auto flex h-full w-[82%] max-w-sm flex-col overflow-visible"
             onClick={event => event.stopPropagation()}
             style={{
               paddingTop: 'var(--safe-top)',
               paddingBottom: 'var(--safe-bottom)',
             }}
           >
-            {/* 左侧自然手工撕裂毛边 */}
-            <TornDeckledLeftEdge isNight={isNight} />
-            {/* 顶部立体圆柱卷轴头 */}
-            <ScrollRollerCap position="top" isNight={isNight} compact className="-ml-2 w-[calc(100%+8px)]" />
+            {/* 顶部立体羊皮纸卷轴 */}
+            <ScrollRollerCap position="top" isNight={isNight} compact flushRight leftOverhangPx={13} />
 
-            <div className="border-b px-4 py-3" style={{ borderColor: goldHairline }}>
-              <div className="flex items-center gap-1.5 text-[10px] tracking-[0.2em] uppercase" style={{ color: goldAccent }}>
-                <CompassStarIcon size={9} />
-                <span className="rr-display">INDEX · 卷目</span>
-              </div>
-              <p className="rr-serif mt-0.5 truncate text-[14.5px] font-bold" style={{ color: theme.sheetInk }}>{book.title}</p>
-              <p className="mt-0.5 text-[11px]" style={{ color: theme.sheetMutedInk }}>
-                {book.chaptersDetected ? `${book.chapters.length} 章 · 已阅 ${percent}%` : '这本 TXT 没识别出章节'}
-              </p>
-            </div>
-            <div className="flex-1 overflow-y-auto no-scrollbar">
-              {book.chapters.map((item, index) => {
-                const isCurrent = index === chapterIndex;
-                return (
-                  <button
-                    key={`${item.start}_${index}`}
-                    onClick={() => goToOffset(item.start)}
-                    className={`rr-serif flex w-full items-center gap-2 border-b px-4 py-3 text-left text-[13.5px] transition active:opacity-75 ${
-                      isCurrent ? 'font-bold' : ''
-                    }`}
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-visible">
+              <TornParchmentBackdrop isNight={isNight} tornLeft />
+
+              <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+                <div className="relative px-4 py-3">
+                  <div className="flex items-center gap-1.5 text-[10px] tracking-[0.2em] uppercase" style={{ color: goldAccent }}>
+                    <CompassStarIcon size={9} />
+                    <span className="rr-display">INDEX · 卷目</span>
+                  </div>
+                  <p className="rr-serif mt-0.5 truncate text-[14.5px] font-bold" style={{ color: theme.sheetInk }}>{book.title}</p>
+                  <p className="mt-0.5 text-[11px]" style={{ color: theme.sheetMutedInk }}>
+                    {book.chaptersDetected ? `${book.chapters.length} 章 · 已阅 ${percent}%` : '这本 TXT 没识别出章节'}
+                  </p>
+                  <div
+                    className="pointer-events-none absolute inset-x-3 bottom-0 h-[1px]"
                     style={{
-                      borderColor: theme.dividerSoft,
-                      color: isCurrent ? (isNight ? '#f0d494' : '#6c2c16') : theme.sheetInk,
-                      backgroundColor: isCurrent
-                        ? (isNight ? 'rgba(212, 168, 86, 0.14)' : 'rgba(184, 132, 54, 0.16)')
-                        : 'transparent',
+                      background: `linear-gradient(90deg, transparent, ${goldHairline} 14%, ${goldHairline} 86%, transparent)`,
                     }}
-                  >
-                    {isCurrent && <CompassStarIcon size={10} className="shrink-0" style={{ color: goldAccent }} />}
-                    <span className="line-clamp-1 flex-1">{item.title}</span>
-                  </button>
-                );
-              })}
+                  />
+                </div>
+                <div className="flex-1 overflow-y-auto no-scrollbar">
+                  {book.chapters.map((item, index) => {
+                    const isCurrent = index === chapterIndex;
+                    return (
+                      <button
+                        key={`${item.start}_${index}`}
+                        onClick={() => goToOffset(item.start)}
+                        className={`rr-serif flex w-full items-center gap-2 border-b px-4 py-3 text-left text-[13.5px] transition active:opacity-75 ${
+                          isCurrent ? 'font-bold' : ''
+                        }`}
+                        style={{
+                          borderColor: theme.dividerSoft,
+                          color: isCurrent ? (isNight ? '#f0d494' : '#6c2c16') : theme.sheetInk,
+                          backgroundColor: isCurrent
+                            ? (isNight ? 'rgba(212, 168, 86, 0.14)' : 'rgba(184, 132, 54, 0.16)')
+                            : 'transparent',
+                        }}
+                      >
+                        {isCurrent && <CompassStarIcon size={10} className="shrink-0" style={{ color: goldAccent }} />}
+                        <span className="line-clamp-1 flex-1">{item.title}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
-            {/* 底部立体圆柱卷轴收口 */}
-            <ScrollRollerCap position="bottom" isNight={isNight} compact className="-ml-2 w-[calc(100%+8px)]" />
+            {/* 底部立体羊皮纸卷轴收口 */}
+            <ScrollRollerCap position="bottom" isNight={isNight} compact flushRight leftOverhangPx={13} />
           </div>
         </div>
       )}
 
-      {/* ——— 划线列表（仿图五 · 立体卷轴撕边长卷 + 精简摘录签） ——— */}
+      {/* ——— 划线列表（3D 哑光羊皮纸卷轴 + 一体手撕毛边长卷） ——— */}
       {highlightListOpen && (
         <div
           className="absolute inset-0 z-40 flex"
@@ -1444,29 +1454,37 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         >
           <div className="absolute inset-0 bg-[#0b0704]/46 backdrop-blur-[1px]" />
           <div
-            className={`rr-drawer-spring relative ml-auto flex h-full w-[85%] max-w-sm flex-col overflow-visible ${scrollBodyClass}`}
+            className="rr-drawer-spring relative ml-auto flex h-full w-[85%] max-w-sm flex-col overflow-visible"
             onClick={event => event.stopPropagation()}
             style={{
               paddingTop: 'var(--safe-top)',
               paddingBottom: 'var(--safe-bottom)',
             }}
           >
-            {/* 左侧自然手工撕裂毛边 */}
-            <TornDeckledLeftEdge isNight={isNight} />
-            {/* 顶部立体圆柱卷轴头 */}
-            <ScrollRollerCap position="top" isNight={isNight} compact className="-ml-2 w-[calc(100%+8px)]" />
+            {/* 顶部立体羊皮纸卷轴 */}
+            <ScrollRollerCap position="top" isNight={isNight} compact flushRight leftOverhangPx={13} />
 
-            <div className="border-b px-4 py-3" style={{ borderColor: goldHairline }}>
-              <div className="flex items-center gap-1.5 text-[10px] tracking-[0.2em] uppercase" style={{ color: goldAccent }}>
-                <InkBrushIcon size={11} />
-                <span className="rr-display">MARGINALIA · 墨迹摘录</span>
-              </div>
-              <p className="rr-serif mt-0.5 truncate text-[14.5px] font-bold" style={{ color: theme.sheetInk }}>我的划线</p>
-              <p className="mt-0.5 text-[11px]" style={{ color: theme.sheetMutedInk }}>
-                {highlights.length > 0 ? `${highlights.length} 条 · 按书中先后排布` : '尚未落墨划线'}
-              </p>
-            </div>
-            <div className="flex-1 overflow-y-auto no-scrollbar px-3 py-2.5">
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-visible">
+              <TornParchmentBackdrop isNight={isNight} tornLeft />
+
+              <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+                <div className="relative px-4 py-3">
+                  <div className="flex items-center gap-1.5 text-[10px] tracking-[0.2em] uppercase" style={{ color: goldAccent }}>
+                    <InkBrushIcon size={11} />
+                    <span className="rr-display">MARGINALIA · 墨迹摘录</span>
+                  </div>
+                  <p className="rr-serif mt-0.5 truncate text-[14.5px] font-bold" style={{ color: theme.sheetInk }}>我的划线</p>
+                  <p className="mt-0.5 text-[11px]" style={{ color: theme.sheetMutedInk }}>
+                    {highlights.length > 0 ? `${highlights.length} 条 · 按书中先后排布` : '尚未落墨划线'}
+                  </p>
+                  <div
+                    className="pointer-events-none absolute inset-x-3 bottom-0 h-[1px]"
+                    style={{
+                      background: `linear-gradient(90deg, transparent, ${goldHairline} 14%, ${goldHairline} 86%, transparent)`,
+                    }}
+                  />
+                </div>
+                <div className="flex-1 overflow-y-auto no-scrollbar px-3 py-2.5">
               {highlights.length === 0 ? (
                 <p className="rr-serif px-2 py-6 text-[12px] leading-relaxed" style={{ color: theme.sheetMutedInk }}>
                   在正文上长按，选「从这里划」，翻页后再长按一次定终点。
@@ -1582,9 +1600,11 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                 </div>
               )}
             </div>
+              </div>
+            </div>
 
-            {/* 底部立体圆柱卷轴收口 */}
-            <ScrollRollerCap position="bottom" isNight={isNight} compact className="-ml-2 w-[calc(100%+8px)]" />
+            {/* 底部立体羊皮纸卷轴收口 */}
+            <ScrollRollerCap position="bottom" isNight={isNight} compact flushRight leftOverhangPx={13} />
           </div>
         </div>
       )}

@@ -412,13 +412,13 @@
   animation: rrMemoryPulse 3s ease-in-out infinite;
 }
 
-/* ——— 共读设置魔法书顶沿：古铜雕花羽毛书签微光呼吸 ——— */
+/* ——— 共读设置魔法书右上角：古铜雕花羽毛笔微光呼吸 ——— */
 @keyframes rrFeatherSheen {
   0%, 100% {
-    filter: drop-shadow(0 5px 8px rgba(4, 2, 1, 0.72)) brightness(0.98) contrast(1.03);
+    filter: drop-shadow(2px 6px 7px rgba(18, 10, 4, 0.44)) brightness(0.99) contrast(1.03);
   }
   50% {
-    filter: drop-shadow(0 6px 11px rgba(10, 5, 2, 0.8)) brightness(1.06) contrast(1.06);
+    filter: drop-shadow(3px 7px 9px rgba(22, 12, 4, 0.52)) brightness(1.06) contrast(1.05);
   }
 }
 
@@ -426,6 +426,23 @@
   animation: rrFeatherSheen 4.8s ease-in-out infinite;
   pointer-events: none;
   user-select: none;
+}
+
+/* ——— 3D 羊皮纸卷轴纸筒表面微细纸纹（覆盖整卷，无缝衔接） ——— */
+.rr-scroll-roll-grain-day {
+  background-image: url('./assets/parchment-tile.jpg');
+  background-size: 200px 200px;
+  background-repeat: repeat;
+  mix-blend-mode: multiply;
+  opacity: 0.24;
+}
+
+.rr-scroll-roll-grain-night {
+  background-image: url('./assets/parchment-tile.jpg');
+  background-size: 200px 200px;
+  background-repeat: repeat;
+  mix-blend-mode: soft-light;
+  opacity: 0.16;
 }
 
 /* ——— 古卷轴内去现代灰框的压纹墨线控件（日/夜双适配） ——— */
