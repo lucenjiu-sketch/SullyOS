@@ -54,6 +54,46 @@ function seeded(seed: number) {
 }
 
 describe('Chibi Vector Studio: curated full looks, category combinations, 灵感搭配 & 02 drape', () => {
+  it('领结逐层移动时保留叠穿、同层裁片、辅料和其他区域的顺序', async () => {
+    const {figureParts, figurePlane, figureLayer, readFigure} = await studioModule('figure.js');
+    const {moveFigureLayer} = await studioModule('trimEditor.js');
+    const bow = 'cloth-12:whole', copy = 'cloth-12-copy-2:whole';
+    const initial = readFigure({
+      body: '01',
+      clothes: {back: 'cloth-79', sleeve: 'cloth-15', bow: ['cloth-12', 'cloth-12-copy-2'], headwear: 'cloth-119'},
+      trims: [{id: 'trim-1', host: bow, kind: 'button', points: [[12, 18]]}],
+      edits: {[bow]: {x: 6, color: '#552218'}, 'cloth-119:right': {plane: 'back', layer: 20}},
+    });
+    const order = (state: any, plane = 'clothes') => {
+      const parts = figureParts(figureShapes, state);
+      return parts.filter((p: any) => p.slot && figurePlane(p, state) === plane)
+        .sort((a: any, b: any) => figureLayer(a, state, parts) - figureLayer(b, state, parts))
+        .map((p: any) => p.id);
+    };
+    const move = (state: any, id: string, direction: number | string) => {
+      const before = structuredClone(state);
+      const next = moveFigureLayer(state, figureParts(figureShapes, state), id, direction);
+      expect(state).toEqual(before);
+      const restored = readFigure(JSON.parse(JSON.stringify(next)));
+      for (const plane of ['back', 'front']) expect(order(restored, plane)).toEqual(order(initial, plane));
+      expect(restored.clothes).toEqual(initial.clothes);
+      expect(restored.trims).toEqual(initial.trims);
+      return restored;
+    };
+    const left = 'cloth-15:left', right = 'cloth-15:right', trim = 'trim-1:whole';
+    expect(order(initial)).toEqual([left, right, bow, trim, copy]);
+    const raised = move(initial, bow, 1);
+    expect(order(raised)).toEqual([left, right, trim, bow, copy]);
+    expect(raised.edits[bow]).toMatchObject(initial.edits[bow]);
+    expect(Object.keys(raised.edits).sort()).toEqual([...Object.keys(initial.edits), trim].sort());
+    expect(order(move(raised, bow, -1))).toEqual(order(initial));
+    const tied = move(initial, bow, -1);
+    expect(order(tied)).toEqual([left, bow, right, trim, copy]);
+    expect(order(move(tied, bow, 'top'))).toEqual([left, right, trim, copy, bow]);
+    expect(order(move(initial, trim, 'bottom'))).toEqual([trim, left, right, bow, copy]);
+    expect(moveFigureLayer(initial, figureParts(figureShapes, initial), copy, 1)).toBe(initial);
+  });
+
   it('layers the removable sash between the trousers and conductor jacket on either body', async () => {
     const { figureParts, figureLayer, readFigure } = await studioModule('figure.js');
     const { expandLook } = await studioModule('wardrobeLooks.js');
@@ -138,6 +178,82 @@ describe('Chibi Vector Studio: curated full looks, category combinations, 灵感
     expect(reloaded.combinations).toEqual([{ source: 'set-berry-skirt', members: ['cloth-181', 'cloth-182'] }]);
     const worn2 = wearCombination(data, reloaded, strawberrySkirt, reloaded.combinations[0], 'cloth-182', false);
     expect(worn2.figure.edits['cloth-182:whole']).toBeUndefined();
+  });
+
+  it('整套配色在所有兼容素体上按预设的明暗关系联动每件衣物和叠穿副本', async () => {
+    const { figureParts, outfitFitsBody, paletteTint, readFigure, wornStyles } = await studioModule('figure.js');
+    const { expandLook, lookPalette } = await studioModule('wardrobeLooks.js');
+    const { wearGarments } = await studioModule('personalCloset.js');
+    const { bodysuit } = await studioModule('basewear.js');
+    const looks = [
+      { name: bodysuit.name, clothes: { coat: bodysuit.id } },
+      ...figureShapes.outfits, read('harbor-sailor.json'),
+      ...authoredEntries.map((entry: any) => expandLook(figureShapes, entry)),
+    ].filter(outfit => !outfit.source);
+    expect(looks.length).toBeGreaterThanOrEqual(100);
+    for (const outfit of looks) {
+      const look = outfit.figure || { clothes: outfit.clothes, edits: {}, trims: [] };
+      const bodies = ['01', '02', 'original'].filter(body => outfitFitsBody(figureShapes, look.clothes, body));
+      expect(bodies.length, outfit.name).toBeGreaterThan(0);
+      for (const body of bodies) {
+        const state = wearGarments(readFigure({ body }), look, 'outfit').figure;
+        const parts = figureParts(figureShapes, state);
+        const lead = wornStyles(look.clothes.coat).findLast((id: string) => id !== 'cloth-176');
+        const { main, apply } = lookPalette(look, parts, lead);
+        const tone = '#5394bc', label = body + ' ' + outfit.name;
+        const paint = paletteTint(state.edits[main.id]?.color || main.color, tone);
+        const dyed = apply(state, tone);
+        expect(dyed.edits[main.id]?.color || main.color, label).toBe(tone);
+        expect(apply(dyed, tone), label).toBe(dyed);
+        for (const part of parts.filter((p: any) => p.garment)) {
+          const original = state.edits[part.id] || {};
+          expect(dyed.edits[part.id]?.color || part.color, label + ' ' + part.id).toBe(paint(original.color || part.color));
+          if (original.unifiedRegions) expect(dyed.edits[part.id].unifiedRegions).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('晴港水手服换色保留袖口和两道袜纹的配色关系，不影响旧配饰、轮廓、贴图和衣柜往返', async () => {
+    const { changeFigure, figureParts, readFigure } = await studioModule('figure.js');
+    const { lookPalette } = await studioModule('wardrobeLooks.js');
+    const { garmentSnapshot, validateClosetRecord, wearClosetRecord } = await studioModule('personalCloset.js');
+    const sailor = read('harbor-sailor.json');
+    const current = readFigure({
+      body: '01', symmetry: false, clothes: { headwear: 'cloth-29' },
+      trims: [{ id: 'trim-1', kind: 'button', host: 'cloth-29:whole', points: [[12, 18]] }],
+      edits: { 'trim-1:whole': { color: '#dcba16' }, 'cloth-29:whole': { color: '#672849' },
+        'cloth-79:whole': { color: '#381989' }, '01:head': { color: '#ffdece' } },
+    });
+    const state = wearClosetRecord(figureShapes, current, sailor).figure;
+    const skirt = state.edits['cloth-28:whole'];
+    skirt.texture = 'data:image/png;base64,iVBORw0KGgo=';
+    skirt.points[0][0] += 2;
+    const before = structuredClone(state);
+    const palette = (s: any) => lookPalette(sailor.figure, figureParts(figureShapes, s), 'cloth-25');
+    const { apply } = palette(state);
+    const tone = '#f7a8c4', dyed = apply(state, tone), edits = dyed.edits;
+    expect(state).toEqual(before);
+    expect(apply(dyed, tone)).toBe(dyed);
+    const single = changeFigure(figureShapes, dyed, 'cloth-27:left', { color: '#25334f' });
+    expect(single.edits['cloth-27:left'].color).toBe('#25334f');
+    expect(single.edits['cloth-27:right'].color).toBe(tone);
+    expect(palette(single).apply(single, tone).edits['cloth-27:left'].color).toBe(tone);
+    const blue = apply(state, '#25334f');
+    expect(palette(blue).apply(blue, tone)).toEqual(dyed);
+    for (const key of Object.keys(current.edits)) expect(edits[key]).toEqual(current.edits[key]);
+    expect(edits['cloth-28:whole']).toMatchObject({ texture: skirt.texture, points: skirt.points, foldDepth: skirt.foldDepth });
+    expect(edits['cloth-26:whole'].color).not.toBe(state.edits['cloth-26:whole'].color);
+    expect(edits['cloth-12:whole'].regionColors.edge).not.toBe(state.edits['cloth-12:whole'].regionColors.edge);
+    for (const side of ['left', 'right']) {
+      expect(edits['cloth-27:' + side]).toMatchObject({ color: tone, regionColors: { cuff: edits['cloth-26:whole'].color } });
+      const stripes = dyed.trims.filter((t: any) => t.host === 'cloth-19:' + side);
+      expect(stripes.map((t: any) => edits[t.id + ':whole'].color)).toEqual([edits['cloth-28:whole'].color, edits['cloth-12:whole'].color]);
+    }
+    expect(readFigure(JSON.parse(JSON.stringify(dyed)))).toEqual(dyed);
+    const item = { ...sailor, figure: garmentSnapshot(dyed, dyed.clothes) };
+    const restored = validateClosetRecord(JSON.parse(JSON.stringify(item)), figureShapes);
+    expect(wearClosetRecord(figureShapes, readFigure({ body: '02' }), restored).figure.edits).toEqual(item.figure.edits);
   });
 
   it('builds coordinated random looks that always fit the chosen body', async () => {
