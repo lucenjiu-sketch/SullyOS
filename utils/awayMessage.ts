@@ -39,6 +39,7 @@ import { renderWorldbookRolls } from './worldbook';
 import { createReplyRun, isReplyAbort } from './chatReplyCancellation';
 import { ActiveMsgStore } from './activeMsgStore';
 import { checkSpecialDates, pickRandomNews, renderRealtimeWorldBlock, REALTIME_NEWS_PICK_COUNT } from './realtimeWorldCore';
+import { resolveRpPromptToggles } from './rpPromptToggles';
 import { defaultRealtimeConfig, RealtimeContextManager } from './realtimeContext';
 import { weatherForCharacter } from './characterWeather';
 import { isScheduleFeatureOn } from './scheduleFeature';
@@ -379,6 +380,7 @@ const loadLocalTimelyBlocks = async (
       specialDates: timeAware ? checkSpecialDates(pack.tzId, nowMs) : [],
       weather,
       news: pickRandomNews(news, REALTIME_NEWS_PICK_COUNT),
+      includeUsageTips: resolveRpPromptToggles(char).worldUsage,
     }),
     userHoliday,
   };

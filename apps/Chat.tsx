@@ -130,7 +130,7 @@ import StreamingVoiceBar from '../components/voice/StreamingVoiceBar';
 import type { StoredMessageVoice, TtsAudioSource } from '../utils/messageVoiceStorage';
 import { streamElevenLabsSpeech, type StreamedVoice } from '../utils/elevenLabsStream';
 import { voiceLanguageAnalyticsValue, voiceLanguagePromptLabel } from '../utils/voiceLanguage';
-import { resolveRpPromptToggles } from '../utils/rpPromptToggles';
+import { buildRpBatchTogglePatch, resolveRpPromptToggles, RP_TOGGLE_FIELD_BY_KEY } from '../utils/rpPromptToggles';
 import { fetchBlobForShare, shareOrDownloadBlob } from '../utils/shareExport';
 import { CollaborationStore } from '../features/collaboration/store';
 import { resolveTtsProvider } from '../utils/ttsProvider';
@@ -5053,17 +5053,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 setHtmlModeCustomPrompt={setSettingsHtmlModeCustomPrompt}
                 rpToggles={resolveRpPromptToggles(char)}
                 onToggleRpPrompt={(key) => {
-                    const fieldByKey = {
-                        style: 'rpStyleEnabled',
-                        emotion: 'rpEmotionEnabled',
-                        listening: 'rpListeningEnabled',
-                        self: 'rpSelfEnabled',
-                        antiFiller: 'rpAntiFillerEnabled',
-                        onlineState: 'rpOnlineStateEnabled',
-                    } as const;
-                    const field = fieldByKey[key];
+                    const field = RP_TOGGLE_FIELD_BY_KEY[key];
                     // 字段默认 undefined = 开，所以取反要先经 resolve 归一化成布尔值。
                     updateCharacter(char.id, { [field]: !resolveRpPromptToggles(char)[key] });
+                }}
+                onToggleRpPromptBatch={() => {
+                    updateCharacter(char.id, buildRpBatchTogglePatch(resolveRpPromptToggles(char)));
                 }}
                 chatVoiceEnabled={!!char.chatVoiceEnabled}
                 imageGenEnabled={!!char.imageGenEnabled}

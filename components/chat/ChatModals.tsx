@@ -13,7 +13,7 @@ import TransferAmountInput from './TransferAmountInput';
 import { DEFAULT_SUBTITLE_SETTINGS, isSelfTranslationStyle, isSubtitleTranslationStyle, type ChatTranslationStyle, type ChatTranslationMode, type ChatSubtitleSettings } from '../../utils/chatTranslationStyle';
 import SubtitleSettingsDialog from './SubtitleSettingsDialog';
 import SecretNote from './SecretNote';
-import { DEFAULT_RP_PROMPT_TOGGLES, type RpPromptToggles } from '../../utils/rpPromptToggles';
+import { DEFAULT_RP_PROMPT_TOGGLES, RP_BATCH_TOGGLE_KEYS, type RpPromptToggles } from '../../utils/rpPromptToggles';
 import WaterlineCalibrationModal from './WaterlineCalibrationModal';
 import type { ChatInputPreferences } from '../../utils/chatInputPreferences';
 import { isTranslationLangPreset, normalizeTranslationLangLabel, TRANSLATION_LANG_MAX_LENGTH, TRANSLATION_LANG_PRESETS } from '../../utils/translationLang';
@@ -128,9 +128,10 @@ interface ChatModalsProps {
     onToggleHtmlMode?: () => void;
     htmlModeCustomPrompt?: string;
     setHtmlModeCustomPrompt?: (v: string) => void;
-    // 角色扮演规范五开关（默认全开；见 utils/rpPromptToggles.ts）
+    // 角色扮演规范七开关 + 六项一键总开关（默认全开；见 utils/rpPromptToggles.ts）
     rpToggles?: RpPromptToggles;
     onToggleRpPrompt?: (key: keyof RpPromptToggles) => void;
+    onToggleRpPromptBatch?: () => void;
     // Voice TTS
     chatVoiceEnabled?: boolean;
     // AI Image Generation (per-character toggle)
@@ -298,7 +299,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     translationEnabled, onToggleTranslation, translationExpanded, onSetTranslationMode, translationStyle = 'bubble', subtitleSettings = DEFAULT_SUBTITLE_SETTINGS, onSetSubtitleSettings, translateSourceLang, translateTargetLang, onSetTranslateSourceLang, onSetTranslateLang,
     appearanceFonts, appearanceFontId, xhsEnabled, onToggleXhs,
     htmlModeEnabled, onToggleHtmlMode, htmlModeCustomPrompt, setHtmlModeCustomPrompt,
-    rpToggles = DEFAULT_RP_PROMPT_TOGGLES, onToggleRpPrompt,
+    rpToggles = DEFAULT_RP_PROMPT_TOGGLES, onToggleRpPrompt, onToggleRpPromptBatch,
     chatVoiceEnabled, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
     imageGenEnabled, onToggleImageGen, imageGenGlobalEnabled,
     onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited, onTranslateTurn, turnTranslating,
@@ -430,30 +431,77 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             </p>
                         </div>
                     </ChatSettingsSection>
-                    <ChatSettingsSection title="角色扮演规范" summary="分别控制回复风格、情绪回应与倾听反馈规范">
-                        {([
-                            { key: 'style', label: '回复风格约束', desc: '沉浸感、个性化表达、对话质量与情绪层次' },
-                            { key: 'emotion', label: '情绪回应规则', desc: '从语气变化察觉情绪，以及面对害怕或重大变故时的回应顺序' },
-                            { key: 'listening', label: '倾听与反馈规则', desc: '尊重用户明确表达的感受，并让用户反馈影响后续回应' },
-                            { key: 'self', label: '回到你自己', desc: '说话方式是经历的沉淀，不刻意去找「符合人设」的话' },
-                            { key: 'antiFiller', label: '表达底线', desc: '没话说时不用空泛感慨、万能句式或华丽排比填充' },
-                            { key: 'onlineState', label: '线上聊天状态', desc: '强调当前是在手机上打字、不要输出行为描写。关掉后角色可以在聊天里带动作' },
-                        ] as { key: keyof RpPromptToggles; label: string; desc: string }[]).map(item => (
-                            <div key={item.key} className="pt-2 border-t border-slate-100">
-                                <button
-                                    type="button"
-                                    onClick={() => onToggleRpPrompt?.(item.key)}
-                                    aria-pressed={rpToggles[item.key]}
-                                    className="w-full flex justify-between items-center gap-3 text-left"
-                                >
-                                    <span className="text-xs font-bold text-slate-400 uppercase">{item.label}</span>
-                                    <span className={`shrink-0 w-10 h-6 rounded-full p-1 transition-colors flex items-center ${rpToggles[item.key] ? 'bg-primary' : 'bg-slate-200'}`}>
-                                        <span className={`block w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${rpToggles[item.key] ? 'translate-x-4' : ''}`} />
-                                    </span>
-                                </button>
-                                <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">{item.desc}</p>
-                            </div>
-                        ))}
+                    <ChatSettingsSection title="角色扮演规范" summary="回复风格、情绪、倾听、实时指引与线上状态">
+                        {(() => {
+                            const batchAnyOn = RP_BATCH_TOGGLE_KEYS.some(k => rpToggles[k]);
+                            const batchAllOn = RP_BATCH_TOGGLE_KEYS.every(k => rpToggles[k]);
+                            const batchItems: { key: keyof RpPromptToggles; label: string; desc: string }[] = [
+                                { key: 'style', label: '回复风格约束', desc: '沉浸感、个性化表达、对话质量与情绪层次' },
+                                { key: 'emotion', label: '情绪回应规则', desc: '从语气变化察觉情绪，以及面对害怕或重大变故时的回应顺序' },
+                                { key: 'listening', label: '倾听与反馈规则', desc: '尊重用户明确表达的感受，并让用户反馈影响后续回应' },
+                                { key: 'self', label: '回到你自己', desc: '说话方式是经历的沉淀，不刻意去找「符合人设」的话' },
+                                { key: 'antiFiller', label: '表达底线', desc: '没话说时不用空泛感慨、万能句式或华丽排比填充' },
+                                { key: 'worldUsage', label: '实时信息使用指引', desc: '「如何使用这些信息」3 条话术；关掉后时间、天气与热点仍照常发给模型' },
+                            ];
+                            return (
+                                <>
+                                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => onToggleRpPromptBatch?.()}
+                                            aria-pressed={batchAnyOn}
+                                            className="w-full flex justify-between items-center gap-3 text-left"
+                                        >
+                                            <div className="min-w-0">
+                                                <div className="text-xs font-bold text-slate-700">一键开关（以下 6 项）</div>
+                                                <div className="text-[10px] text-slate-500 mt-0.5 leading-relaxed">
+                                                    {batchAllOn
+                                                        ? '已全部开启 · 点一下一键全关（不影响线上聊天状态）'
+                                                        : batchAnyOn
+                                                            ? '部分开启 · 点一下一键全关（不影响线上聊天状态）'
+                                                            : '已全部关闭 · 点一下一键全开（不影响线上聊天状态）'}
+                                                </div>
+                                            </div>
+                                            <span className={`shrink-0 w-10 h-6 rounded-full p-1 transition-colors flex items-center ${batchAnyOn ? 'bg-primary' : 'bg-slate-200'}`}>
+                                                <span className={`block w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${batchAnyOn ? 'translate-x-4' : ''}`} />
+                                            </span>
+                                        </button>
+                                    </div>
+                                    {batchItems.map(item => (
+                                        <div key={item.key} className="pt-2 border-t border-slate-100">
+                                            <button
+                                                type="button"
+                                                onClick={() => onToggleRpPrompt?.(item.key)}
+                                                aria-pressed={rpToggles[item.key]}
+                                                className="w-full flex justify-between items-center gap-3 text-left"
+                                            >
+                                                <span className="text-xs font-bold text-slate-400 uppercase">{item.label}</span>
+                                                <span className={`shrink-0 w-10 h-6 rounded-full p-1 transition-colors flex items-center ${rpToggles[item.key] ? 'bg-primary' : 'bg-slate-200'}`}>
+                                                    <span className={`block w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${rpToggles[item.key] ? 'translate-x-4' : ''}`} />
+                                                </span>
+                                            </button>
+                                            <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">{item.desc}</p>
+                                        </div>
+                                    ))}
+                                    <div className="pt-3 mt-1 border-t-2 border-slate-100">
+                                        <button
+                                            type="button"
+                                            onClick={() => onToggleRpPrompt?.('onlineState')}
+                                            aria-pressed={rpToggles.onlineState}
+                                            className="w-full flex justify-between items-center gap-3 text-left"
+                                        >
+                                            <span className="text-xs font-bold text-slate-400 uppercase">线上聊天状态</span>
+                                            <span className={`shrink-0 w-10 h-6 rounded-full p-1 transition-colors flex items-center ${rpToggles.onlineState ? 'bg-primary' : 'bg-slate-200'}`}>
+                                                <span className={`block w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${rpToggles.onlineState ? 'translate-x-4' : ''}`} />
+                                            </span>
+                                        </button>
+                                        <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">
+                                            独立开关，不受上方一键开关影响。强调当前是在手机上打字、不要输出行为描写；关掉后角色可以在聊天里带动作。
+                                        </p>
+                                    </div>
+                                </>
+                            );
+                        })()}
                         <p className="text-[10px] text-slate-400 mt-3 pt-2 border-t border-slate-100 leading-relaxed">
                             默认全部开启，按角色分别记住。聊天气泡格式、模式切换格式、语音格式和角色声音提示始终保留；表情、引用和工具指令也不受这些开关影响。
                         </p>

@@ -538,6 +538,7 @@ export const ChatPrompts = {
                     // 「当前真实时间」，那是这个开关本来要挡住的东西。
                     const realtimeContext = await RealtimeContextManager.buildFullContext(config, charTz, {
                         includeTime: char.timeAwarenessEnabled !== false,
+                        includeUsageTips: resolveRpPromptToggles(char).worldUsage,
                         userLocation: userLocationPromise,
                     });
                     return `\n${realtimeContext}\n`;

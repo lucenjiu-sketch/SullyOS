@@ -3592,6 +3592,9 @@ export interface CharacterProfile {
   // 线上聊天状态：强调「当前在手机上打字、不要输出行为描写」那一段。
   // 关掉后角色可以在聊天里带动作描写（*走过去抱住你* 这类）；气泡格式仍由 TOP 1 那行约束。
   rpOnlineStateEnabled?: boolean;
+  // 实时信息使用指引：实时世界感知块末尾的「### 【如何使用这些信息】」3 条话术。
+  // 关掉后时间/节日/天气/热点数据仍照常注入，只去掉这 3 条教学提示。
+  rpWorldUsageEnabled?: boolean;
 
   // Chat & Date voice TTS settings
   chatVoiceEnabled?: boolean;

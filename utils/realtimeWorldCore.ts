@@ -737,6 +737,8 @@ export interface RealtimeWorldRenderInput {
     userLocationText?: string;
     /** 本轮要注入的热点（抽样交给调用方，渲染保持纯净好测）。 */
     news?: NewsItem[];
+    /** 是否注入末尾「### 【如何使用这些信息】」3 条指引，默认 true（兼容所有未传调用方）。 */
+    includeUsageTips?: boolean;
 }
 
 /**
@@ -804,15 +806,17 @@ export const renderRealtimeWorldBlock = (input: RealtimeWorldRenderInput): strin
     }
 
     // 5. 行为指令（按真拿到的数据裁剪：没天气就别教它关心天气，否则等于教它现编一个）
-    parts.push('');
-    parts.push(`### 【如何使用这些信息】`);
-    const tips: string[] = [];
-    tips.push(`这些信息都是真实的，可以直接引用；如果对方问"你怎么知道的"，就说你刚刷到 / 刚看到的。`);
-    if (weather) {
-        tips.push(`天气是真实的，可以自然地关心对方（"外面在下雨，带伞了吗？"）。`);
+    if (input.includeUsageTips !== false) {
+        parts.push('');
+        parts.push(`### 【如何使用这些信息】`);
+        const tips: string[] = [];
+        tips.push(`这些信息都是真实的，可以直接引用；如果对方问"你怎么知道的"，就说你刚刷到 / 刚看到的。`);
+        if (weather) {
+            tips.push(`天气是真实的，可以自然地关心对方（"外面在下雨，带伞了吗？"）。`);
+        }
+        tips.push(`别假装不知道这些，这是你真能感知到的外部世界。`);
+        tips.forEach((t, i) => parts.push(`${i + 1}. ${t}`));
     }
-    tips.push(`别假装不知道这些，这是你真能感知到的外部世界。`);
-    tips.forEach((t, i) => parts.push(`${i + 1}. ${t}`));
 
     return parts.join('\n');
 };
