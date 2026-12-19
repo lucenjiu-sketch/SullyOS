@@ -250,6 +250,38 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 私聊行内彩色字 + 实时信息使用指引/六项一键开关 + 顶栏聊天记录搜索：已做完（2026-12-18 ~ 12-19）
+
+**已合并进 `master`，久真机验过，线上生效。**
+分支 `sullyos_colored_text_rendering` **留着没删，她没说要删。**
+
+### 1. 私聊一句话内多色文字渲染（`837a067d`、`55d3f76a`）
+- **她拍板的要点**：选方案 A（不加提示词开关，前端直接认标记，提示词由她自己贴进角色卡 / 世界书 / 预设）。
+- **语法与渲染**：支持 `[color=#色值]文字[/color]` 与标准 CSS 英文色名，容错大小写、全角括号/等号/冒号/斜杠、引号、空格、漏闭合与非法色值；支持一句话混多种颜色、跨换行变色、与粗斜体叠用，以及 `[color=...](小声说)[/color]` 不被 markdown 链接正则误吞；行内代码与代码块保持原样。
+- **白框美化兼容（`55d3f76a`）**：她真机测 Gemini 白框美化时发现用户气泡被 `.sully-bubble-user * { color: ... !important }` 压回黑色，经她确认后在 `ColoredTextSpan` 里用 `el.style.setProperty('color', color, 'important')` 提高行内优先级，兼容各类社区美化。
+- **非气泡路径剥除**：通知横幅、外部整轮翻译、三家 TTS 朗读、引用预览、长按复制、空消息判空均自动剥除 `[color=...]` 只留纯文字。
+- **改动清单**（关键词 `stripColoredTextTags` / `parseColoredTextSegments` 可 grep）：
+  - **全新文件**：`utils/coloredText.ts`、`utils/coloredText.test.ts`
+  - **既有文件接线点**：`components/chat/renderChatText.tsx`、`utils/sanitize.ts`、`utils/chatParser.ts`、`utils/chatTurnTranslation.ts`、`utils/ttsRouter.ts`、`components/chat/MessageItem.tsx`、`apps/Chat.tsx`
+- **验证**：`coloredText` / `sanitize` / `chatTurnTranslation` **121 passed**，`vite build` 通过（`Static cache: 54 shell files (6.5 MiB), 2067 versioned resources`）。
+
+### 2. 「实时信息使用指引」开关 + 角色扮演规范六项一键总开关（`f1bd9864`）
+- **新增第 7 个角色扮演开关**（`rpWorldUsageEnabled`，默认开启，按角色分别记住，随角色卡分享剥离、随备份保留）：控制 `utils/realtimeWorldCore.ts` 末尾的 `### 【如何使用这些信息】` 3 条话术；关掉后时间、节日、天气与热点数据照常注入。私聊与本地离开主动消息同步生效（云端 Worker 定时消息侧未同步改动，已提前告知久）。
+- **一键总开关**：在「角色扮演规范」顶部新增「一键开关（以下 6 项）」，统一切换 `style` / `emotion` / `listening` / `self` / `antiFiller` / `worldUsage`（任一项开着则一键全关，全关时一键全开）；下面 6 项仍可单独开关；**「线上聊天状态」独立放在最下方，不受一键开关影响**。
+- **改动清单**（关键词 `rpWorldUsageEnabled` / `buildRpBatchTogglePatch` 可 grep）：
+  - `types.ts`、`utils/characterCard.ts`、`utils/rpPromptToggles.ts`、`utils/realtimeWorldCore.ts`、`utils/realtimeContext.ts`、`utils/chatPrompts.ts`、`utils/awayMessage.ts`、`apps/Chat.tsx`、`components/chat/ChatModals.tsx`、`utils/promptToggleBackupCompat.test.ts`
+- **验证**：`promptToggleBackupCompat` / `realtimeWorldCore` / `datePrompts` **78 passed**，`vite build` 通过。
+
+### 3. 顶栏聊天记录搜索与完整前后文查看（`d7f50e99`）
+- **入口**：复用了 `ChatHeaderShell` 现成的 `extraAction` 插槽，在私聊顶栏右侧放放大镜图标（零改 `ChatHeaderShell.tsx`，兼容居中/左对齐顶栏与 Gemini 白框美化）。
+- **功能**：只读搜索当前角色完整私聊历史，支持关键词、空格多词与日期筛选、按「全部 / 我 / 角色」过滤、剥除彩色字标记并高亮命中词；点任意结果进入**完整前后文视图**（每条完整全文绝不截断，默认前后各 10 条并高亮定位命中消息，顶部/底部可继续「加载更早 / 更晚 15 条」）；弹窗经 `createPortal` 挂在 `document.body` 并带 `[color-scheme:light]`，避免被美化覆盖。
+- **改动清单**（关键词 `ChatSearchModal` 可 grep）：
+  - **全新文件**：`utils/chatSearch.ts`、`utils/chatSearch.test.ts`、`components/chat/ChatSearchModal.tsx`
+  - **既有文件接线点**：`apps/Chat.tsx`（仅 +9 行）
+- **验证**：`chatSearch` / `coloredText` **10 passed**，`vite build` 通过（`Static cache: 54 shell files (6.5 MiB), 2067 versioned resources`）。
+
+---
+
 ## ✅ 共读室整套外观重构（复古魔法书 / 塔罗藏书阁 / 3D 羊皮纸卷轴）：已做完（2026-12-18）
 
 **已合并进 `master`，久真机验过，线上生效。**
