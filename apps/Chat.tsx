@@ -1,4 +1,6 @@
 import ChatRecordManager from '../components/chat/ChatRecordManager';
+import ChatSearchModal from '../components/chat/ChatSearchModal';
+import { MagnifyingGlass } from '@phosphor-icons/react';
 import { buildChatRerollPrompt } from '../utils/chatRerollPrompt';
 import { findAppLock, readAppLocks } from '../utils/appLock';
 import { clearLocationPin } from '../utils/userLocation';
@@ -2223,6 +2225,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const [recordManagerOpen, setRecordManagerOpen] = useState(false);
+    const [searchModalOpen, setSearchModalOpen] = useState(false);
     const handlePanelAction = (type: string, payload?: any) => {
         // 只统计「打开某个面板 / 开关某个能力」这几个固定入口，名单写死在这里；
         // 选表情、选分类之类的动作不上报。
@@ -4441,6 +4444,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 tokenBreakdown={tokenBreakdown}
                 onClose={closeApp}
                 onTriggerAI={handleManualTrigger}
+                extraAction={{
+                    label: '搜索聊天记录',
+                    icon: <MagnifyingGlass className="w-5 h-5" weight="bold" />,
+                    onClick: () => setSearchModalOpen(true),
+                }}
                 triggerIcon={isReplyingAny ? 'stop' : 'lightning'}
                 hideTrigger={inputPreferences.sendButtonGenerates}
                 onShowCharsPanel={() => setShowPanel('chars')}
@@ -4939,6 +4947,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 confirmText="关闭，发送原文" cancelText="保留卡片"
                 onConfirm={() => answerLinkCard(false)} onCancel={() => answerLinkCard(true)} />
             {recordManagerOpen && char && <ChatRecordManager owner={{ id: char.id }} name={char.name} onClose={() => setRecordManagerOpen(false)} onImported={() => { void reloadMessages(visibleCountRef.current); }} />}
+            {searchModalOpen && char && <ChatSearchModal charId={char.id} charName={chatCharacterDisplayName(char)} onClose={() => setSearchModalOpen(false)} />}
             {confirmDialog}
             {showSelfHarmNotice && <SelfHarmNoticeCard onClose={() => { dismissSelfHarmNotice(); setShowSelfHarmNotice(false); }} />}
             <TouchSpaceOverlay
