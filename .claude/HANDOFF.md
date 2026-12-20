@@ -250,6 +250,25 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 上游同步（`c04f581a` → `6f4d314b`）：分支已合完待合入 `master`（2026-12-20）
+
+**当前在分支 `merge_upstream_pet_desktop`（合并提交 `88934b77`），尚未合入 `master`、尚未推送上线，等久确认后再决定是否上线。**
+
+- **上游范围**：47 个提交（安卓官方包跨应用桌宠、随行衣柜与按素体模板分层导入发型/衣服、群聊群友 NPC 与轮询草稿/编排改版、自定义 App v2 桌面组件/听声音/读写记忆与世界书、私聊消息列表抽离 `ChatMessageRows` 与输入框草稿 `useChatDraft` 性能优化、私聊麦克风图标与银晕间距微调等）。
+- **与「糯米机」悬浮桌宠兼容性核对（确认不撞）**：
+  - 上游安卓桌宠仅在作者官方 Capacitor 安卓包（`hasAndroidPet()` 检测 `DesktopPet` 插件）下激活，在网页版与糯米机里自动隐藏；糯米机仍走 `window.__SullyPetShellBridge` / `?overlay=pet`，两套开关、存储键、广播频道完全不重名、互不干扰，无需改糯米机 APK。
+  - 上游 `PetFigure.tsx` / `desktopPet.css` / `player.js` 改动均向后兼容 `FloatingPetChatView` 的贴边、探头、倒挂与放歌哼唱；随行衣柜新装扮换装后糯米机桌宠同步受益。
+- **无新增依赖、Vercel 函数额度安全**：`package.json` / `pnpm-lock.yaml` 无变化，`api/` 仍保持 12/12 未超 Vercel Hobby 上限。
+- **冲突与联动处理（仅 1 处冲突，共 14 个重叠文件 + 1 个上游新拆出文件）**：
+  - `apps/Chat.tsx` + `components/chat/ChatMessageRows.tsx`：采纳上游 `<ChatMessageRows>` 与 `useChatDraft` 性能优化，同时在 `ChatMessageRows` 接入 `generatingImageMsgIds` / `onOpenGeneratedImage`（保留 AI 生图气泡弹窗与生成中状态），在 `handleSendCallback` 改用 `draft.read()` 保留触感空间随文字发送，保留跨窗口停止同步 `isReplyingAny` 与上游 `autoReply.onInputFocusChange`。
+  - 其余 13 个重叠文件（`apps/DesktopPetApp.tsx`、`apps/Settings.tsx`、`components/PhoneShell.tsx`、`components/chat/ChatInputArea.tsx`、`components/chat/MessageItem.tsx`、`components/settings/ApiCallLogModal.tsx`、`context/OSContext.tsx`、`types.ts`、`utils/blurPolicy.ts`、`utils/chatPrompts.ts`、`utils/context.ts`、`utils/memoryPalace/pipeline.ts`、`utils/visionApi.ts`）均自动合并并逐项核对，全部二改接线点完好。
+- **验证**：
+  - `corepack pnpm install --frozen-lockfile` 通过；
+  - 核心 23 个测试文件：**22 passed（313 条通过）**；唯一 1 条失败在 `utils/rpPromptToggles.test.ts`（断言旧的 `[[RECALL:` 文案，确认合并前 `HEAD` 已存在，因上游早先默认隐藏月度召回提示，本次未扩大改动范围）；
+  - `NODE_OPTIONS="--max-old-space-size=3072" vite build` 通过：`✓ built in 46.18s`，`Static cache: 53 shell files (6.6 MiB), 2107 versioned resources`。
+
+---
+
 ## ✅ 私聊行内彩色字 + 实时信息使用指引/六项一键开关 + 顶栏聊天记录搜索：已做完（2026-12-18 ~ 12-19）
 
 **已合并进 `master`，久真机验过，线上生效。**
