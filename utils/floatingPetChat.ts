@@ -5,6 +5,7 @@ export const FLOATING_PET_CHAR_KEY = 'sullyos_floating_pet_char_v1';
 export const FLOATING_PET_POS_KEY = 'sullyos_floating_pet_pos_v1';
 export const FLOATING_PET_TOUCH_TALK_KEY = 'sullyos_floating_pet_touch_talk_v1';
 export const FLOATING_PET_SING_AUDIO_KEY = 'sullyos_floating_pet_sing_audio_v1';
+export const FLOATING_PET_AUTONOMOUS_KEY = 'sullyos_floating_pet_autonomous_v1';
 
 export type FloatingPetNativeRole = 'none' | 'pet' | 'bubble';
 
@@ -36,6 +37,7 @@ export interface NativeLatestScreenshotResult {
 export interface SullyPetShellBridge {
   isOverlayRunning?: () => boolean;
   setOverlayEnabled?: (enabled: boolean) => boolean;
+  setAutonomousEnabled?: (enabled: boolean) => void;
   clearWebCache?: () => void;
   reloadAll?: () => void;
   beginFileExport?: (fileName: string, mimeType: string) => string;
@@ -180,6 +182,40 @@ export function saveFloatingPetSingWithAudio(enabled: boolean): void {
   } catch {
     // 忽略存储限制
   }
+}
+
+export function loadFloatingPetAutonomous(): boolean {
+  try {
+    const raw = localStorage.getItem(FLOATING_PET_AUTONOMOUS_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export function saveFloatingPetAutonomous(enabled: boolean): void {
+  try {
+    localStorage.setItem(FLOATING_PET_AUTONOMOUS_KEY, enabled ? '1' : '0');
+  } catch {
+    // 忽略存储限制
+  }
+}
+
+/**
+ * 解析安卓原生拖起事件 `drag:nx,ny`（0~1 相对窗口坐标），
+ * 换算为官方 472 舞台坐标系下的 `data-pet-grip` 字符串供骨骼绕抓点摇摆。
+ */
+export function parseNativeDragGrip(evt: string): string | null {
+  if (!evt.startsWith('drag:')) return null;
+  const parts = evt.slice(5).split(',');
+  if (parts.length !== 2) return null;
+  const nx = Number(parts[0]);
+  const ny = Number(parts[1]);
+  if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null;
+  const x = Math.round(Math.max(96, Math.min(376, nx * 472)));
+  const y = Math.round(Math.max(68, Math.min(370, ny * 472)));
+  return `${x},${y}`;
 }
 
 /** 供手机外置桌宠在检测到系统播放媒体音频时复用原版「无歌词哼唱」节拍 */

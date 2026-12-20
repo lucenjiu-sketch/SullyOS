@@ -34,6 +34,7 @@ import {
   loadFloatingPetSingWithAudio,
   loadFloatingPetTouchTalk,
   loadSavedFloatingPetCharId,
+  parseNativeDragGrip,
   saveFloatingPetCharId,
   saveFloatingPetSingWithAudio,
   type FloatingPetBubbleItem,
@@ -45,9 +46,10 @@ import './floatingPetChat.css';
 const RECENT_MESSAGE_LIMIT = 24;
 const DOUBLE_TAP_WINDOW_MS = 260;
 const DOCK_DRAG_SLOP = 5;
-const NATIVE_PET_CANVAS_PX = 136;
+const NATIVE_PET_CANVAS_PX = 122;
 const NATIVE_PET_ACTOR_WIDTH_PX = Math.round((260 / 472) * NATIVE_PET_CANVAS_PX);
 const NATIVE_PEEK_ANIMATION_MS = 2650;
+const ALLOWED_AUTONOMOUS_ACTS = new Set(['wave', 'stretch', 'jump', 'think']);
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const liveSize = (size: number) => size * 1.05;
@@ -792,13 +794,33 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     return () => ch?.close();
   }, [options.nativeRole]);
 
-  // 双悬浮窗模式：原生小人窗口的姿态状态 & 手机媒体音频播放状态
-  const [nativePetMode, setNativePetMode] = useState<'free' | 'mini:left' | 'mini:right' | 'hang'>('free');
+  // 双悬浮窗模式：原生小人窗口的姿态状态、抓点坐标 & 手机媒体音频播放状态
+  const [nativePetMode, setNativePetMode] = useState<'free' | 'mini:left' | 'mini:right' | 'mini:bottom' | 'hang'>('free');
+  const [nativeDragging, setNativeDragging] = useState(false);
+  const [nativeGrip, setNativeGrip] = useState<string | null>(null);
+  const [nativeBottomLedge, setNativeBottomLedge] = useState(0.68);
   const [nativeAudioPlaying, setNativeAudioPlaying] = useState(false);
   const [nativePeeking, setNativePeeking] = useState(false);
   const [nativePeekSeq, setNativePeekSeq] = useState(0);
+  const nativeStageRef = useRef<HTMLDivElement>(null);
   const nativePeekTimerRef = useRef<number | undefined>(undefined);
   const nativeBubbleCardRef = useRef<HTMLButtonElement>(null);
+
+  // 贴底边时读取骨骼 SVG 上报的真实裁切线（默认 0.68），让小手和脑袋严丝合缝趴在窗口底边
+  useLayoutEffect(() => {
+    if (options.nativeRole !== 'pet' || nativePetMode !== 'mini:bottom') return;
+    let frame = 0;
+    const syncLedge = () => {
+      const svg = nativeStageRef.current?.querySelector<SVGSVGElement>('svg[data-ledge]');
+      const val = Number(svg?.dataset.ledge);
+      if (Number.isFinite(val) && val > 0.3 && val <= 0.95) {
+        setNativeBottomLedge(val);
+      }
+    };
+    syncLedge();
+    frame = window.requestAnimationFrame(syncLedge);
+    return () => window.cancelAnimationFrame(frame);
+  }, [options.nativeRole, nativePetMode, petChar?.id, nativePeekSeq]);
 
   const externalSongReader = useMemo(
     () => (nativeAudioPlaying && singWithAudio ? createExternalHumSongReader() : undefined),
@@ -817,33 +839,43 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     if (options.nativeRole === 'none') return;
     window.__sullyPetNativeEvent = (evt: string, payload?: string) => {
       if (options.nativeRole === 'pet') {
-        if (evt === 'drag') {
+        if (evt === 'drag' || evt.startsWith('drag:')) {
           clearNativePeekTimer();
           setNativePeeking(false);
+          setNativeDragging(true);
+          setNativeGrip(parseNativeDragGrip(evt));
           setNativePetMode('free');
           playMotion('lift', null);
         } else if (evt === 'release') {
           clearNativePeekTimer();
           setNativePeeking(false);
+          setNativeDragging(false);
+          setNativeGrip(null);
           setNativePetMode('free');
           playMotion('release', 1800);
         } else if (evt === 'dizzy') {
           clearNativePeekTimer();
           setNativePeeking(false);
+          setNativeDragging(false);
+          setNativeGrip(null);
           setNativePetMode('free');
           playMotion('dizzy', 2600);
         } else if (evt === 'hang') {
           clearNativePeekTimer();
           setNativePeeking(false);
+          setNativeDragging(false);
+          setNativeGrip(null);
           setNativePetMode('hang');
           playMotion('hang', null);
-        } else if (evt === 'mini:left' || evt === 'mini:right') {
+        } else if (evt === 'mini:left' || evt === 'mini:right' || evt === 'mini:bottom') {
           clearNativePeekTimer();
           setNativePeeking(false);
+          setNativeDragging(false);
+          setNativeGrip(null);
           setNativePetMode(evt);
           playMotion('idle', null);
         } else if (evt === 'peek') {
-          // 轻点贴边小人时，播一次原版探头动画看你一眼，播完自动恢复安静扒边
+          // 轻点贴边/趴底小人时，播一次原版探头动画看你一眼，播完自动恢复安静扒边
           clearNativePeekTimer();
           setNativePeeking(true);
           setNativePeekSeq(s => s + 1);
@@ -851,10 +883,31 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
             setNativePeeking(false);
           }, NATIVE_PEEK_ANIMATION_MS);
         } else if (evt === 'poke') {
+          setNativeDragging(false);
+          setNativeGrip(null);
           playMotion('happy', 1600);
+        } else if (evt === 'walk:left' || evt === 'walk:right') {
+          clearNativePeekTimer();
+          setNativePeeking(false);
+          setNativeDragging(false);
+          setNativeGrip(null);
+          setNativePetMode('free');
+          playMotion(evt === 'walk:left' ? 'stepLeft' : 'stepRight', 2400);
+        } else if (evt.startsWith('act:')) {
+          const actName = evt.slice(4);
+          if (ALLOWED_AUTONOMOUS_ACTS.has(actName)) {
+            clearNativePeekTimer();
+            setNativePeeking(false);
+            setNativeDragging(false);
+            setNativeGrip(null);
+            setNativePetMode('free');
+            playMotion(actName, 2600);
+          }
         } else if (evt === 'free') {
           clearNativePeekTimer();
           setNativePeeking(false);
+          setNativeDragging(false);
+          setNativeGrip(null);
           setNativePetMode('free');
           playMotion('idle', null);
         } else if (evt === 'audio:1') {
@@ -933,30 +986,36 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
 
   // 安卓双悬浮窗 - 窗口 1：纯透明 Q 版小人本体
   if (options.nativeRole === 'pet') {
-    const isMini = nativePetMode === 'mini:left' || nativePetMode === 'mini:right';
+    const isSideMini = nativePetMode === 'mini:left' || nativePetMode === 'mini:right';
+    const isBottomMini = nativePetMode === 'mini:bottom';
+    const isMini = isSideMini || isBottomMini;
     const isHang = nativePetMode === 'hang';
     const isSegmented = Boolean(petChar && segmentedProject(petChar));
     const reducedMotion = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     const isSinging = Boolean(
-      nativeAudioPlaying && singWithAudio && !isMini && !isHang && action.motion === 'idle' && !reducedMotion,
+      nativeAudioPlaying && singWithAudio && !isMini && !isHang && !nativeDragging && action.motion === 'idle' && !reducedMotion,
     );
-    // 分片素体直接复用原版 .pet-at.peek 机制：不带 data-peeking 时静静扒边停在首帧，点击加上 data-peeking 探头一次再缩回
-    const useOriginalPeek = isMini && isSegmented;
+    // 分片素体直接复用原版 .pet-at.peek（贴左右边）与 data-ledge="bottom" + hideChat（趴底边）
+    const useOriginalPeek = isSideMini && isSegmented;
+    const useOriginalBottom = isBottomMini && isSegmented;
     const nativeMotion: Motion | string = isHang
       ? 'hang'
       : useOriginalPeek
         ? 'peek'
-        : action.motion !== 'idle'
-          ? action.motion
-          : isSinging
-            ? (isSegmented ? 'sing' : 'dance')
-            : 'idle';
+        : useOriginalBottom
+          ? 'hideChat'
+          : action.motion !== 'idle'
+            ? action.motion
+            : isSinging
+              ? (isSegmented ? 'sing' : 'dance')
+              : 'idle';
     const nativePeekSide: 1 | -1 = nativePetMode === 'mini:right' ? -1 : 1;
     const rootClass = [
       'fpc-native-pet-root',
       isHang ? 'is-hang' : '',
       nativePetMode === 'mini:left' ? 'is-mini-left' : '',
       nativePetMode === 'mini:right' ? 'is-mini-right' : '',
+      isBottomMini ? 'is-mini-bottom' : '',
       isMini && !isSegmented ? 'is-static-mini' : '',
       nativePeeking ? 'is-peeking' : '',
     ]
@@ -967,15 +1026,19 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
       height: `${NATIVE_PET_CANVAS_PX}px`,
       '--canvas': `${NATIVE_PET_CANVAS_PX}px`,
       '--side': '0%',
+      '--bottom-ledge': String(nativeBottomLedge),
     } as React.CSSProperties;
 
     return (
       <div className={rootClass}>
         <div
-          className={`fpc-native-pet-stage pet-at${useOriginalPeek ? ' peek' : ''}`}
+          ref={nativeStageRef}
+          className={`fpc-native-pet-stage pet-at${useOriginalPeek ? ' peek' : ''}${nativeDragging ? ' dragging' : ''}`}
           data-canvas={NATIVE_PET_CANVAS_PX}
-          data-docked={useOriginalPeek ? '' : undefined}
-          data-peeking={useOriginalPeek && nativePeeking ? '' : undefined}
+          data-docked={useOriginalPeek || useOriginalBottom ? '' : undefined}
+          data-ledge={useOriginalBottom ? 'bottom' : undefined}
+          data-peeking={(useOriginalPeek || useOriginalBottom) && nativePeeking ? '' : undefined}
+          data-pet-grip={nativeDragging && nativeGrip ? nativeGrip : undefined}
           style={stageStyle}
         >
           <span className="pet-actor">
@@ -990,7 +1053,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
                   peekSide={nativePeekSide}
                   motion={nativeMotion}
                   song={isSinging && isSegmented ? externalSongReader : undefined}
-                  motionSeq={useOriginalPeek ? nativePeekSeq : action.seq}
+                  motionSeq={useOriginalPeek || useOriginalBottom ? nativePeekSeq : action.seq}
                 />
               )}
             </span>
