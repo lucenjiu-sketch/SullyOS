@@ -250,9 +250,9 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
-## ✅ 上游同步（`c04f581a` → `6f4d314b`）：分支已合完待合入 `master`（2026-12-20）
+## ✅ 上游同步（`c04f581a` → `6f4d314b`）：已完成（2026-12-20）
 
-**当前在分支 `merge_upstream_pet_desktop`（合并提交 `88934b77`），尚未合入 `master`、尚未推送上线，等久确认后再决定是否上线。**
+**经久确认直接合入 `master` 并推送上线；分支 `merge_upstream_pet_desktop` 留着没删，她没说要删。**
 
 - **上游范围**：47 个提交（安卓官方包跨应用桌宠、随行衣柜与按素体模板分层导入发型/衣服、群聊群友 NPC 与轮询草稿/编排改版、自定义 App v2 桌面组件/听声音/读写记忆与世界书、私聊消息列表抽离 `ChatMessageRows` 与输入框草稿 `useChatDraft` 性能优化、私聊麦克风图标与银晕间距微调等）。
 - **与「糯米机」悬浮桌宠兼容性核对（确认不撞）**：
