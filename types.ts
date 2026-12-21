@@ -3660,6 +3660,11 @@ export interface CharacterProfile {
   interactionAccommodation?: CharacterAccommodationPolicy;
   memoryPalaceInjection?: string;  // 记忆宫殿检索结果，注入到 System Prompt（运行时填充，不持久化）
   roomPlatesInjection?: string;    // 房间门牌（常驻语义层），注入到 System Prompt（运行时填充，来源 room_plates 表）
+  /**
+   * 底色认知（房间门牌）发送给模型的分模块开关（按角色保存，不随角色卡分享）。
+   * 缺省或未声明的房间均视为开启（true），向后兼容旧角色与旧备份。
+   */
+  roomPlateInjectionVisibility?: Partial<Record<'user_room' | 'self_room' | 'bedroom' | 'study', boolean>>;
 
   // 自我领悟词条【已冻结，只读遗留】：旧版消化把 self_room 领悟追加到这里，
   // 只进不出、无上限、无合并。新领悟的归宿已改为 self_room 门牌（room_plates），
@@ -3826,6 +3831,22 @@ export interface GroupProfile {
     translationEnabled?: boolean;
     /** 群聊语音条：开启后，私聊里开着语音消息的成员在群里也可以发语音。缺省 = 关。见 docs/group-chat.md「语音条」。 */
     voiceEnabled?: boolean;
+    /** 群友：只活在这个群里的氛围成员，不是角色。不进 members。见 docs/group-chat.md「群友 NPC」。 */
+    npcs?: GroupNpc[];
+}
+
+/**
+ * 群友。发言落库为 charId = id 的普通群消息。删除只打 removedAt，旧消息仍能认出名字。
+ * id 形如 `npc_<随机>`，不嵌入任何角色 id（迁入为独立用户时会改写字符串里出现的角色 id）。
+ */
+export interface GroupNpc {
+    id: string;
+    name: string;
+    persona: string;
+    /** 头像：和群头像同一种存法（blobref 令牌，转不动时是 data URL）。没有时用首字头像。 */
+    avatar?: string;
+    createdAt: number;
+    removedAt?: number;
 }
 
 export interface GroupTopicBox {

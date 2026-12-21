@@ -8,10 +8,14 @@ import {
   computeMiniChatPopoverLayout,
   createExternalHumSongReader,
   extractNewAssistantBubbles,
+  FLOATING_PET_AUTONOMOUS_KEY,
   FLOATING_PET_SING_AUDIO_KEY,
   formatMessageForPetBubble,
+  loadFloatingPetAutonomous,
   loadFloatingPetSingWithAudio,
   parseFloatingPetOverlayOptions,
+  parseNativeDragGrip,
+  saveFloatingPetAutonomous,
   saveFloatingPetSingWithAudio,
 } from './floatingPetChat';
 
@@ -144,5 +148,24 @@ describe('floatingPetChat utils', () => {
     expect(f1.time).toBeCloseTo(0.81, 2);
     expect(f1.beat).toBeGreaterThan(0);
     expect(f1.lift).toBeGreaterThan(0);
+  });
+
+  it('persists autonomous walk preference and defaults to enabled', () => {
+    localStorage.removeItem(FLOATING_PET_AUTONOMOUS_KEY);
+    expect(loadFloatingPetAutonomous()).toBe(true);
+
+    saveFloatingPetAutonomous(false);
+    expect(loadFloatingPetAutonomous()).toBe(false);
+
+    saveFloatingPetAutonomous(true);
+    expect(loadFloatingPetAutonomous()).toBe(true);
+  });
+
+  it('parses and clamps native drag grip coordinates into 472 stage space', () => {
+    expect(parseNativeDragGrip('drag')).toBeNull();
+    expect(parseNativeDragGrip('drag:bad')).toBeNull();
+    expect(parseNativeDragGrip('drag:0.50,0.25')).toBe('236,118');
+    expect(parseNativeDragGrip('drag:0.00,1.00')).toBe('96,370');
+    expect(parseNativeDragGrip('drag:1.00,0.00')).toBe('376,68');
   });
 });

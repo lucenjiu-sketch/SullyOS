@@ -3,9 +3,11 @@ import { CaretDown } from '@phosphor-icons/react';
 import type { CharacterProfile } from '../../types';
 import {
   getAndroidPetShellBridge,
+  loadFloatingPetAutonomous,
   loadFloatingPetSingWithAudio,
   loadFloatingPetTouchTalk,
   loadSavedFloatingPetCharId,
+  saveFloatingPetAutonomous,
   saveFloatingPetCharId,
   saveFloatingPetSingWithAudio,
   saveFloatingPetTouchTalk,
@@ -43,6 +45,7 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
   const [petCharId, setPetCharId] = useState<string>(() => loadSavedFloatingPetCharId() || characters[0]?.id || '');
   const [touchTalk, setTouchTalk] = useState<boolean>(() => loadFloatingPetTouchTalk());
   const [singWithAudio, setSingWithAudio] = useState<boolean>(() => loadFloatingPetSingWithAudio());
+  const [autonomous, setAutonomous] = useState<boolean>(() => loadFloatingPetAutonomous());
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -57,6 +60,11 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
 
   useEffect(() => {
     if (!bridge) return;
+    try {
+      bridge.setAutonomousEnabled?.(autonomous);
+    } catch {
+      // 忽略旧版外壳无此接口
+    }
     const sync = () => {
       try {
         setOverlayOn(Boolean(bridge.isOverlayRunning?.()));
@@ -114,6 +122,18 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
     setSingWithAudio(next);
     saveFloatingPetSingWithAudio(next);
     broadcastPetOverlaySync({ type: 'singWithAudio', enabled: next });
+  };
+
+  const handleToggleAutonomous = () => {
+    const next = !autonomous;
+    setAutonomous(next);
+    saveFloatingPetAutonomous(next);
+    try {
+      bridge.setAutonomousEnabled?.(next);
+    } catch {
+      // 忽略旧版外壳无此接口
+    }
+    broadcastPetOverlaySync({ type: 'autonomous', enabled: next });
   };
 
   const handleConfirmFetchUpdate = async () => {
@@ -189,6 +209,7 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
                 characters.find(c => c.id === petCharId)?.name ? `角色：${characters.find(c => c.id === petCharId)?.name}` : null,
                 touchTalk ? '触碰说话开' : '触碰说话关',
                 singWithAudio ? '放音频唱歌开' : '放音频唱歌关',
+                autonomous ? '自己溜达开' : '自己溜达关',
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -263,6 +284,26 @@ export const AndroidPetShellSection: React.FC<AndroidPetShellSectionProps> = ({ 
                 }`}
               >
                 {singWithAudio ? '已开启' : '已关闭'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                <div className="text-[12px] font-semibold text-slate-800">闲着自己溜达</div>
+                <div className="text-[10.5px] text-slate-500 mt-0.5">
+                  放出来发呆时会偶尔踱步、挥手、伸懒腰或跳一下；贴边和放歌时保持安静
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleAutonomous}
+                className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                  autonomous
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                {autonomous ? '已开启' : '已关闭'}
               </button>
             </div>
           </div>

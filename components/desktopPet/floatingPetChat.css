@@ -512,7 +512,25 @@
   opacity: 1;
 }
 
+/* 分片素体趴底边：把 hideChat 的裁切线精确贴齐窗口底边，脑袋与小手刚好露在底栏上方 */
+.fpc-native-pet-root.is-mini-bottom .fpc-native-pet-stage.pet-at[data-ledge="bottom"] {
+  left: 50%;
+  bottom: calc((var(--bottom-ledge, 0.68) - 1) * var(--canvas, 122px));
+  transform: translateX(-50%);
+  opacity: 1;
+}
+
 /* 非分片纯图片小人贴边兜底：半身藏边，轻点时探出一点 */
+.fpc-native-pet-root.is-static-mini.is-mini-bottom .fpc-native-pet-stage.pet-at {
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%) translateY(44%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fpc-native-pet-root.is-static-mini.is-mini-bottom.is-peeking .fpc-native-pet-stage.pet-at {
+  transform: translateX(-50%) translateY(12%);
+}
 .fpc-native-pet-root.is-static-mini.is-mini-left .fpc-native-pet-stage.pet-at {
   left: 0;
   right: auto;

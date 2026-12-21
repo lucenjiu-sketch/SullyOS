@@ -1980,7 +1980,12 @@ ${isInitialGeneration ? `
                    {detailTab === 'stats' && <CharacterStatsPanel character={formData} user={userProfile} onOpenMemory={() => setDetailTab('memory')} />}
 
                    {detailTab === 'plates' && formData.id && (
-                       <RoomPlatePanel charId={formData.id} userName={userProfile.name} />
+                       <RoomPlatePanel
+                           charId={formData.id}
+                           userName={userProfile.name}
+                           visibility={formData.roomPlateInjectionVisibility}
+                           onChangeVisibility={(next) => handleChange('roomPlateInjectionVisibility', next)}
+                       />
                    )}
                </div>
            </div>

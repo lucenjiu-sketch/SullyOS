@@ -37,7 +37,7 @@ export default function CharacterStatsPanel({ character, user, emojis = EMPTY_EM
             emojis.length ? Promise.resolve(emojis) : DB.getEmojis(),
             // 门牌不存在角色对象上，统计时现读（纯本地读，不调模型）。
             character.memoryPalaceEnabled
-                ? import('../../utils/memoryPalace/roomPlates').then(m => m.buildRoomPlatesInjection(character.id, user.name))
+                ? import('../../utils/memoryPalace/roomPlates').then(m => m.buildRoomPlatesInjection(character.id, user.name, character.roomPlateInjectionVisibility))
                 : Promise.resolve(''),
         ]).then(([range, availableEmojis, roomPlatesInjection]) => {
             if (!cancelled) setStats(buildCharacterStats({ ...character, roomPlatesInjection }, user, range, availableEmojis));

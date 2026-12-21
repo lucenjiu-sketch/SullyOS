@@ -1,6 +1,7 @@
 import type {APIConfig,CharacterProfile,UserProfile} from '../types';
 import {DB} from './db';
 import {RoomPlateDB} from './memoryPalace/db';
+import {isRoomPlateVisibleToModel} from './memoryPalace/roomPlateVisibility';
 import {safeResponseJson} from './safeApi';
 import {MIN_FIXED_OUTPUT_TOKENS} from './outputLimit';
 import {parseCompanionPolicy,quietCompanion,type CompanionPolicy} from './homeCompanion';
@@ -8,7 +9,7 @@ import {parseCompanionPolicy,quietCompanion,type CompanionPolicy} from './homeCo
 export async function loadCompanionPolicy(char:CharacterProfile,user:UserProfile|undefined,api:APIConfig|undefined,signal:AbortSignal,localOnly=false):Promise<CompanionPolicy>{
  if(!char.memoryPalaceEnabled)return quietCompanion;
  const plates=await RoomPlateDB.getByCharId(char.id);
- const material=plates.filter(p=>p.room==='bedroom'||p.room==='user_room').sort((a,b)=>a.room.localeCompare(b.room)).map(p=>({room:p.room,entries:p.entries.map(e=>e.text)}));
+ const material=plates.filter(p=>(p.room==='bedroom'||p.room==='user_room')&&isRoomPlateVisibleToModel(p.room,char.roomPlateInjectionVisibility)).sort((a,b)=>a.room.localeCompare(b.room)).map(p=>({room:p.room,entries:p.entries.map(e=>e.text)}));
  if(!material.some(p=>p.entries.length))return quietCompanion;
  const fingerprint=JSON.stringify({version:1,user:user?.name||'用户',material});
  const key='home-companion-policy:'+char.id,cache=await DB.getAssetRaw(key);

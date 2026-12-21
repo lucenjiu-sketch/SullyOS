@@ -2,6 +2,7 @@ import type { CharacterProfile, Message } from '../../types';
 import type { RecallTrace } from './trace';
 import { isChatConversationEntry, readRecallRuntimeSnapshot, RECALL_PIPELINE_VERSION } from './trace';
 import { sanitizeQuerySourceMessages } from './querySanitizer';
+import { resolveRoomPlateVisibility } from './roomPlateVisibility';
 import { renderLocalContextGuidance } from './recallRouter';
 import { isSmartContextDecisionReady } from './contextDecisions';
 import { renderInteractionAdaptationGuidance } from './interactionAdaptation';
@@ -27,6 +28,7 @@ export function palaceRecallInputKey(
 ): string {
     const text = JSON.stringify([
         char.id, char.name, userName || '', queryHint || '', char.memoryPalaceEnabled,
+        resolveRoomPlateVisibility(char.roomPlateInjectionVisibility),
         char.personalityStyle, char.ruminationTendency, char.activeBuffs?.[0]?.name,
         char.interactionAccommodation, shouldUseLegacyDeepEngagement(),
         // 决策模型配好与否会改变分析结果，开关或换配置后不能复用之前的分析。
