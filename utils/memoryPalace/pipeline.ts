@@ -1209,7 +1209,7 @@ export function getEmbeddingConfig(charEmbeddingConfig?: any): EmbeddingConfig |
 }
 
 export async function injectMemoryPalace(
-    char: { memoryPalaceEnabled?: boolean; embeddingConfig?: any; activeBuffs?: any[]; personalityStyle?: string; ruminationTendency?: number; interactionAccommodation?: CharacterAccommodationPolicy; id: string; name?: string; memoryPalaceInjection?: string; roomPlatesInjection?: string },
+    char: { memoryPalaceEnabled?: boolean; embeddingConfig?: any; activeBuffs?: any[]; personalityStyle?: string; ruminationTendency?: number; interactionAccommodation?: CharacterAccommodationPolicy; id: string; name?: string; memoryPalaceInjection?: string; roomPlatesInjection?: string; roomPlateInjectionVisibility?: Partial<Record<'user_room' | 'self_room' | 'bedroom' | 'study', boolean>> },
     recentMessages?: Message[],
     queryHint?: string,
     userName?: string,
@@ -1475,7 +1475,7 @@ export async function injectMemoryPalace(
         let roomPlateOutcome: RecallTraceStage['outcome'] = 'ok';
         try {
             const { buildRoomPlatesInjection } = await import('./roomPlates');
-            char.roomPlatesInjection = await buildRoomPlatesInjection(char.id, resolvedUserName);
+            char.roomPlatesInjection = await buildRoomPlatesInjection(char.id, resolvedUserName, char.roomPlateInjectionVisibility);
         } catch {
             char.roomPlatesInjection = '';
             roomPlateOutcome = 'error';

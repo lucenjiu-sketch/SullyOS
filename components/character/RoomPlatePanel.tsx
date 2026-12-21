@@ -8,7 +8,14 @@ import {
 import type { PlateEntry, PlateRoom, RoomPlate } from '../../utils/memoryPalace/types';
 import { PLATE_ROOMS, PLATE_TITLES, PLATE_ENTRY_CAPS, PLATE_ENTRY_HARD_MAX_CHARS } from '../../utils/memoryPalace/types';
 import { ROOM_PLATES_UPDATED_EVENT, RoomPlateDB, mutatePlate } from '../../utils/memoryPalace/db';
+import {
+    resolveRoomPlateVisibility,
+    toggleRoomPlateVisibility,
+    type ResolvedRoomPlateVisibility,
+    type RoomPlateInjectionVisibility,
+} from '../../utils/memoryPalace/roomPlateVisibility';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import Switch from '../os/Switch';
 
 /**
  * 房间门牌面板（神经链接 · 底色认知）— 淡紫梦境皮肤
@@ -67,9 +74,11 @@ const SectionDivider: React.FC = () => (
 interface RoomPlatePanelProps {
     charId: string;
     userName?: string;
+    visibility?: RoomPlateInjectionVisibility;
+    onChangeVisibility?: (next: ResolvedRoomPlateVisibility) => void;
 }
 
-const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => {
+const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName, visibility, onChangeVisibility }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const [plates, setPlates] = useState<Map<PlateRoom, RoomPlate>>(new Map());
     const [loading, setLoading] = useState(true);
@@ -223,6 +232,17 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
     }
 
     const totalEntries = PLATE_ROOMS.reduce((s, r) => s + (plates.get(r)?.entries.length || 0), 0);
+    const resolvedVisibility = resolveRoomPlateVisibility(visibility);
+    const roomTitle = (room: PlateRoom) => (room === 'user_room' && userName ? `关于${userName}` : PLATE_TITLES[room]);
+    const visibleRooms = PLATE_ROOMS.filter(r => resolvedVisibility[r]);
+    const handleToggleRoom = (room: PlateRoom, nextEnabled: boolean) => {
+        onChangeVisibility?.(toggleRoomPlateVisibility(visibility, room, nextEnabled));
+    };
+    const visibilitySummary = visibleRooms.length === PLATE_ROOMS.length
+        ? '当前 4 个模块均会发给模型；关掉开关仅隐藏发送，不删除条目。'
+        : visibleRooms.length === 0
+            ? '当前已全部隐藏，每轮对话暂不向模型发送底色认知（条目仍保留）。'
+            : `当前仅发给模型：${visibleRooms.map(roomTitle).join('、')}（其余已隐藏，条目仍保留）。`;
 
     return (
         <div className="space-y-4 animate-fade-in pb-10">
@@ -233,13 +253,52 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                 <p className="text-xs text-slate-500 mt-2 leading-relaxed relative z-10">
                     门牌是角色从相处中自己蒸馏出的常驻认知——事件盒封存、认知消化时自动整理，每轮对话都在场。
                 </p>
-                <p className="text-xs text-primary/65 mt-1.5 relative z-10">蒸馏的条目可以在这里改写或删除。</p>
+                <p className="text-xs text-primary/65 mt-1.5 relative z-10">
+                    {onChangeVisibility ? visibilitySummary : '蒸馏的条目可以在这里改写或删除。'}
+                </p>
             </div>
 
             {notice && (
                 <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3">
                     <p className="flex-1 text-xs text-amber-700 leading-relaxed">{notice}</p>
                     <button onClick={() => setNotice(null)} className="shrink-0 text-[11px] font-bold text-amber-500 px-2 py-0.5">知道了</button>
+                </div>
+            )}
+
+            {totalEntries === 0 && onChangeVisibility && (
+                <div className="bg-gradient-to-b from-white to-primary/5 rounded-3xl p-5 border border-primary/15 shadow-[0_8px_30px_-16px_rgba(15,23,42,0.14)] space-y-3">
+                    <div>
+                        <h3 className="text-sm font-bold text-slate-700">发给模型的模块</h3>
+                        <p className="text-[11px] text-slate-400 mt-0.5">可提前设置哪些门牌参与每轮发送，门牌生成后立即按此处生效。</p>
+                    </div>
+                    <div className="space-y-2">
+                        {PLATE_ROOMS.map(room => {
+                            const title = roomTitle(room);
+                            const isVisible = resolvedVisibility[room];
+                            return (
+                                <div key={room} className="flex items-center gap-3 bg-white/80 rounded-2xl px-3.5 py-2.5 border border-primary/10">
+                                    <div className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${isVisible ? 'bg-primary/10 text-primary' : 'bg-slate-100 text-slate-400'}`}>
+                                        {ROOM_ICON[room]}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="text-xs font-bold text-slate-700 truncate">{title}</div>
+                                        <div className="text-[10px] text-slate-400 truncate">{ROOM_HINT[room]}</div>
+                                    </div>
+                                    <div className="shrink-0 flex items-center gap-1.5">
+                                        <span className={`text-[10px] font-bold ${isVisible ? 'text-primary/70' : 'text-slate-400'}`}>
+                                            {isVisible ? '发给模型' : '已隐藏'}
+                                        </span>
+                                        <Switch
+                                            size="sm"
+                                            checked={isVisible}
+                                            onChange={next => handleToggleRoom(room, next)}
+                                            aria-label={`${title}发给模型`}
+                                        />
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
                 </div>
             )}
 
@@ -257,30 +316,50 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                 const plate = plates.get(room);
                 const entries = plate?.entries || [];
                 if (entries.length === 0 && totalEntries === 0) return null;
-                const title = room === 'user_room' && userName ? `关于${userName}` : PLATE_TITLES[room];
+                const title = roomTitle(room);
+                const isVisible = resolvedVisibility[room];
                 return (
                     <React.Fragment key={room}>
                         {roomIdx > 0 && totalEntries > 0 && <SectionDivider />}
-                        <div className="bg-gradient-to-b from-white to-primary/5 rounded-3xl p-5 border border-primary/15 shadow-[0_8px_30px_-16px_rgba(15,23,42,0.14)]">
-                            {/* 区块头：圆形徽章 + 标题 + 容量 */}
+                        <div className={`bg-gradient-to-b from-white rounded-3xl p-5 border shadow-[0_8px_30px_-16px_rgba(15,23,42,0.14)] transition-colors ${isVisible ? 'to-primary/5 border-primary/15' : 'to-slate-50/90 border-slate-200/80'}`}>
+                            {/* 区块头：圆形徽章 + 标题 + 容量 + 发送开关 */}
                             <div className="flex items-center gap-3 mb-1">
-                                <div className="shrink-0 w-11 h-11 rounded-full bg-gradient-to-br from-primary/10 to-primary/15 border border-white shadow-inner flex items-center justify-center text-primary">
+                                <div className={`shrink-0 w-11 h-11 rounded-full border border-white shadow-inner flex items-center justify-center transition-colors ${isVisible ? 'bg-gradient-to-br from-primary/10 to-primary/15 text-primary' : 'bg-slate-100 text-slate-400'}`}>
                                     {ROOM_ICON[room]}
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                    <h3 className="text-[15px] font-bold text-slate-700 flex items-center gap-1.5">
-                                        {title}
-                                        <Sparkle size={11} weight="fill" className="text-primary/50" />
+                                    <h3 className={`text-[15px] font-bold flex items-center gap-1.5 ${isVisible ? 'text-slate-700' : 'text-slate-500'}`}>
+                                        <span className="truncate">{title}</span>
+                                        {isVisible && <Sparkle size={11} weight="fill" className="shrink-0 text-primary/50" />}
+                                        <span className="shrink-0 text-[11px] font-bold text-primary/50">{entries.length}/{PLATE_ENTRY_CAPS[room]}</span>
                                     </h3>
                                     <p className="text-[10px] text-slate-400 truncate">{ROOM_HINT[room]}</p>
                                 </div>
-                                <span className="shrink-0 text-[11px] font-bold text-primary/50">{entries.length}/{PLATE_ENTRY_CAPS[room]}</span>
+                                {onChangeVisibility && (
+                                    <div className="shrink-0 flex items-center gap-1.5">
+                                        <span className={`text-[10px] font-bold whitespace-nowrap ${isVisible ? 'text-primary/70' : 'text-slate-400'}`}>
+                                            {isVisible ? '发给模型' : '已隐藏'}
+                                        </span>
+                                        <Switch
+                                            size="sm"
+                                            checked={isVisible}
+                                            onChange={next => handleToggleRoom(room, next)}
+                                            aria-label={`${title}发给模型`}
+                                        />
+                                    </div>
+                                )}
                             </div>
+
+                            {onChangeVisibility && !isVisible && (
+                                <div className="mt-2.5 text-[11px] text-slate-500 bg-slate-100/80 border border-slate-200/70 rounded-xl px-3 py-1.5">
+                                    已关闭发送 · 条目保留在此，不会发给模型
+                                </div>
+                            )}
 
                             {entries.length === 0 ? (
                                 <p className="text-xs text-slate-300 italic mt-3 ml-1">暂无条目</p>
                             ) : (
-                                <ul className="space-y-2.5 mt-4">
+                                <ul className={`space-y-2.5 mt-4 transition-opacity ${isVisible ? '' : 'opacity-65'}`}>
                                     {entries.map((e: PlateEntry) => (
                                         <li key={e.id} className="bg-white/80 rounded-2xl border border-primary/15 shadow-sm">
                                             {editing?.room === room && editing.entryId === e.id ? (

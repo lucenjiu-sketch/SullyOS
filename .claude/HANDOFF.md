@@ -250,6 +250,26 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## ✅ 底色认知（房间门牌）分模块发送开关：已做完并合入 master 上线（2026-12-21）
+
+**经久确认直接合入 `master` 并推送上线（便于在 App 内直接测）；分支 `model_background_color_filter` 留着没删，她没说要删。**
+
+### 她拍板的要点
+- **1. B（仅放门牌页）**：开关只放在 **神经链接 → 角色 →「门牌」页**（不在私聊设置重复放）；4 块门牌（「关于{用户名}」「我是谁」「我们之间」「我的领域」）各自独立开关，按角色分别记住，默认全开兼容旧数据与旧备份；关掉仅隐藏不发给模型、不删条目、不影响封盒/消化后台整理；门牌全空时顶部也提供 4 项开关可预先配置。
+- **2. A（特殊入口同步受控）**：除所有经 `injectMemoryPalace` 的对话与功能（私聊/见面/通话/群聊/3D 家园/共读室/协同/主动消息 2.0 等）及「角色统计」外，**彼方 SAR 异界推演**（读 `bedroom`）与 **3D 小屋非语言陪伴倾向**（读 `user_room` + `bedroom`）也同步受这 4 个开关约束。
+- **备份与分享**：存于 `CharacterProfile.roomPlateInjectionVisibility`（无新 localStorage 键），整机/文字备份自动保留，分享角色卡时自动剥离（`CARD_STRIPPED_FIELDS`）；改开关经 `updateCharacter` 自动标脏主动消息 2.0 云端快照，且已纳入 `palaceRecallInputKey` 防旧召回复用。
+
+### 改动清单（关键词 `roomPlateInjectionVisibility` / `resolveRoomPlateVisibility` 可 grep）
+- **全新文件（上游零冲突）**：`utils/memoryPalace/roomPlateVisibility.ts`、`utils/memoryPalace/roomPlateVisibility.test.ts`
+- **既有文件接线点**：
+  - `types.ts`、`utils/characterCard.ts`、`utils/sullyHelpSettings.ts`
+  - `utils/memoryPalace/roomPlates.ts`、`utils/memoryPalace/pipeline.ts`、`utils/memoryPalace/smartContext.ts`、`utils/memoryPalace/index.ts`
+  - `utils/vrWorld/sarSimulation.ts`、`utils/homeCompanionPolicy.ts`、`utils/homeCompanionPolicy.test.ts`
+  - `components/character/RoomPlatePanel.tsx`、`components/character/CharacterStatsPanel.tsx`、`apps/Character.tsx`
+- **验证**：`roomPlateVisibility` / `roomPlates` / `homeCompanionPolicy` / `sarSimulation` / `characterCard` / `characterStats` / `sullyHelpSettings` / `amsgFirePackRecall` / `amsgSmartContext` / `promptToggleBackupCompat` / `homeChatPipelineParity` 11 个测试文件 **117 passed**；`NODE_OPTIONS="--max-old-space-size=3072" vite build` 通过（`✓ built in 46.29s`，`Static cache: 53 shell files (6.6 MiB), 2107 versioned resources`）。
+
+---
+
 ## ✅ 上游同步（`c04f581a` → `6f4d314b`）：已完成（2026-12-20）
 
 **经久确认直接合入 `master` 并推送上线；分支 `merge_upstream_pet_desktop` 留着没删，她没说要删。**

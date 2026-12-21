@@ -23,6 +23,11 @@ import { readMaintenanceSettings } from './maintenanceMode';
 import type { MemoryNode, PlateRoom, RoomPlate } from './types';
 import { PLATE_ROOMS, PLATE_TITLES } from './types';
 import { MemoryNodeDB, RoomPlateDB, loadOrCreatePlate, mutatePlate } from './db';
+import {
+    getVisiblePlateRooms,
+    isRoomPlateVisibleToModel,
+    type RoomPlateInjectionVisibility,
+} from './roomPlateVisibility';
 import type { LightLLMConfig } from './pipeline';
 import { safeFetchJson } from '../safeApi';
 import {
@@ -588,12 +593,17 @@ export function markPlateBootstrapDone(charId: string): void {
  * 注入框架是设计核心：这些是 constraint（认知底色，防说错话），
  * 不是 topic（不要老念叨）——对应人脑"背景知识常在但低激活"的状态。
  */
-export function formatRoomPlatesSection(plates: RoomPlate[], userName?: string): string {
+export function formatRoomPlatesSection(
+    plates: RoomPlate[],
+    userName?: string,
+    visibility?: RoomPlateInjectionVisibility | null,
+): string {
     const userLabel = userName || '用户';
     const byRoom = new Map(plates.map(p => [p.room, p]));
     const sections: string[] = [];
 
     for (const room of PLATE_ROOMS) {
+        if (!isRoomPlateVisibleToModel(room, visibility)) continue;
         const plate = byRoom.get(room);
         if (!plate || plate.entries.length === 0) continue;
         const title = room === 'user_room' ? `关于${userLabel}` : PLATE_TITLES[room];
@@ -614,10 +624,15 @@ ${sections.join('\n\n')}
 }
 
 /** 加载某角色的全部门牌并格式化（纯 IDB 读，不调 LLM，供 pipeline 每轮注入用） */
-export async function buildRoomPlatesInjection(charId: string, userName?: string): Promise<string> {
+export async function buildRoomPlatesInjection(
+    charId: string,
+    userName?: string,
+    visibility?: RoomPlateInjectionVisibility | null,
+): Promise<string> {
+    if (getVisiblePlateRooms(visibility).length === 0) return '';
     try {
         const plates = await RoomPlateDB.getByCharId(charId);
-        return formatRoomPlatesSection(plates, userName);
+        return formatRoomPlatesSection(plates, userName, visibility);
     } catch (e: any) {
         console.warn(`🚪 [RoomPlate] 加载门牌失败: ${e?.message || e}`);
         return '';

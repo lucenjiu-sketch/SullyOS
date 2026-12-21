@@ -4,6 +4,7 @@ import { findSARPendingReply, isSARDeletedReply, replaceSARSimulationReply, reso
 import { DB } from '../db';
 import { RoomPlateDB } from '../memoryPalace/db';
 import { formatRoomPlatesSection } from '../memoryPalace/roomPlates';
+import { isRoomPlateVisibleToModel } from '../memoryPalace/roomPlateVisibility';
 import { safeFetchJson } from '../safeApi';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { getSARModuleById, readSARGachaState, type SARModuleDefinition } from './sarGacha';
@@ -606,7 +607,9 @@ export const buildSARLongTermContext = (
     _legacyWorldbookQuery = '',
     includeRealityUserProfile = true,
 ) => {
-    const roomPlate = char.memoryPalaceEnabled ? char.roomPlatesInjection?.trim() : '';
+    const roomPlate = char.memoryPalaceEnabled && isRoomPlateVisibleToModel('bedroom', char.roomPlateInjectionVisibility)
+        ? char.roomPlatesInjection?.trim()
+        : '';
     return `【SAR 异界角色底稿】
 角色名：${char.name}
 用户备注：${char.description?.trim() || '无'}
@@ -631,11 +634,11 @@ async function prepareSARDoorplateContext(
     includeRealityUserProfile: boolean,
 ) {
     let freshRoomPlate = '';
-    if (char.memoryPalaceEnabled) {
+    if (char.memoryPalaceEnabled && isRoomPlateVisibleToModel('bedroom', char.roomPlateInjectionVisibility)) {
         try {
             const relationshipPlate = await RoomPlateDB.get(char.id, 'bedroom');
             freshRoomPlate = relationshipPlate
-                ? formatRoomPlatesSection([relationshipPlate], userProfile.name)
+                ? formatRoomPlatesSection([relationshipPlate], userProfile.name, char.roomPlateInjectionVisibility)
                 : '';
         } catch { /* 门牌不可用时宁可不给关系背景，也不回退到完整记忆上下文。 */ }
     }

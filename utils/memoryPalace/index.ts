@@ -200,6 +200,11 @@ export {
     isPlateBootstrapDone, markPlateBootstrapDone,
     getBootstrapResume, setBootstrapResume, clearBootstrapResume,
 } from './roomPlates';
+export {
+    isRoomPlateVisibleToModel, resolveRoomPlateVisibility,
+    getVisiblePlateRooms, filterVisibleRoomPlates, toggleRoomPlateVisibility,
+} from './roomPlateVisibility';
+export type { RoomPlateInjectionVisibility, ResolvedRoomPlateVisibility } from './roomPlateVisibility';
 
 // 一键清空（本地 + 云端）
 export { wipeAllMemoryPalace } from './wipe';
