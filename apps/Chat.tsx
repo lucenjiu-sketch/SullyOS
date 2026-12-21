@@ -109,6 +109,7 @@ import ChatModals from '../components/chat/ChatModals';
 import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal';
 import type { ChatCleanupPlan } from '../utils/chatHistoryCleanup';
 import Modal from '../components/os/Modal';
+import DeviceActionsPanel from '../components/realityBridge/DeviceActionsPanel';
 import MemoryContextSelfCheck from '../components/chat/MemoryContextSelfCheck';
 import ActiveMsg2SettingsModal from '../components/chat/ActiveMsg2SettingsModal';
 import AwayMessageSettingsModal from '../components/chat/AwayMessageSettingsModal';
@@ -2238,6 +2239,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const [recordManagerOpen, setRecordManagerOpen] = useState(false);
+    const [deviceActionsOpen, setDeviceActionsOpen] = useState(false);
     const [searchModalOpen, setSearchModalOpen] = useState(false);
     const handlePanelAction = (type: string, payload?: any) => {
         // 只统计「打开某个面板 / 开关某个能力」这几个固定入口，名单写死在这里；
@@ -2254,6 +2256,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
         switch (type) {
             case 'export-chat': setShowPanel('none'); setRecordManagerOpen(true); break;
+            case 'device-actions': setShowPanel('none'); setDeviceActionsOpen(true); break;
             case 'collaboration': setShowPanel('none'); setCollaborationOpen(true); break;
             case 'memory-link': openCalibration(); break;
             case 'favorites': setShowPanel('none'); setFavoritesOpen(true); break;
@@ -4933,6 +4936,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 confirmText="关闭，发送原文" cancelText="保留卡片"
                 onConfirm={() => answerLinkCard(false)} onCancel={() => answerLinkCard(true)} />
             {recordManagerOpen && char && <ChatRecordManager owner={{ id: char.id }} name={char.name} onClose={() => setRecordManagerOpen(false)} onImported={() => { void reloadMessages(visibleCountRef.current); }} />}
+            <Modal isOpen={deviceActionsOpen} title="手机现实动作" onClose={() => setDeviceActionsOpen(false)}>
+                <DeviceActionsPanel onToast={addToast} />
+            </Modal>
             {searchModalOpen && char && <ChatSearchModal charId={char.id} charName={chatCharacterDisplayName(char)} onClose={() => setSearchModalOpen(false)} />}
             {confirmDialog}
             {showSelfHarmNotice && <SelfHarmNoticeCard onClose={() => { dismissSelfHarmNotice(); setShowSelfHarmNotice(false); }} />}

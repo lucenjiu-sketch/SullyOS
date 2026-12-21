@@ -25,6 +25,7 @@ import { MusicCfg, loadMusicCfgStandalone, loadMusicPlaybackSnapshot, canAddSong
 import { packageHas } from './iosPackage';
 import { RealtimeContextManager, NotionManager, FeishuManager, defaultRealtimeConfig } from './realtimeContext';
 import { getBackgroundUserLocationContext, getUserLocationContext } from './userLocation';
+import { buildDeviceActionPromptSection, buildDevicePerceptionPromptLine } from './androidRealityBridge';
 import { isScheduleFeatureOn } from './scheduleFeature';
 import { VOICE_ACTING_GUIDE } from './minimaxTts';
 import { getFishVoiceActingGuide } from './fishAudioTts';
@@ -704,6 +705,10 @@ ${groupLogStr}\n`;
         // Local weather rendering already embeds it beside weather. Instant chat's
         // weather arrives from the worker, so keep this per-turn text in Live Context.
         if (timelyByWorker || (!config.weatherEnabled && !config.newsEnabled) || !realtimeText) volatileState += userLocationText;
+        if (!forFirePack && promptOptions?.scene === 'chat.private') {
+            const deviceStateLine = buildDevicePerceptionPromptLine();
+            if (deviceStateLine) volatileState += `\n${deviceStateLine}\n`;
+        }
 
         // 日程已由 ContextBuilder 实时块统一注入；这里的 schedule 仅供音乐氛围使用。
 
@@ -1190,6 +1195,14 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
             const imgGenPrompt = buildImageGenChatPrompt(getActiveImageGenConfig());
             if (imgGenPrompt) {
                 baseSystemPrompt += `\n\n${imgGenPrompt}`;
+            }
+        }
+
+        // 安卓现实桥第一档：仅在私聊且处于新版糯米机并开启了对应小动作时注入单次 API 隐藏标签说明
+        if (!forFirePack && promptOptions?.scene === 'chat.private') {
+            const deviceActionPrompt = buildDeviceActionPromptSection();
+            if (deviceActionPrompt) {
+                baseSystemPrompt += `\n\n${deviceActionPrompt}`;
             }
         }
 

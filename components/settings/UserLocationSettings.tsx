@@ -10,7 +10,7 @@ import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import { getUserLocationPreview } from '../../utils/userLocation';
 import { MAX_PRIVACY_REGIONS, type UserLocationConfig, type UserPrivacyRegion } from '../../utils/userLocationPrivacy';
 
-export const awarenessSections = {"holidays":"节假日","weather":"天气","news":"新闻与网页读取","notion":"Notion","feishu":"飞书","xhs":"小红书","orders":"点单服务"} as const;
+export const awarenessSections = {"holidays":"节假日","weather":"天气","phoneState":"手机状态","news":"新闻与网页读取","notion":"Notion","feishu":"飞书","xhs":"小红书","orders":"点单服务"} as const;
 export type UserLocationSettingsPage = keyof typeof awarenessSections | 'calls' | 'characters' | 'main' | 'location' | 'regions' | 'amap' | 'geoapify' | 'about';
 export const USER_LOCATION_PAGE_TITLES: Record<UserLocationSettingsPage, string> = {
     ...awarenessSections, calls: '感知调用详细设定', characters: '定位可见角色', main: '实时感知配置', location: '真实定位', regions: '隐藏地点', amap: '高德 API', geoapify: '全球街道 · Geoapify', about: '定位说明',

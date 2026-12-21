@@ -4,6 +4,7 @@ import { SULLY_HELP_COMMAND, SULLY_HELP_PREVIEW } from './sullyHelpCommand';
 import {extractFriendFeedReplyTags} from './friendFeedReplyFormat';
 import { stripColoredTextTags } from './coloredText';
 import { stripSvgBlocks } from './svgPrompt';
+import { stripDeviceActionTags } from './androidRealityBridge';
 /**
  * 共享 sanitize 工具 — 零依赖纯字符串处理.
  *
@@ -396,6 +397,7 @@ export function sanitizeForNotification(text: string): string {
   // 3. HTML / SVG 块替换 — 内部 markdown/tag 不应被处理
   result = replaceHtmlBlocks(result);
   result = stripSvgBlocks(result, '[SVG 矢量图]');
+  result = stripDeviceActionTags(result);
   // 4. 反向 emoji tag 先于正向 SEND_EMOJI (反向可能也走 SEND_EMOJI 重写, 但这里直接转最终展示)
   result = replaceEmojiReverseTag(result);
   result = replaceSendEmoji(result);
@@ -669,6 +671,7 @@ function sanitizeTextForBanner(text: string): string {
   let result = text;
   result = replaceHtmlBlocks(result);            // [html]...[/html] → [HTML 卡片]
   result = stripSvgBlocks(result, '[SVG 矢量图]'); // ```svg / <svg>...</svg> → [SVG 矢量图]
+  result = stripDeviceActionTags(result);
   result = replaceTranslationForBanner(result);  // <翻译>...</翻译> → 原文
   result = replaceVoiceForBanner(result);        // <语音>...</语音> → 内部文字
   result = stripQuotes(result);                  // 引用 / 回复 → ''

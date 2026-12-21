@@ -8,6 +8,8 @@ import ScheduleCard from '../schedule/ScheduleCard';
 import EmotionSettingsPanel from './EmotionSettingsPanel';
 import ChatInputSettings from './ChatInputSettings';
 import ChatSettingsSection from './ChatSettingsSection';
+import DeviceActionsPanel from '../realityBridge/DeviceActionsPanel';
+import { hasAndroidPetShell } from '../../utils/androidRealityBridge';
 import TranslationStylePicker from './TranslationStylePicker';
 import TransferAmountInput from './TransferAmountInput';
 import { DEFAULT_SUBTITLE_SETTINGS, isSelfTranslationStyle, isSubtitleTranslationStyle, type ChatTranslationStyle, type ChatTranslationMode, type ChatSubtitleSettings } from '../../utils/chatTranslationStyle';
@@ -807,6 +809,13 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             )}
                         </div>
                     </ChatSettingsSection>
+                    {hasAndroidPetShell() && (
+                        <ChatSettingsSection title="手机现实动作" summary="手电筒、音量与闹钟倒计时">
+                            <div className="pt-2 border-t border-slate-100">
+                                <DeviceActionsPanel compact />
+                            </div>
+                        </ChatSettingsSection>
+                    )}
                     <ChatSettingsSection title="聊天记录" summary="按范围清理或保留最近消息">
                         {onOpenHistoryCleanup && <div>
                             <button type="button" onClick={onOpenHistoryCleanup} className="w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-sm font-bold text-red-600">清理指定范围 / 保留最近 N 条</button>

@@ -24,6 +24,7 @@ import { findEmojiSuggestions } from '../../utils/emojiSuggestions';
 import { useEmojiThumbnailCache } from '../../utils/useEmojiThumbnailCache';
 import { useReducedBlur } from '../../utils/blurPolicy';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { hasAndroidPetShell } from '../../utils/androidRealityBridge';
 
 const EMOJI_PAGE_SIZE = 40;
 const ACTION_PAGE_SIZE = 8;
@@ -737,6 +738,17 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                     <Microphone aria-hidden className="w-6 h-6" weight="bold" />
                 </span>
                 <span className="text-xs font-bold">发语音</span>
+            </button>
+        );
+    }
+    if (showBuiltInActions && !compactHome && hasAndroidPetShell()) {
+        actionTiles.push(
+            <button key="device-actions" type="button" onClick={() => onPanelAction('device-actions')}
+                className={`flex flex-col items-center gap-2 active:scale-95 transition-transform ${acnh ? 'text-[#725d42]' : isDiscordStyle ? 'text-slate-200' : 'text-slate-600'}`}>
+                <span className={`w-14 h-14 rounded-2xl grid place-items-center shadow-sm border ${acnh ? 'bg-white/70 border-[#e6dab4] text-[#8f674a]' : isDiscordStyle ? 'bg-slate-800 text-emerald-300 border-emerald-400/20' : 'bg-emerald-50 text-emerald-600 border-emerald-100'}`}>
+                    <Lightning aria-hidden className="w-6 h-6" weight="bold" />
+                </span>
+                <span className="text-xs font-bold">手机动作</span>
             </button>
         );
     }

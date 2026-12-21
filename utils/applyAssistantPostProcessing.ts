@@ -4,6 +4,7 @@ import { stripDisabledMonthlyRecall } from './monthlyRecall';
 import { dialogueMaxTokens } from './characterApi';
 import { extractGeneratedImageSegments, hasGeneratedImageTag } from './imageGen';
 import { getActiveImageGenConfig, getActivePromptStyle } from './imageGenTypes';
+import { executeDeviceAction, extractDeviceActions, hasDeviceActionTag } from './androidRealityBridge';
 /**
  * applyAssistantPostProcessing — 抽自 hooks/useChatAI.ts 的 sendMessage 后处理管线
  *
@@ -1941,6 +1942,14 @@ export async function applyAssistantPostProcessing(
             aiContent = cleanedContent;
         }
 
+        // ─── Step 5.9: 安卓现实桥第一档（[[DEVICE_ACTION:...]]）剥离，仅实时私聊执行至多 1 个 ───
+        const extractedDeviceActions = hasDeviceActionTag(aiContent)
+            ? extractDeviceActions(aiContent)
+            : null;
+        if (extractedDeviceActions) {
+            aiContent = extractedDeviceActions.cleanedText;
+        }
+
         // ─── Step 6: 展示这一轮的正文 ───
         const sanitizedBody = ChatParser.sanitize(aiContent, { keepCitations: true })
             .replace(/\[\[INNER_STATE:\s*[\s\S]*?\]\]/g, '')
@@ -1957,6 +1966,17 @@ export async function applyAssistantPostProcessing(
             await replyStep(async () => renderAndPersist('嗯...', pendingThinkingChain));
         } else {
             setMessages(await replyStep(readRefreshTail));
+        }
+
+        if (!skipSecondPassLLM && extractedDeviceActions && extractedDeviceActions.actions.length > 0) {
+            const actionResult = executeDeviceAction(extractedDeviceActions.actions[0]);
+            await replyStep(async () => persistMessage({
+                charId: char.id,
+                role: 'system',
+                type: 'text',
+                content: `📱 ${actionResult.message}`,
+            }));
+            addToast(actionResult.message, actionResult.ok ? 'success' : 'error');
         }
     };
 

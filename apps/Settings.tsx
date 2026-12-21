@@ -53,6 +53,7 @@ import Switch from '../components/os/Switch';
 import Checkbox from '../components/os/Checkbox';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import UserHolidaySettings from '../components/settings/UserHolidaySettings';
+import PhoneStateAwarenessPanel from '../components/realityBridge/PhoneStateAwarenessPanel';
 import UserLocationSettings, { awarenessSections, USER_LOCATION_PAGE_TITLES, getUserLocationParentPage, type UserLocationSettingsPage } from '../components/settings/UserLocationSettings';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { ActiveMsgSettingsEntry, ActiveMsgSettingsPages, type AmsgSettingsPage } from '../components/settings/ActiveMsgSettings';
@@ -589,7 +590,7 @@ const McpServersCard: React.FC<{
 };
 
 const awarenessGroups = [
-  { label: '环境感知', pages: ['location', 'weather', 'holidays'] },
+  { label: '环境感知', pages: ['location', 'weather', 'holidays', 'phoneState'] },
   // iOS 包不带小红书（docs/ios-package.md）
   { label: '资讯动态', pages: packageHas('xiaohongshu') ? ['news', 'xhs'] as const : ['news'] as const },
   { label: '外部服务', pages: ['notion', 'feishu', 'orders'] },
@@ -3911,6 +3912,7 @@ const Settings: React.FC = () => {
               </nav>}
               <div className="realtime-card space-y-3">
               {rtUserLocationPage === 'holidays' && <UserHolidaySettings value={rtUserHolidays} onChange={setRtUserHolidays} />}
+              {rtUserLocationPage === 'phoneState' && <PhoneStateAwarenessPanel />}
               {!(rtUserLocationPage in awarenessSections) && <UserLocationSettings hideBack characters={characters} value={rtUserLocation} onChange={setRtUserLocation} onSave={handleSaveUserLocation} page={rtUserLocationPage} onNavigate={setRtUserLocationPage} onBusyChange={setRtUserLocationBusy} userName={userProfile.name} />}
               {rtUserLocationPage === 'weather' && <>
               {/* 天气配置 */}
