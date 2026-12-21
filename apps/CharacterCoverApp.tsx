@@ -126,7 +126,7 @@ const SECTION_CHIPS = ['[verse]', '[chorus]', '[bridge]', '[outro]'] as const;
 
 const CharacterCoverApp: React.FC = () => {
   const { closeApp, openApp, setActiveCharacterId, characters, activeCharacterId, apiConfig, songs, addToast } = useOS();
-  const { cfg: musicCfg, current: playingSong, playing, playSong, togglePlay } = useMusic();
+  const { cfg: musicCfg, current: playingSong, playing, progress, duration, playSong, togglePlay, seek, playbackRate, setPlaybackRate } = useMusic();
 
   // 基础状态
   const [tab, setTab] = useState<Tab>('cover');
@@ -1372,21 +1372,69 @@ const CharacterCoverApp: React.FC = () => {
         )}
       </main>
 
-      {/* 底部迷你播放条（当前正在播翻唱室曲目时显示） */}
+      {/* 底部播放条（进度条 + 倍速滑条，当前正在播翻唱室曲目时显示） */}
       {playingSong?.coverWorkId && (
-        <div className="shrink-0 px-4 py-2.5 pb-[max(10px,env(safe-area-inset-bottom))] bg-white border-t border-[#ece3f1] flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-[12px] font-bold text-[#342642] truncate">{playingSong.name}</div>
-            <div className="text-[10px] text-[#837294] truncate">{playingSong.artists} · 已接入全局播放器</div>
+        <div className="shrink-0 px-4 py-2.5 pb-[max(12px,env(safe-area-inset-bottom))] bg-white border-t border-[#ece3f1] space-y-2 shadow-[0_-4px_16px_rgba(74,52,83,0.06)]">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[12px] font-bold text-[#342642] truncate">{playingSong.name}</div>
+              <div className="text-[10px] text-[#837294] truncate">{playingSong.artists}</div>
+            </div>
+            <button
+              type="button"
+              onClick={togglePlay}
+              className="shrink-0 w-9 h-9 rounded-full bg-[#8d61b0] text-white flex items-center justify-center active:scale-95"
+              aria-label={playing ? '暂停' : '播放'}
+            >
+              {playing ? <Pause size={16} /> : <Play size={16} />}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={togglePlay}
-            className="shrink-0 w-9 h-9 rounded-full bg-[#8d61b0] text-white flex items-center justify-center"
-            aria-label={playing ? '暂停' : '播放'}
-          >
-            {playing ? <Pause size={16} /> : <Play size={16} />}
-          </button>
+
+          {/* 进度滑条 */}
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-mono text-[#837294] w-9 text-right shrink-0">
+              {formatDuration(progress) || '0:00'}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={1000}
+              value={duration > 0 ? Math.min(1000, Math.round((progress / duration) * 1000)) : 0}
+              onChange={(e) => seek(Number(e.target.value) / 1000)}
+              aria-label="播放进度"
+              className="flex-1 h-1.5 accent-[#8d61b0] cursor-pointer"
+            />
+            <span className="text-[10px] font-mono text-[#837294] w-9 shrink-0">
+              {formatDuration(duration) || '0:00'}
+            </span>
+          </div>
+
+          {/* 倍速滑条（0.75x ~ 1.50x，0.05x 精细微调） */}
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-medium text-[#6c5582] shrink-0">倍速</span>
+            <input
+              type="range"
+              min={0.75}
+              max={1.5}
+              step={0.05}
+              value={Math.max(0.75, Math.min(1.5, playbackRate))}
+              onChange={(e) => setPlaybackRate(Number(e.target.value))}
+              aria-label="播放倍速"
+              className="flex-1 h-1.5 accent-[#d46f99] cursor-pointer"
+            />
+            <span className="text-[11px] font-mono font-semibold text-[#5e3d79] w-11 text-right shrink-0">
+              {playbackRate.toFixed(2)}x
+            </span>
+            {Math.abs(playbackRate - 1) > 0.001 && (
+              <button
+                type="button"
+                onClick={() => setPlaybackRate(1)}
+                className="shrink-0 px-2 py-0.5 rounded-full bg-[#f4ecf9] text-[#6d488c] text-[10px] font-semibold"
+              >
+                1.0x
+              </button>
+            )}
+          </div>
         </div>
       )}
 

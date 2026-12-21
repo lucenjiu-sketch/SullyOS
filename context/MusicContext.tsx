@@ -436,6 +436,8 @@ interface MusicContextType {
   nextSong: () => void;
   prevSong: () => void;
   seek: (pct: number) => void;
+  playbackRate: number;
+  setPlaybackRate: (rate: number) => void;
 
   // 播放模式 & 喜欢
   playMode: PlayMode;
@@ -747,6 +749,25 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const cfgRef = useRef(cfg); cfgRef.current = cfg;
   const endedHandlerRef = useRef<() => void>(() => {});
   const playSeqRef = useRef(0);
+  const [playbackRate, setPlaybackRateState] = useState<number>(1);
+  const playbackRateRef = useRef<number>(1);
+
+  const applyAudioRate = useCallback((a: HTMLAudioElement | null, rate: number) => {
+    if (!a) return;
+    const clamped = Math.max(0.5, Math.min(2, Math.round(rate * 100) / 100));
+    const el = a as HTMLAudioElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean };
+    el.preservesPitch = true;
+    el.webkitPreservesPitch = true;
+    a.defaultPlaybackRate = clamped;
+    a.playbackRate = clamped;
+  }, []);
+
+  const setPlaybackRate = useCallback((rate: number) => {
+    const clamped = Math.max(0.5, Math.min(2, Math.round(rate * 100) / 100));
+    playbackRateRef.current = clamped;
+    setPlaybackRateState(clamped);
+    applyAudioRate(audioRef.current, clamped);
+  }, [applyAudioRate]);
 
   // 初始化 audio（仅 Provider 生命周期创建一次）
   useEffect(() => {
@@ -832,6 +853,13 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const prevSrc = a.src;
         if (prevSrc.startsWith('blob:')) URL.revokeObjectURL(prevSrc);
         a.src = URL.createObjectURL(blob);
+        if (song.coverWorkId) {
+          applyAudioRate(a, playbackRateRef.current);
+        } else if (playbackRateRef.current !== 1) {
+          playbackRateRef.current = 1;
+          setPlaybackRateState(1);
+          applyAudioRate(a, 1);
+        }
         a.play().catch(() => {});
 
         // ── 本地歌词时间分布 ──
@@ -921,6 +949,11 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const a = audioRef.current!;
       if (a.src.startsWith('blob:')) URL.revokeObjectURL(a.src);
       a.src = url.replace(/^http:\/\//i, 'https://');
+      if (playbackRateRef.current !== 1) {
+        playbackRateRef.current = 1;
+        setPlaybackRateState(1);
+        applyAudioRate(a, 1);
+      }
       a.play().catch(() => {});
       // 媒体会话（锁屏 / 通知栏）
       if ('mediaSession' in navigator) {
@@ -1177,7 +1210,7 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     playing, progress, duration, loadingSong,
     lyric, tlyric, activeLyricIdx,
     profile, profileLoading, setAccountViewOpen, likesStatus, retryAccount,
-    playSong, togglePlay, nextSong, prevSong, seek,
+    playSong, togglePlay, nextSong, prevSong, seek, playbackRate, setPlaybackRate,
     playMode, setPlayMode,
     liked, toggleLike,
     listeningTogetherWith, addListeningPartner, removeListeningPartner, clearListeningPartners,
