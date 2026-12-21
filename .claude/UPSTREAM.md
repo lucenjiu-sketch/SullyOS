@@ -39,12 +39,12 @@
 
 ## 二、自定义改动权威定位表（2026-12-21 源码校准）
 
-> 说明：以下清单经 2026-12-21 全仓源码检索校准，覆盖全部 **17 组现存自定义功能**（最近一次上游同步至 `6f4d314b`，2026-12-20）。
+> 说明：以下清单经 2026-12-21 全仓源码检索校准，覆盖全部 **18 组现存自定义功能**（最近一次上游同步至 `6f4d314b`，2026-12-20）。
 
 ### 组合定位关键词（Bash / Git Bash 示例）
 
 ```bash
-git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePatch|isSelfTranslationStyle|isExternalTranslationStyle|isSubtitleTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|NONE_STYLE_OPTION|companionshipAnchor|touchSpaceTranslate|TouchSpaceOverlay|pendingTouchStrokes|imageGenEnabled|GeneratedImageBubble|kaomojiStore|KaomojiPanel|xhsCardImages|XhsCardMedia|musicDiscoverHelpers|comment_share|NeteaseDiscoverPage|FloatingPetChatView|AndroidPetShellSection|buildFloatingPetOverlayUrl|exportBlobViaPetShell|floatingPetReplySync|stripColoredTextTags|parseColoredTextSegments|ChatSearchModal|ReadingRoom|reading_room|reading_card|buildApiResponseCapture|CaptureResponseView|WORKERS_CI_BRANCH|roomPlateInjectionVisibility|resolveRoomPlateVisibility|SvgCard|extractSvgBlocks|htmlModePromptStyle|svgModeEnabled|CharacterCover|character_cover|cover_share|coverWorkId|HAIMIAN_COVER_WORKER_SOURCE' -- '*.ts' '*.tsx'
+git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePatch|isSelfTranslationStyle|isExternalTranslationStyle|isSubtitleTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|NONE_STYLE_OPTION|companionshipAnchor|touchSpaceTranslate|TouchSpaceOverlay|pendingTouchStrokes|imageGenEnabled|GeneratedImageBubble|kaomojiStore|KaomojiPanel|xhsCardImages|XhsCardMedia|musicDiscoverHelpers|comment_share|NeteaseDiscoverPage|FloatingPetChatView|AndroidPetShellSection|buildFloatingPetOverlayUrl|exportBlobViaPetShell|floatingPetReplySync|stripColoredTextTags|parseColoredTextSegments|ChatSearchModal|ReadingRoom|reading_room|reading_card|buildApiResponseCapture|CaptureResponseView|WORKERS_CI_BRANCH|roomPlateInjectionVisibility|resolveRoomPlateVisibility|SvgCard|extractSvgBlocks|htmlModePromptStyle|svgModeEnabled|CharacterCover|character_cover|cover_share|coverWorkId|HAIMIAN_COVER_WORKER_SOURCE|androidRealityBridge|PhoneStateAwarenessPanel|DeviceActionsPanel|DEVICE_ACTION' -- '*.ts' '*.tsx'
 ```
 
 *(PowerShell 可用 `Select-String -Pattern` 对同一正则检索，详见 [ENVIRONMENT.md](./ENVIRONMENT.md)。)*
@@ -70,6 +70,7 @@ git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePat
 | 15 | **底色认知（房间门牌）分模块发送开关** | `utils/memoryPalace/roomPlateVisibility.ts`, `utils/memoryPalace/roomPlateVisibility.test.ts` | `types.ts`, `utils/characterCard.ts`, `utils/sullyHelpSettings.ts`, `utils/memoryPalace/{roomPlates,pipeline,smartContext,index}.ts`, `utils/vrWorld/sarSimulation.ts`, `utils/homeCompanionPolicy.ts`, `components/character/{RoomPlatePanel,CharacterStatsPanel}.tsx`, `apps/Character.tsx` | [memory-palace-enhancements.md](./modules/memory-palace-enhancements.md) |
 | 16 | **聊天与协同工作 SVG 渲染 + HTML 双套提示词** | `utils/svgPrompt.ts`, `utils/svgPrompt.test.ts`, `components/chat/SvgCard.tsx` | `types.ts`, `utils/characterCard.ts`, `utils/htmlPrompt.ts`, `utils/chatOutputStylePrompt.ts`, `utils/chatRequestPayload.ts`, `hooks/useChatAI.ts`, `utils/activeMsgClient.ts`, `utils/sullyHelpSettings.ts`, `utils/applyAssistantPostProcessing.ts`, `utils/groupChat/dispatch.ts`, `utils/chatTurnGeneration.ts`, `utils/chatRerollPrompt.ts`, `components/chat/{MessageItem,TurnRevisionPanel,renderChatText,ChatModals}.tsx`, `apps/Chat.tsx`, `utils/{chatPrompts,messageFormat,sanitize,chatSearch,chatTurnTranslation,ttsRouter}.ts`, `features/collaboration/{types,files,context,markdown}.ts`, `features/collaboration/CollaborationWindow.tsx` | [chat-enhancements.md](./modules/chat-enhancements.md#七聊天与协同工作-svg-矢量图渲染--html-双套提示词) |
 | 17 | **翻唱室（海绵音乐角色翻唱与原创演唱）** | `apps/CharacterCoverApp.tsx`, `features/characterCover/*`, `worker/haimian-cover-worker.js`, `utils/characterCover.test.ts` | `types.ts`, `constants.tsx`, `components/PhoneShell.tsx`, `components/os/acnhIcons.tsx`, `components/os/appPreload.ts`, `utils/safeAreaApps.ts`, `utils/safeAreaApps.test.ts`, `utils/blurPolicy.ts`, `utils/storageStats.ts`, `context/MusicContext.tsx`, `utils/messageFormat.ts`, `components/chat/MessageItem.tsx` | [character-cover.md](./modules/character-cover.md) |
+| 18 | **安卓现实桥第一档（电量网络感知 + 手电筒/音量/闹钟倒计时）** | `utils/androidRealityBridge.ts`, `utils/androidRealityBridge.test.ts`, `components/realityBridge/*` | `components/settings/UserLocationSettings.tsx`, `apps/Settings.tsx`, `components/chat/ChatInputArea.tsx`, `components/chat/ChatModals.tsx`, `apps/Chat.tsx`, `utils/chatPrompts.ts`, `utils/applyAssistantPostProcessing.ts`, `utils/sanitize.ts`, `utils/ttsRouter.ts` | [floating-pet-android.md](./modules/floating-pet-android.md) |
 
 ### 容易被单次搜索漏掉的隐蔽接线点（合并后必逐一核对）
 
@@ -95,7 +96,7 @@ git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePat
 ### 1. 平台与数据兼容核对
 - **Vercel Serverless Functions 上限（状态项，核实于 2026-12-21）**：`api/` 目录下实查为 **12 个 `.ts` 文件**（含自定义的 `api/imagegen/proxy.ts` 与 `api/novelai/generate.ts`），达到 Vercel Hobby 免费版 12 个函数上限。若上游在 `api/` 新增函数或后续要加接口，须先核实当前套餐额度与文件数，必要时复用现有端点。
 - **角色卡剥离字段（`utils/characterCard.ts` → `CARD_STRIPPED_FIELDS`）**：7 个 `rp*` 开关字段 + `imageGenEnabled` + `roomPlateInjectionVisibility` + `htmlModePromptStyle` + `svgModeEnabled` + `svgModeCustomPrompt` 必须保留在剥离名单内。
-- **备份兼容性**：确认 `BACKUP_FORMAT_VERSION` 与共读室独立库 `SullyOS_ReadingRoom` 读写钩子未被冲掉；自定义本机偏好（颜文字 `sullyos_kaomoji_v1`、触感偏好 `sullyos_touch_space_prefs`、悬浮桌宠偏好 `sullyos_floating_pet_*`、翻唱室配置 `sullyos_character_cover_*`）与独立曲库 `sully-character-cover` 保持不污染上游主备份清单。
+- **备份兼容性**：确认 `BACKUP_FORMAT_VERSION` 与共读室独立库 `SullyOS_ReadingRoom` 读写钩子未被冲掉；自定义本机偏好（颜文字 `sullyos_kaomoji_v1`、触感偏好 `sullyos_touch_space_prefs`、悬浮桌宠偏好 `sullyos_floating_pet_*`、翻唱室配置 `sullyos_character_cover_*`、安卓现实桥配置 `sullyos_android_reality_bridge_v1`）与独立曲库 `sully-character-cover` 保持不污染上游主备份清单。
 
 ### 2. 核心回归测试推荐范围
 ```bash
