@@ -59,6 +59,11 @@ import {
 } from '../features/characterCover/lyrics';
 import SetupGuidePanel from '../features/characterCover/SetupGuidePanel';
 import {
+  extractNeteaseSongIdFromText,
+  parseNeteaseShareHint,
+  pickBestNeteaseCandidate,
+} from '../features/characterCover/neteaseLink';
+import {
   buildCoverShareCardPayload,
   buildCoverWorkSong,
   clearPendingCoverJob,
@@ -216,7 +221,7 @@ const CharacterCoverApp: React.FC = () => {
         return;
       }
       const songObj = buildCoverWorkSong(work);
-      await playSong(songObj, [songObj]);
+      await playSong(songObj, { replaceQueue: [songObj], startIdx: 0 });
     },
     [playSong, playingSong, togglePlay],
   );
@@ -315,7 +320,7 @@ const CharacterCoverApp: React.FC = () => {
 
   // ── 选歌流程 ──
 
-  const applyImportedSong = (next: HaimianSong, rawLrc: string) => {
+  const applyImportedSong = (next: HaimianSong, rawLrc: string, lyricError?: string) => {
     const cleaned = cleanHaimianLyrics(rawLrc, { durationSec: next.durationSec });
     setRefSong(next);
     setCoverTitle(next.title || '角色翻唱');
@@ -326,7 +331,9 @@ const CharacterCoverApp: React.FC = () => {
     notes.unshift(
       cleaned.timedLineCount
         ? `已导入《${next.title || '歌曲'}》，并自动填好 ${cleaned.timedLineCount} 句带定位锚点的歌词。`
-        : `已导入《${next.title || '歌曲'}》，没拿到歌词，请手动粘贴歌词。`,
+        : lyricError
+          ? `已导入《${next.title || '歌曲'}》，但自动拉取网易云歌词失败（${lyricError}），可手动粘贴歌词。`
+          : `已导入《${next.title || '歌曲'}》，网易云暂未匹配到带时间歌词，请手动粘贴歌词。`,
     );
     if (next.durationSec > MAX_REFERENCE_SECONDS) {
       notes.push('这首歌超过 5 分钟，海绵容易改成重新作曲，建议换短一点的版本。');
@@ -341,8 +348,8 @@ const CharacterCoverApp: React.FC = () => {
     if (!kw || searching) return;
     setSearching(true);
     try {
-      const raw = await musicApi.search(musicCfg, kw, 12);
-      const list = raw?.result?.songs || [];
+      const raw = await musicApi.search(musicCfg, kw, 0);
+      const list = (raw?.result?.songs || []).slice(0, 15);
       const mapped: SearchResultItem[] = list.map((s: any) => ({
         id: Number(s.id),
         name: String(s.name || '未命名'),
@@ -371,9 +378,13 @@ const CharacterCoverApp: React.FC = () => {
     setImportingId(item.id);
     setCoverNote(`正在把《${item.name}》导入海绵…`);
     try {
+      let lyricError = '';
       const [imported, lyricRaw] = await Promise.all([
         importHaimianSongByLink(config, `https://music.163.com/song?id=${item.id}`),
-        musicApi.lyric(musicCfg, item.id).catch(() => null),
+        musicApi.lyric(musicCfg, item.id).catch((e: any) => {
+          lyricError = e?.message || '网络请求失败';
+          return null;
+        }),
       ]);
       const lrcText = String(lyricRaw?.lrc?.lyric || '');
       applyImportedSong(
@@ -384,6 +395,7 @@ const CharacterCoverApp: React.FC = () => {
           durationSec: imported.durationSec || item.durationMs / 1000,
         },
         lrcText,
+        lyricError,
       );
       addToast(`已导入《${item.name}》`, 'success');
     } catch (err) {
@@ -405,15 +417,57 @@ const CharacterCoverApp: React.FC = () => {
     setImporting(true);
     setCoverNote('正在通过链接导入歌曲到海绵…');
     try {
-      const imported = await importHaimianSongByLink(config, linkInput.trim());
-      // 若能抽出网易云歌曲 ID，顺手把歌词拉过来
+      const rawText = linkInput.trim();
+      const imported = await importHaimianSongByLink(config, rawText);
+      const hint = parseNeteaseShareHint(rawText);
+      const resolvedTitle = imported.title || hint.title;
+      let resolvedArtist = imported.artist || hint.artist;
       let lrcText = '';
-      const idMatch = linkInput.match(/[?&]id=(\d+)/);
-      if (idMatch?.[1]) {
-        const lyricRaw = await musicApi.lyric(musicCfg, Number(idMatch[1])).catch(() => null);
-        lrcText = String(lyricRaw?.lrc?.lyric || '');
+      let lyricError = '';
+
+      let songId = extractNeteaseSongIdFromText(rawText);
+      // 手机网易云分享出来的多是 163cn.tv 短链（链接里没有数字 ID），用歌名+歌手自动反查网易云拿歌词
+      if (!songId && resolvedTitle) {
+        setCoverNote(`已导入《${resolvedTitle}》，正在自动匹配网易云歌词…`);
+        try {
+          const searchKw = [resolvedTitle, resolvedArtist].filter(Boolean).join(' ');
+          const searchRaw = await musicApi.search(musicCfg, searchKw, 0);
+          const candidates: SearchResultItem[] = (searchRaw?.result?.songs || []).slice(0, 8).map((s: any) => ({
+            id: Number(s.id),
+            name: String(s.name || ''),
+            artists: Array.isArray(s.ar || s.artists)
+              ? (s.ar || s.artists).map((a: any) => a?.name).filter(Boolean).join(' / ')
+              : '',
+            durationMs: Number(s.dt || s.duration || 0),
+          }));
+          const best = pickBestNeteaseCandidate(candidates, {
+            title: resolvedTitle,
+            artist: resolvedArtist,
+            durationSec: imported.durationSec,
+          });
+          if (best) {
+            songId = best.id;
+            if (!resolvedArtist && best.artists) resolvedArtist = best.artists;
+          }
+        } catch (e: any) {
+          lyricError = e?.message || '网易云搜索失败';
+        }
       }
-      applyImportedSong(imported, lrcText);
+
+      if (songId) {
+        try {
+          const lyricRaw = await musicApi.lyric(musicCfg, songId);
+          lrcText = String(lyricRaw?.lrc?.lyric || '');
+        } catch (e: any) {
+          lyricError = e?.message || '歌词接口请求失败';
+        }
+      }
+
+      applyImportedSong(
+        { ...imported, title: resolvedTitle || imported.title, artist: resolvedArtist || imported.artist },
+        lrcText,
+        lyricError,
+      );
       addToast('链接导入成功', 'success');
     } catch (err) {
       const msg = formatHaimianError(err);

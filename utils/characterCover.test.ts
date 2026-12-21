@@ -28,6 +28,11 @@ import {
   saveCoverWork,
 } from '../features/characterCover/store';
 import { HAIMIAN_COVER_WORKER_SOURCE } from '../features/characterCover/workerSource';
+import {
+  extractNeteaseSongIdFromText,
+  parseNeteaseShareHint,
+  pickBestNeteaseCandidate,
+} from '../features/characterCover/neteaseLink';
 import { categoryOfDatabase } from './storageStats';
 import { normalizeMessageContent } from './messageFormat';
 import type { SongSheet } from '../types';
@@ -240,5 +245,23 @@ describe('characterCover store, Songwriting import, chat card, and storage stats
     expect(categoryOfDatabase('sully-character-cover')).toBe('music');
     expect(HAIMIAN_COVER_WORKER_SOURCE).toContain('sullyos-haimian-cover-worker');
     expect(HAIMIAN_COVER_WORKER_SOURCE).toContain('AWS4-HMAC-SHA256');
+  });
+
+  it('extracts Netease IDs, parses share hints, and picks closest candidate by title/artist/duration', () => {
+    expect(extractNeteaseSongIdFromText('https://music.163.com/#/song?id=186016&userid=1')).toBe(186016);
+    expect(extractNeteaseSongIdFromText('https://y.music.163.com/m/song/186016/')).toBe(186016);
+    expect(extractNeteaseSongIdFromText('分享周杰伦的单曲《晴天》https://163cn.tv/abc123 (@网易云音乐)')).toBeNull();
+    expect(parseNeteaseShareHint('分享周杰伦的单曲《晴天》https://163cn.tv/abc123 (@网易云音乐)')).toEqual({
+      artist: '周杰伦',
+      title: '晴天',
+    });
+    const best = pickBestNeteaseCandidate(
+      [
+        { id: 1, name: '晴天 (DJ版)', artists: '某翻唱', durationMs: 180_000 },
+        { id: 2, name: '晴天', artists: '周杰伦', durationMs: 269_000 },
+      ],
+      { title: '晴天', artist: '周杰伦', durationSec: 270 },
+    );
+    expect(best?.id).toBe(2);
   });
 });

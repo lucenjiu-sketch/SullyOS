@@ -192,13 +192,13 @@ const SetupGuidePanel: React.FC<Props> = ({ config, onChangeConfig, onClose, onT
             <li className="rounded-xl bg-[#faf7fc] border border-[#eee5f4] p-3">
               <div className="font-bold text-[#3d2d4d] mb-1">第 2 步：新建一个 Worker</div>
               在左侧菜单依次点：
-              <span className="font-semibold text-[#5f3d7a]">「Workers 和 Pages」→「创建」→「创建 Worker」</span>，起个名字（例如 <span className="font-mono">haimian-cover</span>），直接点页面右下角 <span className="font-semibold text-[#5f3d7a]">「部署」</span>。
+              <span className="font-semibold text-[#5f3d7a]">「Build → Compute → Workers &amp; Pages」</span>（中文界面为「构建 → 计算 → Workers 和 Pages」），再点蓝色按钮 <span className="font-semibold text-[#5f3d7a]">「Create」→「Create Worker」</span>（或 Start with Hello World），起个名字（例如 <span className="font-mono">haimian-cover</span>），点 <span className="font-semibold text-[#5f3d7a]">「Deploy（部署）」</span>。
             </li>
 
             <li className="rounded-xl bg-[#faf7fc] border border-[#eee5f4] p-3 space-y-2">
               <div className="font-bold text-[#3d2d4d]">第 3 步：粘贴翻唱室转发代码并部署</div>
               <div>
-                部署后点 <span className="font-semibold text-[#5f3d7a]">「编辑代码」</span>，先点下面这个蓝色/紫色按钮复制完整代码，再回到 Cloudflare 编辑器里<strong>全选删掉原有示例代码 → 粘贴 → 点右上角「部署」</strong>：
+                部署后点 <span className="font-semibold text-[#5f3d7a]">「Edit code（编辑代码）」</span>，先点下面这个紫色按钮复制完整代码，再回到 Cloudflare 编辑器里<strong>全选删掉原有示例代码 → 粘贴 → 点右上角「Deploy（部署）」</strong>：
               </div>
               <div className="flex flex-wrap gap-2 pt-0.5">
                 <button
