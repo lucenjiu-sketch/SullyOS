@@ -250,9 +250,9 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
-## 🧪 聊天与协同工作 SVG 矢量图渲染 + HTML 双套提示词：已基于最新 master 合齐，待久验收（2026-12-21）
+## ✅ 聊天与协同工作 SVG 矢量图渲染 + HTML 双套提示词：已合入 master 上线（2026-12-21）
 
-**当前分支 `render_svg_chat`（已合入最新 `origin/master` `1841a26f`，尚未合并进 `master`，等久验收点头后再处理合并/推送）。**
+**经久确认直接合入 `master` 并推送上线；分支 `render_svg_chat` 留着没删，她没说要删。**
 
 ### 她拍板的要点
 - **全端一起做**：私聊（顺手兼容群聊）+ 协同工作均可直接渲染模型画出的 SVG（识别 ```` ```svg ... ``` ````、含 `<svg>` 的 ```` ```xml ```` 以及独立多行 `<svg>...</svg>`；不抢 `[html]...[/html]` 内嵌的 SVG，也不误吞普通代码教程块）。
@@ -270,6 +270,7 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
   - `components/chat/MessageItem.tsx`、`components/chat/TurnRevisionPanel.tsx`、`components/chat/renderChatText.tsx`、`components/chat/ChatModals.tsx`、`apps/Chat.tsx`
   - `utils/chatPrompts.ts`、`utils/messageFormat.ts`、`utils/sanitize.ts`、`utils/chatSearch.ts`、`utils/chatTurnTranslation.ts`、`utils/ttsRouter.ts`
   - `features/collaboration/types.ts`、`features/collaboration/files.ts`、`features/collaboration/context.ts`、`features/collaboration/markdown.ts`、`features/collaboration/CollaborationWindow.tsx`
+- **验证**：合入最新 `origin/master`（`1841a26f`）后，17 个相关测试文件 **268 passed**（含 `svgPrompt`、`roomPlateVisibility`、`floatingPetChat`、协同、群聊、备份往返）；`NODE_OPTIONS="--max-old-space-size=3072" vite build` 通过（`✓ built in 44.92s`，`Static cache: 53 shell files (6.6 MiB), 2107 versioned resources`）。
 
 ---
 
