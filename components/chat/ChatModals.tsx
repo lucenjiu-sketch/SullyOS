@@ -126,8 +126,15 @@ interface ChatModalsProps {
     // HTML mode
     htmlModeEnabled?: boolean;
     onToggleHtmlMode?: () => void;
+    htmlModePromptStyle?: 'standard' | 'minimal';
+    onSetHtmlModePromptStyle?: (style: 'standard' | 'minimal') => void;
     htmlModeCustomPrompt?: string;
     setHtmlModeCustomPrompt?: (v: string) => void;
+    // SVG mode
+    svgModeEnabled?: boolean;
+    onToggleSvgMode?: () => void;
+    svgModeCustomPrompt?: string;
+    setSvgModeCustomPrompt?: (v: string) => void;
     // 角色扮演规范七开关 + 六项一键总开关（默认全开；见 utils/rpPromptToggles.ts）
     rpToggles?: RpPromptToggles;
     onToggleRpPrompt?: (key: keyof RpPromptToggles) => void;
@@ -298,7 +305,8 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     allCharacters = [], onSaveCategoryVisibility,
     translationEnabled, onToggleTranslation, translationExpanded, onSetTranslationMode, translationStyle = 'bubble', subtitleSettings = DEFAULT_SUBTITLE_SETTINGS, onSetSubtitleSettings, translateSourceLang, translateTargetLang, onSetTranslateSourceLang, onSetTranslateLang,
     appearanceFonts, appearanceFontId, xhsEnabled, onToggleXhs,
-    htmlModeEnabled, onToggleHtmlMode, htmlModeCustomPrompt, setHtmlModeCustomPrompt,
+    htmlModeEnabled, onToggleHtmlMode, htmlModePromptStyle = 'standard', onSetHtmlModePromptStyle, htmlModeCustomPrompt, setHtmlModeCustomPrompt,
+    svgModeEnabled, onToggleSvgMode, svgModeCustomPrompt, setSvgModeCustomPrompt,
     rpToggles = DEFAULT_RP_PROMPT_TOGGLES, onToggleRpPrompt, onToggleRpPromptBatch,
     chatVoiceEnabled, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
     imageGenEnabled, onToggleImageGen, imageGenGlobalEnabled,
@@ -720,7 +728,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             )}
                         </div>
                     </ChatSettingsSection>
-                    <ChatSettingsSection title="扩展功能" summary={packageHas('xiaohongshu') ? '小红书与 HTML 卡片' : 'HTML 卡片'}>
+                    <ChatSettingsSection title="扩展功能" summary={packageHas('xiaohongshu') ? '小红书、HTML 与 SVG' : 'HTML 与 SVG'}>
                         {/* XHS Toggle；iOS 包不带小红书（docs/ios-package.md） */}
                         {packageHas('xiaohongshu') && <div className="pt-2 border-t border-slate-100">
                             <SettingSwitchRow label="小红书" checked={xhsEnabled} onToggle={onToggleXhs} />
@@ -733,18 +741,68 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                         <div className="pt-2 border-t border-slate-100">
                             <SettingSwitchRow label="HTML 模块模式" checked={htmlModeEnabled} onToggle={onToggleHtmlMode} />
                             <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">
-                                开启后注入"用 [html]...[/html] 包裹的精美卡片"提示词，AI 会在合适场景输出邀请函 / 票据 / 通知等可视化模块。
+                                开启后注入用 [html]...[/html] 输出可视化卡片的提示词。可在「原版完整」与「精简格式」两套内置提示词之间切换，下方补充内容固定保留。
                             </p>
                             {htmlModeEnabled && (
+                                <div className="mt-3 space-y-3">
+                                    <div>
+                                        <label className="text-[10px] font-bold text-slate-400 mb-1.5 block">内置提示词版本</label>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => onSetHtmlModePromptStyle?.('standard')}
+                                                className={`rounded-2xl border px-3 py-2 text-left transition-all ${
+                                                    htmlModePromptStyle !== 'minimal'
+                                                        ? 'border-primary bg-primary/10 text-primary'
+                                                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                                                }`}
+                                            >
+                                                <div className="text-[12px] font-bold">原版完整</div>
+                                                <div className="mt-0.5 text-[10px] opacity-75">含场景与审美指导</div>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => onSetHtmlModePromptStyle?.('minimal')}
+                                                className={`rounded-2xl border px-3 py-2 text-left transition-all ${
+                                                    htmlModePromptStyle === 'minimal'
+                                                        ? 'border-primary bg-primary/10 text-primary'
+                                                        : 'border-slate-200 bg-slate-50 text-slate-600'
+                                                }`}
+                                            >
+                                                <div className="text-[12px] font-bold">精简格式</div>
+                                                <div className="mt-0.5 text-[10px] opacity-75">仅格式与渲染边界</div>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="text-[10px] font-bold text-slate-400 mb-1.5 block">自定义提示词补充（追加在当前所选内置提示词之后，切换版本时保留）</label>
+                                        <textarea
+                                            value={htmlModeCustomPrompt || ''}
+                                            onChange={e => setHtmlModeCustomPrompt?.(e.target.value)}
+                                            placeholder="比如：偏好暖色调 / 默认风格走 minimal 杂志感 / 票据类必须含二维码占位…"
+                                            className="w-full h-28 bg-slate-50 text-slate-800 placeholder:text-slate-400 rounded-2xl p-3 text-[12px] resize-none border border-slate-200 focus:outline-none focus:border-primary/40"
+                                        />
+                                        <p className="text-[10px] text-slate-400 mt-1">留空则只使用所选内置提示词。</p>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* SVG 矢量绘图提示 */}
+                        <div className="pt-2 border-t border-slate-100">
+                            <SettingSwitchRow label="SVG 绘图提示" checked={svgModeEnabled} onToggle={onToggleSvgMode} />
+                            <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">
+                                无论此开关是否开启，聊天里发出的 ```svg 或 &lt;svg&gt; 都会直接渲染成可放大、可保存的矢量图；开启后会向模型注入约 250 字的轻量格式规范，减少裁切与出错。
+                            </p>
+                            {svgModeEnabled && (
                                 <div className="mt-3">
-                                    <label className="text-[10px] font-bold text-slate-400 mb-1.5 block">自定义提示词补充（追加在内置提示词之后，不会覆盖）</label>
+                                    <label className="text-[10px] font-bold text-slate-400 mb-1.5 block">自定义画风 / 补充提示（追加在内置规范之后，留空则仅用默认规范）</label>
                                     <textarea
-                                        value={htmlModeCustomPrompt || ''}
-                                        onChange={e => setHtmlModeCustomPrompt?.(e.target.value)}
-                                        placeholder="比如：偏好暖色调 / 默认风格走 minimal 杂志感 / 票据类必须含二维码占位…"
-                                        className="w-full h-28 bg-slate-50 text-slate-800 placeholder:text-slate-400 rounded-2xl p-3 text-[12px] resize-none border border-slate-200 focus:outline-none focus:border-primary/40"
+                                        value={svgModeCustomPrompt || ''}
+                                        onChange={e => setSvgModeCustomPrompt?.(e.target.value)}
+                                        placeholder="比如：偏可爱简笔画风 / 配色柔和低饱和 / 优先画示意图和流程图…"
+                                        className="w-full h-24 bg-slate-50 text-slate-800 placeholder:text-slate-400 rounded-2xl p-3 text-[12px] resize-none border border-slate-200 focus:outline-none focus:border-primary/40"
                                     />
-                                    <p className="text-[10px] text-slate-400 mt-1">留空则只使用内置提示词。</p>
                                 </div>
                             )}
                         </div>

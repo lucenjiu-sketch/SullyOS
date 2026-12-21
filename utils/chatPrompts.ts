@@ -1483,16 +1483,23 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                         : `${timeStr}（这是你${whenPhrase}「${tMeta.activity || '某个时段'}」时真实在做的事，你自己当然记得——下面是当时的画面：）\n${beat}\n（注意：你**并不知道** ${uName} 看到过这一幕，别表现得像被人观察或偷看。这只是你自己那段时间的记忆，聊到相关话题时能自然对得上即可，不必主动提起。）`;
                 }
                 else if ((m.type as string) === 'html_card') {
-                    // html_card：上下文里只塞纯文字摘要，剥离掉所有 HTML，省 token、不污染 LLM 思考
+                    // html_card / svg_card：上下文里只塞纯文字摘要，剥离掉所有 HTML/SVG，省 token、不污染 LLM 思考
                     const meta: any = m.metadata || {};
-                    const preview = (typeof meta.htmlTextPreview === 'string' && meta.htmlTextPreview)
-                        ? meta.htmlTextPreview
-                        : (typeof m.content === 'string' ? m.content.replace(/^\[HTML卡片\]\s*/, '') : '');
                     const sender = m.role === 'user' ? '用户' : '你';
-                    // 注意：这行是「系统对已渲染卡片的占位描述」，刻意包成括注 + 系统记录口吻，
-                    // 避免 LLM 把它当成"发卡片的正确写法"照抄（会导致它输出字面占位句 + 纯文字正文，
-                    // 而不是真正的 [html]...[/html] 块）。配合 htmlPrompt 里的禁止照抄规则一起生效。
-                    content = `${timeStr}（系统记录：${sender}先前发送过一张 HTML 卡片，已在界面渲染；卡片文字摘要——${preview || '纯视觉卡片'}。这只是历史占位，请勿复述本行；要再发卡片必须用 [html]...[/html] 包裹真正的 HTML。）`;
+                    if (meta.cardKind === 'svg') {
+                        const preview = (typeof meta.svgTextPreview === 'string' && meta.svgTextPreview)
+                            ? meta.svgTextPreview
+                            : (typeof m.content === 'string' ? m.content.replace(/^\[SVG\s*矢量图\]\s*/, '') : '');
+                        content = `${timeStr}（系统记录：${sender}先前绘制了一张 SVG 矢量图，已在界面渲染；图形摘要——${preview || '矢量图形'}。这只是历史占位，请勿复述本行；要再画图必须用 \`\`\`svg ... \`\`\` 包裹完整的 <svg> 代码。）`;
+                    } else {
+                        const preview = (typeof meta.htmlTextPreview === 'string' && meta.htmlTextPreview)
+                            ? meta.htmlTextPreview
+                            : (typeof m.content === 'string' ? m.content.replace(/^\[HTML卡片\]\s*/, '') : '');
+                        // 注意：这行是「系统对已渲染卡片的占位描述」，刻意包成括注 + 系统记录口吻，
+                        // 避免 LLM 把它当成"发卡片的正确写法"照抄（会导致它输出字面占位句 + 纯文字正文，
+                        // 而不是真正的 [html]...[/html] 块）。配合 htmlPrompt 里的禁止照抄规则一起生效。
+                        content = `${timeStr}（系统记录：${sender}先前发送过一张 HTML 卡片，已在界面渲染；卡片文字摘要——${preview || '纯视觉卡片'}。这只是历史占位，请勿复述本行；要再发卡片必须用 [html]...[/html] 包裹真正的 HTML。）`;
+                    }
                 }
                 else if ((m.type as string) === 'mcd_card') {
                     const meta: any = m.metadata || {};

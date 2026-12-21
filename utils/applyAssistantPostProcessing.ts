@@ -45,6 +45,7 @@ import { selectOwnedPostsForReference } from './xhsOwnedPostReference';
 import { safeFetchJson } from './safeApi';
 import { isTruncatedCompletionAtOutputLimit } from './outputLimit';
 import { extractHtmlBlocks } from './htmlPrompt';
+import { extractSvgBlocks, hasCompleteSvgBlock } from './svgPrompt';
 import {
     AgenticToolCtx,
     parseDiaryDate,
@@ -1909,6 +1910,35 @@ export async function applyAssistantPostProcessing(
             // 降级成占位文本，跟锁屏横幅那边（utils/sanitize.ts 的 [HTML 卡片]）看到的一致。
             console.warn('[HTML] HTML 卡片没开，源码降级成占位文本', { charId: char.id });
             aiContent = aiContent.replace(/\[html\][\s\S]*?\[\/html\]/gi, '[HTML 卡片]').trim();
+        }
+
+        // ─── Step 5b: SVG 矢量图卡片（前端始终识别，不依赖提示词开关）───
+        if (hasCompleteSvgBlock(aiContent)) {
+            const { blocks, cleanedContent } = extractSvgBlocks(aiContent);
+            for (const blk of blocks) {
+                try {
+                    await replyStep(async () => persistMessage({
+                        charId: char.id,
+                        role: 'assistant',
+                        type: 'html_card',
+                        content: blk.textPreview ? `[SVG 矢量图] ${blk.textPreview}` : '[SVG 矢量图]',
+                        metadata: mergeAssistantMeta({
+                            cardKind: 'svg',
+                            svgSource: blk.svg,
+                            svgTextPreview: blk.textPreview,
+                            htmlSource: blk.svg,
+                            htmlTextPreview: blk.textPreview,
+                            ...(mcdInheritMeta || {}),
+                        }),
+                    } as any));
+                    setMessages(await replyStep(readRefreshTail));
+                    await replyStep(async () => new Promise(r => setTimeout(r, 260)));
+                } catch (e) {
+                    ctx.replyRun?.check();
+                    console.error('[SVG] 落库 svg_card 失败', e);
+                }
+            }
+            aiContent = cleanedContent;
         }
 
         // ─── Step 6: 展示这一轮的正文 ───

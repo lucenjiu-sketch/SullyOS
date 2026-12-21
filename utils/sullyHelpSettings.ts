@@ -250,7 +250,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
                 桌宠后发浅色: !legacyPet && pet.rearHairLight === true,
                 桌宠基础头皮: supportsHairBase(pet) && pet.hairBase !== false,
             } : {}),
-            私聊表情看图: !!char.stickerVision, 心象显示: !!char.showThinkingChain, 双语: translated ?? '未能读取', HTML卡片: !!char.htmlModeEnabled,
+            私聊表情看图: !!char.stickerVision, 心象显示: !!char.showThinkingChain, 双语: translated ?? '未能读取', HTML卡片: !!char.htmlModeEnabled, SVG绘图提示: !!char.svgModeEnabled,
             心象提示词范围: thinking?.scope === 'character' ? '仅当前角色' : '所有角色（共用）',
             心象提示词模式: thinking?.mode === 'replace' ? '替换默认提示词' : '追加',
             时间感知: char.timeAwarenessEnabled !== false, 主动消息角色开关: char.activeMsg2Config?.enabled === true,

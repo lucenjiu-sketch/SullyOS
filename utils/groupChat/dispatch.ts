@@ -15,6 +15,7 @@ import {
 } from './redpacket';
 import { normalizeAssistantEmojiFormatting } from '../assistantActionFormat';
 import { extractHtmlBlocks } from '../htmlPrompt';
+import { extractSvgBlocks, hasCompleteSvgBlock } from '../svgPrompt';
 import { resolveEmojiForSend } from '../applyAssistantPostProcessing';
 import { ChatParser } from '../chatParser';
 import { normalizeTranslationTags, normalizeVoiceTags } from '../sanitize';
@@ -178,6 +179,32 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
                 });
                 await refresh();
                 await wait(300);
+            }
+        }
+
+        // 1.6 SVG 矢量图卡片（群聊同样默认识别 ```svg 或独立 <svg>...</svg>）
+        if (hasCompleteSvgBlock(contentForText)) {
+            const { blocks, cleanedContent } = extractSvgBlocks(contentForText);
+            contentForText = cleanedContent;
+            for (const block of blocks) {
+                if (signal?.aborted) return;
+                await DB.saveMessage({
+                    charId: targetId,
+                    groupId,
+                    role: 'assistant',
+                    type: 'html_card',
+                    content: block.textPreview ? `[SVG 矢量图] ${block.textPreview}` : '[SVG 矢量图]',
+                    metadata: {
+                        cardKind: 'svg',
+                        svgSource: block.svg,
+                        svgTextPreview: block.textPreview,
+                        htmlSource: block.svg,
+                        htmlTextPreview: block.textPreview,
+                        ...takePsyche(targetId),
+                    },
+                });
+                await refresh();
+                await wait(260);
             }
         }
 

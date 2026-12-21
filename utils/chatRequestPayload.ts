@@ -22,6 +22,7 @@ import { ContextBuilder } from './context';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { palaceRecallInputKey, renderSmartContextGuidance, type PreparedPalaceRecall } from './memoryPalace/smartContext';
 import { BILINGUAL_TAIL_REMINDER, buildChatOutputStylePrompt } from './chatOutputStylePrompt';
+import type { HtmlPromptStyle } from './htmlPrompt';
 import { buildMcdMiniAppContextBlock } from './mcdToolBridge';
 import type { McdMiniAppSnapshot } from './mcdToolBridge';
 import { buildLuckinMiniAppContextBlock, buildLuckinChatSystemBlock } from './luckinToolBridge';
@@ -109,7 +110,8 @@ export interface BuildChatPayloadInput {
 
     // 模式开关
     translationConfig?: TranslationConfig | { enabled: boolean; sourceLang: string; targetLang: string };
-    htmlMode?: { enabled: boolean; customPrompt?: string };
+    htmlMode?: { enabled: boolean; customPrompt?: string; promptStyle?: HtmlPromptStyle };
+    svgMode?: { enabled: boolean; customPrompt?: string };
     thinkingChain?: ThinkingChainSettings;
     /** 可选识图 API：开启后先把图片持久化转写为 [图片：描述]，主模型只接收文字。 */
     visionApiConfig?: VisionApiConfig;
@@ -165,6 +167,7 @@ export interface BuildChatPayloadResult {
         luckinChatActive: boolean;
         mcpChatActive: boolean;
         htmlActive: boolean;
+        svgActive?: boolean;
         thinkingActive: boolean;
         sarModuleActive: boolean;
         promptBuildSkipped: boolean;
@@ -255,7 +258,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const {
         userProfile, groups, historyMsgs, contextLimit,
         realtimeConfig, innerState,
-        translationConfig, htmlMode, thinkingChain, mcdMiniSnap, luckinMiniSnap, luckinChat,
+        translationConfig, htmlMode, svgMode, thinkingChain, mcdMiniSnap, luckinMiniSnap, luckinChat,
     } = input;
     // 角色可见性必须在统一载荷层再次收口。UI 聊天、1.0 本地主动消息、2.0 推送、
     // 彼方/小小窝等调用方各自维护筛选很容易漏掉一条路径；一旦把全量表情传进来，
@@ -335,6 +338,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
                 luckinChatActive: false,
                 mcpChatActive: false,
                 htmlActive: false,
+                svgActive: false,
                 thinkingActive: false,
                 sarModuleActive: false,
                 promptBuildSkipped: true,
@@ -427,10 +431,10 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         : '';
     const sarEnvelopeActive = sarModulePlan?.requiresEnvelope === true;
 
-    const { prompt: outputStylePrompt, bilingualActive, htmlActive, thinkingActive } = buildChatOutputStylePrompt({
+    const { prompt: outputStylePrompt, bilingualActive, htmlActive, svgActive, thinkingActive } = buildChatOutputStylePrompt({
         charName: char.name,
         userName: userProfile?.name,
-        ...(!input.appPrompt ? { translationConfig, htmlMode, thinkingChain, sarEnvelopeActive } : {}),
+        ...(!input.appPrompt ? { translationConfig, htmlMode, svgMode, thinkingChain, sarEnvelopeActive } : {}),
     });
     systemPrompt += outputStylePrompt;
 
@@ -589,6 +593,6 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             trace: recallTrace,
             inputKey: palaceRecallInputKey(char, recentMsgsHint, userProfile?.name, input.recallQueryHint),
         },
-        flags: { bilingualActive, mcdActive, luckinActive, luckinChatActive, mcpChatActive, htmlActive, thinkingActive, sarModuleActive: !!sarModuleBlock, promptBuildSkipped: false },
+        flags: { bilingualActive, mcdActive, luckinActive, luckinChatActive, mcpChatActive, htmlActive, svgActive, thinkingActive, sarModuleActive: !!sarModuleBlock, promptBuildSkipped: false },
     };
 }

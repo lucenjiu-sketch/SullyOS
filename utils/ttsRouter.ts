@@ -25,6 +25,7 @@ import { cleanTextForTtsFish, fishS3DirectionsActive, resolveFishAudioApiKey, re
 import { resolveMiniMaxApiKey } from './minimaxApiKey';
 import { supportsElevenLabsAudioTags } from './elevenLabsModels';
 import { stripColoredTextTags } from './coloredText';
+import { stripSvgBlocks } from './svgPrompt';
 
 export type { TtsResult };
 
@@ -52,7 +53,7 @@ export async function synthesizeSpeechDetailed(
   options?: TtsSynthesisOptions,
 ): Promise<TtsResult> {
   assertTtsLanguageSupported(char, apiConfig, options?.languageBoost);
-  const cleanText = stripColoredTextTags(text);
+  const cleanText = stripSvgBlocks(stripColoredTextTags(text), '');
   const provider = resolveTtsProvider(apiConfig);
   if (provider === 'fishaudio') {
     return synthesizeSpeechFishDetailed(cleanText, char, apiConfig, options);
@@ -99,7 +100,7 @@ export const canSynthesizeSpeech = (char: CharacterProfile, apiConfig: APIConfig
 
 /** 按服务商清洗待朗读文本，调用方不应再自己猜哪种标签该保留。 */
 export const cleanTextForTtsProvider = (text: string, apiConfig: APIConfig): string => {
-  const plainText = stripColoredTextTags(text);
+  const plainText = stripSvgBlocks(stripColoredTextTags(text), '');
   const provider = resolveTtsProvider(apiConfig);
   if (provider === 'fishaudio') return cleanTextForTtsFish(plainText, fishS3DirectionsActive(apiConfig));
   if (provider === 'elevenlabs') return cleanTextForTtsElevenLabs(plainText, resolveElevenLabsModel(apiConfig));

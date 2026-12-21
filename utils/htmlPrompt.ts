@@ -81,11 +81,27 @@ const BUILTIN_HTML_PROMPT = `
 那要不？😳
 `;
 
-export function buildHtmlPrompt(custom?: string): string {
+export type HtmlPromptStyle = 'standard' | 'minimal';
+
+export const MINIMAL_HTML_PROMPT = `
+# HTML 模块格式规范
+
+你可以用 HTML 输出可视化卡片或排版模块。需要输出时，遵守以下格式与渲染边界：
+
+1. **包裹格式**：用 \`[html]\` 和 \`[/html]\` 包裹一个完整、单一的根区块（如 \`<div>...</div>\`），标签内不要写解释文字；正文和卡片可同轮混发。历史记录里的 \`（系统记录：…发送过一张 HTML 卡片…）\` 或 \`[HTML卡片]\` 仅为占位描述，**不要照抄**，发新卡必须写完整 \`[html]...[/html]\`。
+2. **尺寸与边框**：总宽度不超过 \`270px\`（最外层写 \`style="width:270px;"\` 或更小）；高度会自动自适应，不要写固定高度加内部滚动条（\`overflow:auto/scroll\`），也不要给最外层元素加 \`box-shadow\` 或外发光（会被容器裁成假边框）。
+3. **自包含与安全**：样式使用内联 \`style\` 或局部 \`<style>\`；不要使用 \`<script>\`、\`on*\` 事件属性或外部 CDN/字体链接。
+4. **纯 CSS 交互（可选）**：如用 \`checkbox/radio + :checked\` 做展开/切换，可点击的 \`<label>/<input>\` 需置于顶层，纯装饰覆盖层加 \`pointer-events:none\` 避免挡住点击。
+
+格式示例：\`[html]<div style="width:260px;padding:16px;border-radius:12px;background:#f8fafc;">内容</div>[/html]\`
+`.trim();
+
+export function buildHtmlPrompt(custom?: string, style: HtmlPromptStyle = 'standard'): string {
+  const base = style === 'minimal' ? MINIMAL_HTML_PROMPT : BUILTIN_HTML_PROMPT;
   const c = (custom || '').trim();
-  if (!c) return BUILTIN_HTML_PROMPT;
-  // 自定义内容是**追加**而不是覆盖
-  return `${BUILTIN_HTML_PROMPT}\n\n## 用户自定义补充\n\n${c}\n`;
+  if (!c) return base;
+  // 自定义内容是**追加**而不是覆盖，在原版与精简版之间切换时保持不变
+  return `${base}\n\n## 用户自定义补充\n\n${c}\n`;
 }
 
 const HTML_BLOCK_RE = /\[html\]([\s\S]*?)\[\/html\]/gi;

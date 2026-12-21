@@ -1353,7 +1353,15 @@ export const buildFirePack = async (
     charName: char.name,
     userName: userProfile.name,
     translationConfig: readChatTranslationConfig(char.id),
-    htmlMode: { enabled: !!char.htmlModeEnabled, customPrompt: char.htmlModeCustomPrompt },
+    htmlMode: {
+      enabled: !!char.htmlModeEnabled,
+      customPrompt: char.htmlModeCustomPrompt,
+      promptStyle: char.htmlModePromptStyle,
+    },
+    svgMode: {
+      enabled: !!char.svgModeEnabled,
+      customPrompt: char.svgModeCustomPrompt,
+    },
     thinkingChain: getThinkingChainSettings(char, userProfile),
   });
   const recentTranscript = historyMessages

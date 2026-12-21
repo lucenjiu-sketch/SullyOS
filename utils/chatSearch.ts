@@ -1,5 +1,6 @@
 import { openDB } from './db';
 import { stripColoredTextTags } from './coloredText';
+import { stripSvgBlocks } from './svgPrompt';
 import type { Message } from '../types';
 
 export type ChatSearchRoleFilter = 'all' | 'user' | 'assistant';
@@ -39,7 +40,7 @@ export function normalizeSearchDisplayText(message: Pick<Message, 'type' | 'cont
         return raw.trim() || '[转账]';
     }
 
-    return stripColoredTextTags(raw)
+    return stripSvgBlocks(stripColoredTextTags(raw), '[SVG 矢量图]')
         .replace(/\[\[SEND_EMOJI[:：]\s*([^\]]+?)\]\]/g, '[表情：$1]')
         .replace(/\[\[[^\]]*\]\]/g, '')
         .replace(/<\/?[语語]音[^>]*>/g, '')

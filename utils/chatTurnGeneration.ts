@@ -8,6 +8,7 @@ import { extractContent, extractJson, safeFetchJson } from './safeApi';
 import { isOutputLimitReason, readFinishReason } from './outputLimit';
 import { ChatParser } from './chatParser';
 import { extractHtmlBlocks } from './htmlPrompt';
+import { extractSvgBlocks, hasCompleteSvgBlock } from './svgPrompt';
 import { readAssistantThinking, splitInlineThinking } from './assistantThinking';
 import { normalizeAssistantActionFormatting } from './assistantActionFormat';
 import { buildReplySnapshotContent, resolveEmojiForSend } from './applyAssistantPostProcessing';
@@ -55,7 +56,25 @@ function renderDraft(raw: string, settings: Settings, users: Message[]): DraftBu
                 push({ type: 'emoji', content: emoji.url, metadata: { stickerName: emoji.name } });
                 continue;
             }
-            for (const chunk of ChatParser.chunkText(ChatParser.sanitize(part.content))) {
+            let textPart = part.content;
+            if (hasCompleteSvgBlock(textPart)) {
+                const extracted = extractSvgBlocks(textPart);
+                for (const blk of extracted.blocks) {
+                    push({
+                        type: 'html_card',
+                        content: blk.textPreview ? `[SVG 矢量图] ${blk.textPreview}` : '[SVG 矢量图]',
+                        metadata: {
+                            cardKind: 'svg',
+                            svgSource: blk.svg,
+                            svgTextPreview: blk.textPreview,
+                            htmlSource: blk.svg,
+                            htmlTextPreview: blk.textPreview,
+                        },
+                    });
+                }
+                textPart = extracted.cleanedContent;
+            }
+            for (const chunk of ChatParser.chunkText(ChatParser.sanitize(textPart))) {
                 if (ChatParser.hasDisplayContent(chunk)) push({ type: 'text', content: chunk });
             }
         }

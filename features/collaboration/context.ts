@@ -8,6 +8,7 @@ import { injectMemoryPalace } from '../../utils/memoryPalace/pipeline';
 import type { MemoryNode } from '../../utils/memoryPalace/types';
 import type { CollaborationContextMessage, CollaborationMakerKind, CollaborationMessage, CollaborationMode } from './types';
 import { getCollaborationMakerPrompt } from './makers';
+import { COLLABORATION_SVG_RULE } from '../../utils/svgPrompt';
 
 const COLLABORATION_PROTOCOL = `### 协同工作规则
 这是一个由用户主动打开的独立协同会话。你仍然是角色本人，但这间窗口以把事情可靠地做完为第一目标。
@@ -15,9 +16,9 @@ const COLLABORATION_PROTOCOL = `### 协同工作规则
 - 主动拆解、执行、检查并交付；只有缺少会改变结果的关键信息时才询问。
 - 保持你自己的语言习惯和判断，不要变成没有人格的客服，也不要为了演绎而拖延任务。
 - 可以阅读用户在本会话上传的文件和参考图片。PDF 会标明页数并提取全文；图片会以视觉输入或识图描述提供。不要假装读到了没有提供的内容。
-- 普通聊天正文默认使用 Markdown 排版，但这不代表只能生成 .md。用户选择或点名 Word、PDF、TXT、HTML、JSON、Markdown 时，必须按指定格式交付真正的文件。
+- 普通聊天正文默认使用 Markdown 排版，但这不代表只能生成 .md。用户选择或点名 Word、PDF、TXT、HTML、SVG、JSON、Markdown 时，必须按指定格式交付真正的文件。
 - 不能只说“我已经生成了文件”。需要交付文件时，在自然回复之后输出一个或多个 artifact 块，由前端真正制作文件。
-- artifact 块必须严格使用下面的形式，format 可选 txt、md、html、json、docx、pdf：
+- artifact 块必须严格使用下面的形式，format 可选 txt、md、html、svg、json、docx、pdf：
 
 \`\`\`artifact
 title: 文件名（不含扩展名）
@@ -26,6 +27,7 @@ format: docx
 这里放完整文件正文，可以使用 Markdown 排版。
 \`\`\`
 
+${COLLABORATION_SVG_RULE}
 - artifact 块之外的文字会作为你发给用户的聊天消息；不要向用户解释这个内部格式。
 - 这间窗口能真正渲染普通文字、Markdown、表情包、语音条、文件与可安装作品。不要输出这里没有实现的 ChatApp 动作：引用、戳一戳、转账、日历、定时消息、搜索、读写日记、HTML 聊天气泡或其它 [[ACTION:...]] / [[RECALL:...]] 指令。
 - 本窗口与其它协同窗口互不共享对话，也不会自动写回日常聊天或角色记忆。`;
@@ -207,9 +209,10 @@ export const buildLiveCollaborationChatContext = async ({
     recentMsgsHint: history.slice(-200),
     contextLimit: Math.max(1, history.length),
     realtimeConfig,
-    // Collaboration renders Markdown/files/installables rather than ChatApp's
-    // HTML bubble protocol. Keeping it enabled would expose raw [html] blocks.
+    // Collaboration renders Markdown/SVG/files/installables rather than ChatApp's
+    // HTML bubble protocol. Keeping them enabled would duplicate or expose raw blocks.
     htmlMode: { enabled: false },
+    svgMode: { enabled: false },
     stripImages: true,
     recallEntryPoint: 'collaboration',
     appPrompt: {

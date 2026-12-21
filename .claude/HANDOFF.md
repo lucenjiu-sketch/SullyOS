@@ -250,6 +250,29 @@ git config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
 ---
 
+## 🧪 聊天与协同工作 SVG 矢量图渲染 + HTML 双套提示词：开发中，待久验收（2026-12-21）
+
+**当前分支 `render_svg_chat`（尚未合并进 `master`，等久验收点头后再处理合并/推送）。**
+
+### 她拍板的要点
+- **全端一起做**：私聊（顺手兼容群聊）+ 协同工作均可直接渲染模型画出的 SVG（识别 ```` ```svg ... ``` ````、含 `<svg>` 的 ```` ```xml ```` 以及独立多行 `<svg>...</svg>`；不抢 `[html]...[/html]` 内嵌的 SVG，也不误吞普通代码教程块）。
+- **渲染常开 + 轻量提示词开关（方案 B）**：无论开关是否打开，前端都随时把 SVG 渲染成图；私聊「聊天设置 → 扩展功能」新增按角色记住的 **「SVG 绘图提示」开关（默认关）** 与自定义画风补充框（约 250 字轻量格式规范，无角色扮演束缚）。
+- **HTML 保留原版 + 新增精简格式版**：在「HTML 模块模式」开启后新增「原版完整 / 精简格式」二选一（默认保持原版完整，兼容旧角色）；下方「自定义提示词补充」固定保留、切换版本不丢。
+- **交互与导出**：隔离沙盒（严格 CSP 禁脚本与外链，兼容网页与糯米机安卓外壳）；点图全屏放大（`createPortal` 挂 `document.body`，切浅底/深底/透明格、缩放、看源码）、一键复制、导出高清 PNG 或原版 `.svg`（走 `shareOrDownloadBlob`）；私聊上下文折叠成省 token 摘要，协同工作保留完整源码方便反复改图，并新增 `.svg` 文件交付/上传格式。
+- **非气泡路径剥除**：通知横幅、云端分段器、聊天搜索、外部整轮翻译、TTS 朗读均自动折成 `[SVG 矢量图]` 或剥除源码；存储复用 `type: 'html_card'` + `metadata.cardKind = 'svg'`（零新增 `MessageType`，兼容旧备份与聊天白框美化）。
+
+### 改动清单（关键词 `SvgCard` / `extractSvgBlocks` / `htmlModePromptStyle` / `svgModeEnabled` 可 grep）
+- **全新文件（上游零冲突）**：`utils/svgPrompt.ts`、`utils/svgPrompt.test.ts`、`components/chat/SvgCard.tsx`
+- **既有文件接线点**：
+  - `types.ts`、`utils/characterCard.ts`（`htmlModePromptStyle` / `svgModeEnabled` / `svgModeCustomPrompt` 随个人备份保留、分享角色卡剥离）
+  - `utils/htmlPrompt.ts`、`utils/chatOutputStylePrompt.ts`、`utils/chatRequestPayload.ts`、`hooks/useChatAI.ts`、`utils/activeMsgClient.ts`、`utils/sullyHelpSettings.ts`
+  - `utils/applyAssistantPostProcessing.ts`、`utils/groupChat/dispatch.ts`、`utils/chatTurnGeneration.ts`、`utils/chatRerollPrompt.ts`
+  - `components/chat/MessageItem.tsx`、`components/chat/TurnRevisionPanel.tsx`、`components/chat/renderChatText.tsx`、`components/chat/ChatModals.tsx`、`apps/Chat.tsx`
+  - `utils/chatPrompts.ts`、`utils/messageFormat.ts`、`utils/sanitize.ts`、`utils/chatSearch.ts`、`utils/chatTurnTranslation.ts`、`utils/ttsRouter.ts`
+  - `features/collaboration/types.ts`、`features/collaboration/files.ts`、`features/collaboration/context.ts`、`features/collaboration/markdown.ts`、`features/collaboration/CollaborationWindow.tsx`
+
+---
+
 ## ✅ 私聊行内彩色字 + 实时信息使用指引/六项一键开关 + 顶栏聊天记录搜索：已做完（2026-12-18 ~ 12-19）
 
 **已合并进 `master`，久真机验过，线上生效。**

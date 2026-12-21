@@ -1,5 +1,7 @@
 import React from 'react';
 import { parseColoredTextSegments } from '../../utils/coloredText';
+import { hasCompleteSvgBlock, splitTextWithSvgBlocks } from '../../utils/svgPrompt';
+import SvgCard from './SvgCard';
 
 const ColoredTextSpan: React.FC<{ color: string; children: React.ReactNode }> = ({ color, children }) => {
     const setColorRef = React.useCallback(
@@ -75,7 +77,7 @@ const renderInline = (text: string, colorStack: (string | null)[] = []): React.R
 };
 
 // --- Enhanced Text Rendering (Markdown Lite) ---
-export const renderContent = (text: string) => {
+const renderMarkdownLiteText = (text: string, keyPrefix = '') => {
     // 1. Split by Code Blocks (triple backtick)
     const parts = text.split(/(```[\s\S]*?```)/g);
     return parts.map((part, index) => {
@@ -83,7 +85,7 @@ export const renderContent = (text: string) => {
         if (part.startsWith('```') && part.endsWith('```')) {
             const codeContent = part.replace(/^```\w*\n?/, '').replace(/```$/, '');
             return (
-                <pre key={index} className="bg-black/80 text-gray-100 p-3 rounded-lg text-xs font-mono overflow-x-auto my-2 whitespace-pre shadow-inner border border-white/10">
+                <pre key={`${keyPrefix}${index}`} className="bg-black/80 text-gray-100 p-3 rounded-lg text-xs font-mono overflow-x-auto my-2 whitespace-pre shadow-inner border border-white/10">
                     {codeContent}
                 </pre>
             );
@@ -99,7 +101,7 @@ export const renderContent = (text: string) => {
 
         // Render Regular Text (split by newlines for paragraph spacing)
         return cleanedPart.split('\n').map((line, lineIdx) => {
-            const key = `${index}-${lineIdx}`;
+            const key = `${keyPrefix}${index}-${lineIdx}`;
 
             // Quote Format "> text"
             if (line.trim().startsWith('>')) {
@@ -120,5 +122,22 @@ export const renderContent = (text: string) => {
 
             return <div key={key} className="min-h-[1.2em]">{renderInline(line, colorStack)}</div>;
         });
+    });
+};
+
+export const renderContent = (text: string) => {
+    if (!hasCompleteSvgBlock(text)) {
+        return renderMarkdownLiteText(text);
+    }
+    const segments = splitTextWithSvgBlocks(text);
+    return segments.map((seg, idx) => {
+        if (seg.kind === 'svg' && seg.svg) {
+            return (
+                <div key={`svg-${idx}`} className="my-1.5">
+                    <SvgCard svg={seg.svg} title={seg.textPreview || undefined} />
+                </div>
+            );
+        }
+        return <React.Fragment key={`txt-${idx}`}>{renderMarkdownLiteText(seg.text, `s${idx}-`)}</React.Fragment>;
     });
 };

@@ -30,7 +30,7 @@ export type CollaborationMakerKind =
   | 'worldbook'
   | 'custom-app';
 
-export type CollaborationArtifactFormat = 'txt' | 'md' | 'html' | 'json' | 'docx' | 'pdf';
+export type CollaborationArtifactFormat = 'txt' | 'md' | 'html' | 'svg' | 'json' | 'docx' | 'pdf';
 
 export interface CollaborationAttachment {
   id: string;

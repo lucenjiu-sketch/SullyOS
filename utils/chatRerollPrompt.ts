@@ -3,7 +3,12 @@ import type { DraftBubble } from './chatTurnRevision';
 
 export function describeRevisionBubble(row: DraftBubble): string {
     if (row.type === 'emoji') return `[[SEND_EMOJI: ${row.metadata?.stickerName || '表情包'}]]`;
-    if (row.type === 'html_card') return `[html]${row.metadata?.htmlSource ?? row.content}[/html]`;
+    if (row.type === 'html_card') {
+        if (row.metadata?.cardKind === 'svg' && row.metadata?.svgSource) {
+            return `\`\`\`svg\n${row.metadata.svgSource}\n\`\`\``;
+        }
+        return `[html]${row.metadata?.htmlSource ?? row.content}[/html]`;
+    }
     const parts = row.content.split(/\s*%%BILINGUAL%%\s*/);
     return parts.length === 2 ? `<翻译><原文>${parts[0]}</原文><译文>${parts[1]}</译文></翻译>` : row.content;
 }

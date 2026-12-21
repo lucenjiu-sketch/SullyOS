@@ -202,10 +202,16 @@ export function normalizeMessageContent(
         return `[系统] ${msg.content}`;
     }
 
-    // HTML 卡片：上下文 / 归档 / palace 都只看到剥离 HTML 后的纯文字摘要，
-    // 避免 270px 的视觉 div 把上下文 token 全占了 + LLM 误把 HTML 当正经分析对象。
+    // HTML / SVG 卡片：上下文 / 归档 / palace 都只看到剥离代码后的纯文字摘要，
+    // 避免视觉源码把上下文 token 全占了 + LLM 误把源码当正经分析对象。
     if (type === 'html_card') {
         const meta: any = msg.metadata || {};
+        if (meta.cardKind === 'svg') {
+            const preview = (typeof meta.svgTextPreview === 'string' && meta.svgTextPreview)
+                ? meta.svgTextPreview
+                : (typeof msg.content === 'string' ? msg.content.replace(/^\[SVG\s*矢量图\]\s*/, '') : '');
+            return preview ? `[SVG 矢量图] ${preview}` : '[SVG 矢量图]';
+        }
         const preview = (typeof meta.htmlTextPreview === 'string' && meta.htmlTextPreview)
             ? meta.htmlTextPreview
             : (typeof msg.content === 'string' ? msg.content.replace(/^\[HTML卡片\]\s*/, '') : '');

@@ -3,6 +3,7 @@ import { DB, openDB } from './db';
 import { extractContent, safeFetchJson } from './safeApi';
 import { validateThinkingTranslationApi } from './thinkingTranslation';
 import { stripColoredTextTags } from './coloredText';
+import { stripSvgBlocks } from './svgPrompt';
 
 /**
  * 外部 API 整轮翻译。
@@ -38,7 +39,7 @@ const TURN_TRANSLATION_TIMEOUT_MS = 90_000;
  * 剥不干净不会报错，最多是多翻一点标记文本，所以这里只处理项目里实际会出现的几类。
  */
 export function stripTranslatableText(content: string): string {
-    return stripColoredTextTags(String(content ?? ''))
+    return stripSvgBlocks(stripColoredTextTags(String(content ?? '')), '')
         // 表情包 / 引用 / 回忆 之类的双方括号命令
         .replace(/\[\[[^\]]*\]\]/g, ' ')
         // 语音标签：保留里面的台词，去掉标签本身

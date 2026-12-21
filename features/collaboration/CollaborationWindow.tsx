@@ -39,6 +39,8 @@ import { COLLABORATION_UI_THEMES, THEME_AVATAR_MODE, resolveCollaborationAppeara
 import collaborationAppearanceCss from './appearance.css?inline';
 import CssCodeEditor from '../../components/chat/CssCodeEditor';
 import BlobRefStyle from '../../components/chat/BlobRefStyle';
+import SvgCard from '../../components/chat/SvgCard';
+import { extractInnerSvgElement, stripSvgBlocks } from '../../utils/svgPrompt';
 import TokenImg from '../../components/os/TokenImg';
 import OverflowRow from '../../components/os/OverflowRow';
 import { bucketFewCount, trackEvent } from '../../utils/analytics';
@@ -134,6 +136,7 @@ const OUTPUT_FORMAT_OPTIONS: Array<{ value: '' | CollaborationArtifactFormat; la
   { value: 'md', label: 'Markdown (.md)' },
   { value: 'txt', label: '纯文本 (.txt)' },
   { value: 'html', label: '网页 (.html)' },
+  { value: 'svg', label: 'SVG 矢量图 (.svg)' },
   { value: 'json', label: 'JSON (.json)' },
 ];
 
@@ -228,12 +231,12 @@ const collaborationMessagePreview = (message?: CollaborationMessage): string | u
   if (!message) return undefined;
   if (message.role === 'assistant') {
     const rich = parseCollaborationRichOutput(message.content);
-    const label = rich.text
+    const label = stripSvgBlocks(rich.text, '[SVG 矢量图]')
       || (rich.voice ? '[语音]' : '')
       || (rich.emojiNames.length > 0 ? `[表情包：${rich.emojiNames[0]}]` : '');
     return shortPreview(label || message.attachments?.[0]?.name || '已完成');
   }
-  return shortPreview(message.content || message.attachments?.[0]?.name || (message.role === 'system' ? '系统提示' : '上传了文件'));
+  return shortPreview(stripSvgBlocks(message.content, '[SVG 矢量图]') || message.attachments?.[0]?.name || (message.role === 'system' ? '系统提示' : '上传了文件'));
 };
 
 const copyCollaborationText = async (text: string): Promise<boolean> => {
@@ -1207,12 +1210,31 @@ const CollaborationInline: React.FC<{ spans: CollaborationInlineSpan[] }> = ({ s
   </>
 );
 
-const CollaborationMarkdownView: React.FC<{ content: string }> = ({ content }) => (
+const CollaborationMarkdownView: React.FC<{ content: string; streaming?: boolean }> = ({ content, streaming = false }) => (
   <div className="min-w-0 max-w-full overflow-hidden break-words [overflow-wrap:anywhere]">
     {parseCollaborationMarkdown(normalizeCollaborationVisibleText(content)).map((block, index) => {
       const key = `${block.type}-${index}`;
       if (block.type === 'blank') return <div key={key} className="h-3" aria-hidden="true" />;
       if (block.type === 'divider') return <hr key={key} className="my-4 border-current/15" />;
+      if (block.type === 'svg') {
+        if (block.pending) {
+          if (streaming) {
+            const lineCount = block.text ? block.text.split('\n').length : 0;
+            return (
+              <div key={key} className="my-2.5 flex items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-3 text-xs text-slate-500">
+                <SpinnerGap size={15} className="shrink-0 animate-spin text-indigo-500" />
+                <span>正在绘制 SVG 矢量图…{lineCount > 1 ? `（已生成 ${lineCount} 行）` : ''}</span>
+              </div>
+            );
+          }
+          return (
+            <pre key={key} className="my-2 max-w-full overflow-x-auto rounded-xl bg-black/7 px-3 py-2 font-mono text-[12px] leading-5">
+              <code>{block.text}</code>
+            </pre>
+          );
+        }
+        return <SvgCard key={key} svg={block.text} variant="collaboration" />;
+      }
       if (block.type === 'code') {
         return (
           <pre key={key} className="my-2 max-w-full overflow-x-auto rounded-xl bg-black/7 px-3 py-2 font-mono text-[12px] leading-5">
@@ -1404,9 +1426,23 @@ const MessageBubble: React.FC<{
           {!isUser && richOutput?.emojiNames.map((name, index) => (
             <CollaborationEmojiCard key={`${name}-${index}`} name={name} emoji={resolveCollaborationEmoji(name, emojis, emojiCategories)} />
           ))}
-          {(message.attachments || []).map(attachment => (
-            <AttachmentButton key={attachment.id} attachment={attachment} onOpen={() => onOpenAttachment(attachment)} />
-          ))}
+          {(message.attachments || []).map(attachment => {
+            const svgPreview = (attachment.format === 'svg' || /svg/i.test(attachment.mimeType)) && attachment.extractedText
+              ? extractInnerSvgElement(attachment.extractedText)
+              : null;
+            return (
+              <React.Fragment key={attachment.id}>
+                {svgPreview && (
+                  <SvgCard
+                    svg={svgPreview}
+                    variant="collaboration"
+                    title={attachment.name.replace(/\.svg$/i, '')}
+                  />
+                )}
+                <AttachmentButton attachment={attachment} onOpen={() => onOpenAttachment(attachment)} />
+              </React.Fragment>
+            );
+          })}
         </div>
         <span className="collab-message-time mt-1 px-1 text-[9px] text-slate-400">{new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
       </div>
@@ -2844,7 +2880,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
                 <div className="collab-message-stack collab-message-bubble collab-message-bubble-assistant min-w-0 max-w-[78%] rounded-[20px] bg-white px-4 py-3 text-[15px] leading-7 text-slate-700 shadow-sm">
                   {streamingText
                     ? streamingRichOutput.text
-                      ? <CollaborationMarkdownView content={streamingRichOutput.text} />
+                      ? <CollaborationMarkdownView content={streamingRichOutput.text} streaming />
                       : <span className="flex items-center gap-2 text-sm text-slate-400"><SpinnerGap size={16} className="animate-spin" />{streamingRichLabel}</span>
                     : <span className="flex items-center gap-2 text-sm text-slate-400"><SpinnerGap size={16} className="animate-spin" />{toolStatus || `${character.name} 正在处理`}</span>}
                 </div>
@@ -2861,7 +2897,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
                 onChange={event => setRequestedOutputFormat((event.target.value || null) as CollaborationArtifactFormat | null)}
                 disabled={isGenerating}
                 aria-label="选择文件交付格式"
-                title="支持 Word、PDF、Markdown、纯文本、HTML 和 JSON"
+                title="支持 Word、PDF、Markdown、纯文本、HTML、SVG 和 JSON"
                 className="h-7 shrink-0 rounded-full border-0 bg-slate-100 px-3 text-[10px] font-medium text-slate-600 outline-none disabled:opacity-40"
               >
                 {OUTPUT_FORMAT_OPTIONS.map(option => <option key={option.value || 'auto'} value={option.value}>{option.label}</option>)}
@@ -2885,7 +2921,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
             )}
             <div className="collab-composer-field flex items-end gap-2 rounded-[24px] border border-slate-200/90 bg-white px-2 py-2 shadow-[0_8px_30px_rgba(15,23,42,.08)]">
               <button type="button" onClick={() => fileInputRef.current?.click()} disabled={isGenerating || !!uploadStatus} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 active:bg-slate-100 disabled:opacity-40" aria-label="上传文件或参考图片" title="支持图片、PDF、Word 与文本资料"><FileArrowUp size={21} /></button>
-              <input ref={fileInputRef} type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.docx,.doc,.txt,.md,.markdown,.json,.csv,.tsv,.html,.htm,.xml,.yaml,.yml" className="hidden" onChange={event => void handleFiles(event.target.files)} />
+              <input ref={fileInputRef} type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.svg,.pdf,.docx,.doc,.txt,.md,.markdown,.json,.csv,.tsv,.html,.htm,.xml,.yaml,.yml" className="hidden" onChange={event => void handleFiles(event.target.files)} />
               <textarea
                 value={draft}
                 disabled={makerSaving}

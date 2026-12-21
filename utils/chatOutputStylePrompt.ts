@@ -1,4 +1,5 @@
-import { buildHtmlPrompt } from './htmlPrompt';
+import { buildHtmlPrompt, type HtmlPromptStyle } from './htmlPrompt';
+import { buildSvgPrompt } from './svgPrompt';
 import { buildThinkingChainPrompt, type ThinkingChainSettings } from './thinkingChainPrompt';
 import { isSelfTranslationStyle, readChatTranslationStyle } from './chatTranslationStyle';
 import { normalizeTranslationLangLabel } from './translationLang';
@@ -11,11 +12,12 @@ export function buildChatOutputStylePrompt(input: {
     charName: string;
     userName?: string;
     translationConfig?: { enabled: boolean; sourceLang: string; targetLang: string; selfTranslate?: boolean };
-    htmlMode?: { enabled: boolean; customPrompt?: string };
+    htmlMode?: { enabled: boolean; customPrompt?: string; promptStyle?: HtmlPromptStyle };
+    svgMode?: { enabled: boolean; customPrompt?: string };
     thinkingChain?: ThinkingChainSettings;
     sarEnvelopeActive?: boolean;
 }) {
-    const { translationConfig, htmlMode, thinkingChain, sarEnvelopeActive } = input;
+    const { translationConfig, htmlMode, svgMode, thinkingChain, sarEnvelopeActive } = input;
     const char = { name: input.charName };
     const userProfile = { name: input.userName };
     let prompt = '';
@@ -56,7 +58,13 @@ export function buildChatOutputStylePrompt(input: {
     // ── 5. HTML 卡片模式 ─────────────────────────────────
     const htmlActive = !!htmlMode?.enabled;
     if (htmlActive) {
-        prompt += `\n\n${buildHtmlPrompt(htmlMode?.customPrompt)}`;
+        prompt += `\n\n${buildHtmlPrompt(htmlMode?.customPrompt, htmlMode?.promptStyle)}`;
+    }
+
+    // ── 5b. SVG 矢量绘图格式提示（可选，渲染始终可用）────
+    const svgActive = !!svgMode?.enabled;
+    if (svgActive) {
+        prompt += `\n\n${buildSvgPrompt(svgMode?.customPrompt)}`;
     }
 
     // ── 6. 思考链提示词 ───────────────────────────────────
@@ -67,7 +75,7 @@ export function buildChatOutputStylePrompt(input: {
         if (block) prompt += `\n\n${block}`;
     }
 
-    return { prompt, bilingualActive, htmlActive, thinkingActive };
+    return { prompt, bilingualActive, htmlActive, svgActive, thinkingActive };
 }
 
 /** 与 ChatApp 已持久化的角色翻译开关和旧版全局语言回退保持一致。 */

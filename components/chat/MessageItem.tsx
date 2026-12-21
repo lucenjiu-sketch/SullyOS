@@ -43,6 +43,7 @@ import XhsCardMedia from './XhsCardMedia';
 import { SARSpeechSwitch } from '../sar/SARSpeechSwitch';
 import McdCard from './McdCard';
 import HtmlCard from './HtmlCard';
+import SvgCard from './SvgCard';
 import { customAppCardImageUrls } from '../../utils/htmlCardDocument';
 import LuckinCard from './LuckinCard';
 import LuckinCheckoutCard from './LuckinCheckoutCard';
@@ -3067,6 +3068,9 @@ const MessageItem = React.memo(({
 
     if (m.type === 'html_card') {
         const meta: any = m.metadata || {};
+        if (meta.cardKind === 'svg' && typeof meta.svgSource === 'string' && meta.svgSource) {
+            return commonLayout(<SvgCard svg={meta.svgSource} title={typeof meta.svgTextPreview === 'string' && meta.svgTextPreview ? meta.svgTextPreview : undefined} />);
+        }
         const html: string = (typeof meta.htmlSource === 'string' && meta.htmlSource) ? meta.htmlSource : '';
         if (!html) {
             // 元数据丢了 (老消息或导入数据), 给个友好占位
@@ -3971,6 +3975,8 @@ const MessageItem = React.memo(({
            prev.msg.metadata?.generatedImage?.prompt === next.msg.metadata?.generatedImage?.prompt &&
            prev.msg.metadata?.readingCard === next.msg.metadata?.readingCard &&
            prev.msg.metadata?.xhsNote?.imageRefs?.length === next.msg.metadata?.xhsNote?.imageRefs?.length &&
+           prev.msg.metadata?.cardKind === next.msg.metadata?.cardKind &&
+           prev.msg.metadata?.svgSource === next.msg.metadata?.svgSource &&
            prev.thinkingChainOptions === next.thinkingChainOptions &&
            prev.msg.metadata?.sarModuleSurface?.surface === next.msg.metadata?.sarModuleSurface?.surface &&
            prev.msg.metadata?.outputLimitTruncated === next.msg.metadata?.outputLimitTruncated &&

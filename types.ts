@@ -3689,11 +3689,20 @@ export interface CharacterProfile {
    * HTML 模块模式（per-character）。
    * - htmlModeEnabled：开启后，给 LLM 注入"用 [html]...[/html] 包裹的富 HTML 卡片"提示词，
    *   AI 输出里的 [html] 块会被解析成单独的 html_card 消息（沙盒 iframe 渲染）。
-   * - htmlModeCustomPrompt：用户自定义内容，**追加**在内置提示词之后（不会覆盖内置内容）。
+   * - htmlModePromptStyle：内置提示词版本，'standard'（默认，原版完整）或 'minimal'（精简格式约束版）。
+   * - htmlModeCustomPrompt：用户自定义内容，**追加**在当前所选内置提示词之后（切换版本时保留）。
    * - 上下文 / 归档 总结读到的 html_card 消息内容是已剥离 HTML 的纯文字摘要，避免 token 浪费。
    */
   htmlModeEnabled?: boolean;
+  htmlModePromptStyle?: 'standard' | 'minimal';
   htmlModeCustomPrompt?: string;
+  /**
+   * SVG 矢量绘图提示开关（per-character）。
+   * - 前端渲染始终可用（即使开关关闭，模型发出的 ```svg 或 <svg> 也会自动渲染成图）；
+   * - 开启后向私聊注入轻量 SVG 格式边界规范（约 250 字），自定义补充追加在其后。
+   */
+  svgModeEnabled?: boolean;
+  svgModeCustomPrompt?: string;
   /** 可选：在日常 ChatApp 注入任务优先的协同工作规则。提示词较长，默认关闭。 */
   chatCollaborationEnabled?: boolean;
   /** 该角色专属的聊天「白框」自定义 CSS（叠加在全局 osTheme.chatChromeCustomCss 之上）。 */

@@ -1,3 +1,5 @@
+import { extractInnerSvgElement } from '../../utils/svgPrompt';
+
 export type CollaborationInlineKind = 'text' | 'bold' | 'italic' | 'code' | 'link';
 
 export interface CollaborationInlineSpan {
@@ -14,6 +16,7 @@ export type CollaborationMarkdownBlock =
   | { type: 'check'; checked: boolean; spans: CollaborationInlineSpan[] }
   | { type: 'quote'; spans: CollaborationInlineSpan[] }
   | { type: 'code'; language: string; text: string }
+  | { type: 'svg'; text: string; pending?: boolean }
   | { type: 'divider' }
   | { type: 'blank' };
 
@@ -60,23 +63,77 @@ export const normalizeCollaborationVisibleText = (source: string): string => {
   return cleaned.replace(/\n{3,}/g, '\n\n').trim();
 };
 
+const isSvgFenceLanguage = (language: string): boolean => /^(?:svg|svg\+xml|image\/svg\+xml)$/i.test(language.trim());
+
+const countSvgTagDelta = (line: string): number => {
+  let delta = 0;
+  const tokens = line.match(/<svg(?:\s[^>]*)?>|<\/\s*svg\s*>/gi) || [];
+  for (const tok of tokens) {
+    if (tok.startsWith('</')) delta -= 1;
+    else if (!/\/\s*>$/.test(tok)) delta += 1;
+  }
+  return delta;
+};
+
 export const parseCollaborationMarkdown = (source: string): CollaborationMarkdownBlock[] => {
   const blocks: CollaborationMarkdownBlock[] = [];
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
   let codeLanguage = '';
   let codeLines: string[] | null = null;
+  let bareSvgLines: string[] | null = null;
+  let bareSvgDepth = 0;
 
-  const finishCode = () => {
+  const finishCode = (closed: boolean) => {
     if (!codeLines) return;
-    blocks.push({ type: 'code', language: codeLanguage, text: codeLines.join('\n') });
+    const text = codeLines.join('\n');
+    const trimmed = text.trim();
+    const langLower = codeLanguage.trim().toLowerCase();
+    const looksLikeSvgFence =
+      isSvgFenceLanguage(langLower)
+      || ((langLower === '' || langLower === 'xml') && /^(?:<\?xml[\s\S]*?\?>\s*)?(?:<!DOCTYPE[\s\S]*?>\s*)?<svg\b/i.test(trimmed));
+
+    if (looksLikeSvgFence) {
+      const innerSvg = extractInnerSvgElement(text);
+      if (innerSvg) {
+        blocks.push({ type: 'svg', text: innerSvg });
+      } else if (!closed) {
+        blocks.push({ type: 'svg', text, pending: true });
+      } else {
+        blocks.push({ type: 'code', language: codeLanguage, text });
+      }
+    } else {
+      blocks.push({ type: 'code', language: codeLanguage, text });
+    }
     codeLines = null;
     codeLanguage = '';
   };
 
+  const finishBareSvg = (closed: boolean) => {
+    if (!bareSvgLines) return;
+    const text = bareSvgLines.join('\n');
+    const innerSvg = extractInnerSvgElement(text);
+    if (innerSvg) {
+      blocks.push({ type: 'svg', text: innerSvg });
+    } else if (!closed) {
+      blocks.push({ type: 'svg', text, pending: true });
+    } else {
+      blocks.push({ type: 'code', language: 'svg', text });
+    }
+    bareSvgLines = null;
+    bareSvgDepth = 0;
+  };
+
   for (const rawLine of lines) {
+    if (bareSvgLines) {
+      bareSvgLines.push(rawLine);
+      bareSvgDepth += countSvgTagDelta(rawLine);
+      if (bareSvgDepth <= 0) finishBareSvg(true);
+      continue;
+    }
+
     const fence = rawLine.match(/^\s*```\s*([^\s`]*)\s*$/);
     if (fence) {
-      if (codeLines) finishCode();
+      if (codeLines) finishCode(true);
       else {
         codeLanguage = fence[1] || '';
         codeLines = [];
@@ -85,6 +142,14 @@ export const parseCollaborationMarkdown = (source: string): CollaborationMarkdow
     }
     if (codeLines) {
       codeLines.push(rawLine);
+      continue;
+    }
+
+    if (/^\s*(?:<\?xml[^>]*>\s*)?<svg(?:\s[^>]*)?>/i.test(rawLine)) {
+      const delta = countSvgTagDelta(rawLine);
+      bareSvgLines = [rawLine];
+      bareSvgDepth = delta;
+      if (bareSvgDepth <= 0) finishBareSvg(true);
       continue;
     }
 
@@ -124,6 +189,7 @@ export const parseCollaborationMarkdown = (source: string): CollaborationMarkdow
     }
     blocks.push({ type: 'paragraph', spans: parseCollaborationInline(line) });
   }
-  finishCode();
+  finishCode(false);
+  finishBareSvg(false);
   return blocks;
 };

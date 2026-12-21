@@ -946,7 +946,15 @@ export const useChatAI = ({
                 innerState: skipEmotionInjection ? '' : undefined,
                 musicSnapshot,
                 translationConfig,
-                htmlMode: { enabled: !!(char as any).htmlModeEnabled, customPrompt: (char as any).htmlModeCustomPrompt },
+                htmlMode: {
+                    enabled: !!(char as any).htmlModeEnabled,
+                    customPrompt: (char as any).htmlModeCustomPrompt,
+                    promptStyle: (char as any).htmlModePromptStyle,
+                },
+                svgMode: {
+                    enabled: !!(char as any).svgModeEnabled,
+                    customPrompt: (char as any).svgModeCustomPrompt,
+                },
                 thinkingChain: getThinkingChainSettings(char, userProfile),
                 visionApiConfig: apiConfig.visionApi,
                 mcdMiniSnap: mcdMiniOpen ? mcdMiniSnap : undefined,

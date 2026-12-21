@@ -340,6 +340,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         resolve?.(convert);
     };
     const [settingsHtmlModeCustomPrompt, setSettingsHtmlModeCustomPrompt] = useState('');
+    const [settingsSvgModeCustomPrompt, setSettingsSvgModeCustomPrompt] = useState('');
     const contextSuiteAnyEnabled = memoryPalaceConfig.featureFlags?.recallRouter === true
         || memoryPalaceConfig.featureFlags?.interactionAdaptation === true
         || memoryPalaceConfig.featureFlags?.deepEngagement === true;
@@ -1442,6 +1443,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 setSettingsContextRangeMode(resolveContextRangeMode(char));
                 setSettingsHideSysLogs(char.hideSystemLogs || false);
                 setSettingsHtmlModeCustomPrompt((char as any).htmlModeCustomPrompt || '');
+                setSettingsSvgModeCustomPrompt((char as any).svgModeCustomPrompt || '');
                 clearUnread(char.id);
             }
             // Per-character translation toggle + language pair
@@ -1563,6 +1565,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         setSettingsContextRangeMode(resolveContextRangeMode(char));
         setSettingsHideSysLogs(char.hideSystemLogs || false);
         setSettingsHtmlModeCustomPrompt((char as any).htmlModeCustomPrompt || '');
+        setSettingsSvgModeCustomPrompt((char as any).svgModeCustomPrompt || '');
         setSettingsInputPreferences(inputPreferences);
     }, [modalType, char?.id]);
 
@@ -2959,6 +2962,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             contextUserStartMessageId: nextUserStart,
             hideSystemLogs: settingsHideSysLogs,
             htmlModeCustomPrompt: settingsHtmlModeCustomPrompt,
+            svgModeCustomPrompt: settingsSvgModeCustomPrompt,
         } as any);
         setInputPreferences(settingsInputPreferences);
         saveChatInputPreferences(settingsInputPreferences);
@@ -5058,8 +5062,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onToggleXhs={() => updateCharacter(char.id, { xhsEnabled: !char.xhsEnabled })}
                 htmlModeEnabled={!!(char as any).htmlModeEnabled}
                 onToggleHtmlMode={() => updateCharacter(char.id, { htmlModeEnabled: !((char as any).htmlModeEnabled) } as any)}
+                htmlModePromptStyle={(char as any).htmlModePromptStyle === 'minimal' ? 'minimal' : 'standard'}
+                onSetHtmlModePromptStyle={(style) => updateCharacter(char.id, { htmlModePromptStyle: style } as any)}
                 htmlModeCustomPrompt={settingsHtmlModeCustomPrompt}
                 setHtmlModeCustomPrompt={setSettingsHtmlModeCustomPrompt}
+                svgModeEnabled={!!(char as any).svgModeEnabled}
+                onToggleSvgMode={() => updateCharacter(char.id, { svgModeEnabled: !((char as any).svgModeEnabled) } as any)}
+                svgModeCustomPrompt={settingsSvgModeCustomPrompt}
+                setSvgModeCustomPrompt={setSettingsSvgModeCustomPrompt}
                 rpToggles={resolveRpPromptToggles(char)}
                 onToggleRpPrompt={(key) => {
                     const field = RP_TOGGLE_FIELD_BY_KEY[key];
@@ -5370,7 +5380,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         char, apiConfig, scene: 'chat.private', userProfile, groups, emojis: aiVisibleEmojis, categories: visibleCategories,
                         realtimeConfig, musicSnapshot: loadMusicPlaybackSnapshot() ?? undefined, homePhoneContext: homePhone?.getContext?.(),
                         translationConfig: { enabled: translationEnabled, sourceLang: translateSourceLang, targetLang: translateTargetLang },
-                        htmlMode: { enabled: !!char.htmlModeEnabled, customPrompt: char.htmlModeCustomPrompt },
+                        htmlMode: { enabled: !!char.htmlModeEnabled, customPrompt: char.htmlModeCustomPrompt, promptStyle: char.htmlModePromptStyle },
+                        svgMode: { enabled: !!char.svgModeEnabled, customPrompt: char.svgModeCustomPrompt },
                         thinkingChain: getThinkingChainSettings(char, userProfile), visionApiConfig: apiConfig.visionApi,
                     }, mode, guidance, signal, targetIds)}
                     onAccept={applyCalibration}
