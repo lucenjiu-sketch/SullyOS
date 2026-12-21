@@ -38,8 +38,8 @@
 
 ## 📍 当前状态与关键目录
 
-- **定制全貌**：共 **16 组现存自定义功能**（详单见 [UPSTREAM.md](./UPSTREAM.md#二自定义改动权威定位表2026-12-21-源码校准)）；最近一次上游同步至 `6f4d314b`（2026-12-20）。
-- **关键目录**：`apps/`（各 App 入口）、`components/chat/`（私聊气泡/输入/弹窗/搜索/彩色字/触感/生图/小红书/SVG 卡片）、`components/character/`（门牌分模块开关）、`features/readingRoom/`（共读室核心与视觉资源）、`features/collaboration/`（协同工作与 SVG 预览/导出）、`utils/`（提示词开关/外部翻译/彩色字/SVG/搜索/生图/桌宠/记忆宫殿等逻辑）、`context/`（`OSContext`、`MusicContext`）、`api/` 与 `netlify/functions/`（服务端代理）、`.claude/`（自定义交接文档与 `launch.json`）。
+- **定制全貌**：共 **17 组现存自定义功能**（详单见 [UPSTREAM.md](./UPSTREAM.md#二自定义改动权威定位表2026-12-21-源码校准)）；最近一次上游同步至 `6f4d314b`（2026-12-20）。
+- **关键目录**：`apps/`（各 App 入口）、`components/chat/`（私聊气泡/输入/弹窗/搜索/彩色字/触感/生图/小红书/SVG 卡片）、`components/character/`（门牌分模块开关）、`features/readingRoom/`（共读室核心与视觉资源）、`features/characterCover/`（翻唱室核心、指引与唱腔配置）、`features/collaboration/`（协同工作与 SVG 预览/导出）、`utils/`（提示词开关/外部翻译/彩色字/SVG/搜索/生图/桌宠/记忆宫殿等逻辑）、`context/`（`OSContext`、`MusicContext`）、`api/` 与 `netlify/functions/`（服务端代理）、`worker/haimian-cover-worker.js`（翻唱室独立转发脚本）、`.claude/`（自定义交接文档与 `launch.json`）。
 - **平台额度状态（核实于 2026-12-21）**：`api/` 下实查共有 **12 个 `.ts` 文件**，已达 Vercel Hobby 免费版 12 函数上限；新增接口前须先核实当前套餐与文件数，优先复用现有端点。
 
 ---
@@ -71,6 +71,7 @@
 | [modules/reading-room.md](./modules/reading-room.md) | 共读室当前全貌（独立库/备份、上下文与心象、多条记忆与增量游标、私聊纪念卡、复古魔法书外观偏好） |
 | [modules/floating-pet-android.md](./modules/floating-pet-android.md) | 悬浮桌宠快捷聊天（网页接线、趴底/自主溜达/抓点摇摆）与安卓独立外壳「糯米机」机制 |
 | [modules/music-and-diagnostics.md](./modules/music-and-diagnostics.md) | 按 `##` 分节读取：`#一` 音乐发现与评论转发、`#二` 响应原文抓包与 MCP 定论、`#三` Workers 构建水印 |
+| [modules/character-cover.md](./modules/character-cover.md) | 翻唱室（独立桌面 App、独立海绵转发 Worker + 内置指引、角色唱腔一键克隆、翻唱/原创演唱、独立曲库与倍速播放条） |
 | [READING_ROOM.md](./READING_ROOM.md) | 共读室 1～4 期历史专项详录（原样保留，默认不读） |
 
 ---
