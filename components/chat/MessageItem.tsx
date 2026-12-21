@@ -2092,6 +2092,60 @@ const MessageItem = React.memo(({
             );
         }
 
+        const coverShare = m.metadata.intent === 'cover_share' ? (m.metadata.coverWork as {
+            workId?: string;
+            kind?: 'cover' | 'original';
+            characterName?: string;
+            note?: string;
+            shareNote?: string;
+        } | undefined) : undefined;
+
+        if (coverShare) {
+            const kindLabel = coverShare.kind === 'original' ? '原创演唱' : '角色翻唱';
+            return commonLayout(
+                <div
+                    className="sully-chat-card-face w-64 rounded-2xl overflow-hidden shadow-sm border"
+                    style={{
+                        borderColor: '#edd8ea',
+                        background: 'linear-gradient(145deg, #ffffff 0%, #fdf4fa 55%, #f4effe 100%)',
+                    }}
+                >
+                    <div className="px-3 pt-3 pb-2.5 flex items-center gap-2.5 border-b" style={{ borderColor: '#f1e4f3' }}>
+                        <div
+                            className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-white text-base font-bold"
+                            style={{
+                                background: coverShare.kind === 'original'
+                                    ? 'linear-gradient(135deg, #6fa0e6 0%, #9b74d6 100%)'
+                                    : 'linear-gradient(135deg, #e583a2 0%, #9b74d6 100%)',
+                            }}
+                        >
+                            ♪
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <div className="font-bold text-xs truncate leading-snug" style={{ color: '#332445' }}>
+                                {song.name || '未命名'}
+                            </div>
+                            <div className="text-[10px] truncate mt-0.5" style={{ color: '#7d6991' }}>
+                                {coverShare.characterName ? `演唱：${coverShare.characterName}` : song.artists}
+                                {coverShare.note ? ` · ${coverShare.note}` : ''}
+                            </div>
+                        </div>
+                    </div>
+                    {coverShare.shareNote && (
+                        <div className="px-3 py-2 text-[11px] leading-snug whitespace-pre-wrap break-words" style={{ color: '#4c3b61' }}>
+                            {coverShare.shareNote}
+                        </div>
+                    )}
+                    <div className="px-3 py-1.5 flex items-center gap-1 text-[9px] border-t"
+                        style={{ color: '#9c89b0', borderColor: '#f1e4f3', background: 'rgba(255,255,255,0.5)' }}>
+                        <span style={{ color: '#8d5aa8', fontWeight: 600 }}>翻唱室</span>
+                        <span>·</span>
+                        <span>{kindLabel}</span>
+                    </div>
+                </div>
+            );
+        }
+
         const intent = (m.metadata.intent || 'join') as 'join' | 'add' | 'join_and_add';
         const isTogether = intent === 'join' || intent === 'join_and_add';
         const addedTo = m.metadata.addedToPlaylistTitle as string | undefined;

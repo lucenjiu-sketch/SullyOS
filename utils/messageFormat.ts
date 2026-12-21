@@ -222,8 +222,18 @@ export function normalizeMessageContent(
     // "[音乐卡片]" 这种没信息量的占位，丢掉"谁因为什么歌做了什么"的语义
     if (type === 'music_card') {
         const song = msg.metadata?.song as { name?: string; artists?: string } | undefined;
-        const intent = msg.metadata?.intent as 'join' | 'add' | 'join_and_add' | 'comment_share' | undefined;
+        const intent = msg.metadata?.intent as 'join' | 'add' | 'join_and_add' | 'comment_share' | 'cover_share' | undefined;
         const addedTo = msg.metadata?.addedToPlaylistTitle as string | undefined;
+        if (intent === 'cover_share') {
+            const cw = msg.metadata?.coverWork as { kind?: 'cover' | 'original'; characterName?: string; note?: string; shareNote?: string } | undefined;
+            const sender = msg.role === 'user' ? userName : charName;
+            const kindLabel = cw?.kind === 'original' ? '原创演唱' : '翻唱';
+            const singer = cw?.characterName || charName;
+            const songName = song?.name ? `《${song.name}》` : '一首歌';
+            const origPart = cw?.note ? `（${cw.note}）` : '';
+            const notePart = cw?.shareNote ? `，附言：「${cw.shareNote}」` : '';
+            return `[翻唱室分享卡片] ${sender}分享了${singer}的${kindLabel}${songName}${origPart}${notePart}`;
+        }
         if (intent === 'comment_share' && msg.metadata?.comment?.content) {
             const c = msg.metadata.comment as { content: string; userName?: string; likedCount?: number; note?: string };
             const sender = msg.role === 'user' ? userName : charName;

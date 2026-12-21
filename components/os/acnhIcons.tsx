@@ -135,6 +135,12 @@ const ACNH_ICON_MAP: Partial<Record<AppID, React.ReactNode>> = {
     {bookGlyph}
     <path d="M58 28 V58 L64 52 L70 58 V28Z" fill="#82D5BB" stroke={BROWN} strokeWidth="2.5" strokeLinejoin="round" />
   </>),
+  [AppID.CharacterCover]: draw([22, 18, 78, 84], <>
+    <rect x="38" y="20" width="24" height="36" rx="12" fill="#F29DB6" stroke={BROWN} strokeWidth="3" />
+    <path d="M44 31 H56 M44 39 H56 M44 47 H56" stroke={CREAM} strokeWidth="2.4" strokeLinecap="round" />
+    <path d="M30 48 A20 20 0 0 0 70 48" fill="none" stroke={BROWN} strokeWidth="3.2" strokeLinecap="round" />
+    <path d="M50 68 V79 M38 79 H62" stroke={BROWN} strokeWidth="3.2" strokeLinecap="round" />
+  </>),
   [AppID.LifeRecord]: draw([21, 22, 79, 79], <>
     <rect x="23" y="24" width="54" height="54" rx="10" fill={CREAM} />
     <path d="M56 36 C65 36 68 46 60 55 C53 62 43 60 40 54 C42 44 48 36 56 36Z" fill="#82D5BB" />

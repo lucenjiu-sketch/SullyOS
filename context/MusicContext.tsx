@@ -20,6 +20,7 @@ import { formatUnknownError } from '../utils/errorSelfCheck';
 import { packageHas } from '../utils/iosPackage';
 import { keepHiddenEntries } from '../utils/packageHiddenEntries';
 import { readLocalTrackFile } from '../utils/localMusic';
+import { readCoverWorkFile } from '../features/characterCover/store';
 
 /* ───────────── 类型 ───────────── */
 export type MusicQuality = 'standard' | 'higher' | 'exhigh' | 'lossless' | 'hires';
@@ -45,6 +46,8 @@ export interface Song {
   localAssetKey?: string;
   /** 本地曲库里导入的文件（utils/localMusic.ts）。有它就是用户自己导入的音频，没有网易云 id。 */
   localFileId?: number;
+  /** 翻唱室独立库里的成品 ID（features/characterCover/store.ts）。 */
+  coverWorkId?: string;
   /** Optional MIME type — used to set <audio> source correctly. */
   localMimeType?: string;
   /** Cover gradient/color for songs without album art. */
@@ -808,15 +811,17 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const seq = ++playSeqRef.current;
     setLoadingSong(true); setLyric([]); setTlyric([]); setProgress(0); setDuration(0);
     try {
-      // ── Local-source branch ── 本地生成的歌（写歌 App 出歌）和本地曲库导入的文件，从 IndexedDB 取 blob
-      if (song.local && (song.localAssetKey || song.localFileId != null)) {
+      // ── Local-source branch ── 本地生成的歌（写歌 App 出歌）、本地曲库导入的文件和翻唱室成品，从 IndexedDB 取 blob
+      if (song.local && (song.localAssetKey || song.localFileId != null || song.coverWorkId)) {
         const a = audioRef.current!;
-        const entry = song.localFileId != null
-          ? await readLocalTrackFile(song.localFileId).catch(() => null)
-          : await DB.getAssetRaw(song.localAssetKey!).catch(() => null) as
-            | { blob?: Blob; mimeType?: string }
-            | Blob
-            | null;
+        const entry = song.coverWorkId
+          ? await readCoverWorkFile(song.coverWorkId).catch(() => null)
+          : song.localFileId != null
+            ? await readLocalTrackFile(song.localFileId).catch(() => null)
+            : await DB.getAssetRaw(song.localAssetKey!).catch(() => null) as
+              | { blob?: Blob; mimeType?: string }
+              | Blob
+              | null;
         if (seq !== playSeqRef.current) return;
         const blob: Blob | null = entry instanceof Blob ? entry : (entry?.blob instanceof Blob ? entry.blob : null);
         if (!blob) {

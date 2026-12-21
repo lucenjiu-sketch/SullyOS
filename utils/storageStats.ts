@@ -652,6 +652,7 @@ export function categoryOfDatabase(name: string): StorageCategoryKey | undefined
     if (name === 'SullyOS_CharacterSafety') return 'characters';
     if (name === 'sully-home-resource-packs') return 'roomPacks';
     if (name === 'sully-local-music') return 'music'; // 音乐 App 本地曲库导入的音频，见 utils/localMusic.ts
+    if (name === 'sully-character-cover') return 'music'; // 翻唱室本机保存的角色翻唱/原创音频，见 features/characterCover/store.ts
     // 主动消息的收件箱、Service Worker 的日志和去重库
     if (/^(ActiveMsg|AmsgReproduction$|rei[-_])/.test(name)) return 'activeMsg';
     return 'other';

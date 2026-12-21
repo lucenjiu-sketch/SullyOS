@@ -41,6 +41,7 @@ import {
   Wrench,
   HouseLine,
   BookOpenUser,
+  MicrophoneStage,
   SquaresFour,
   Leaf,
 } from '@phosphor-icons/react';
@@ -88,6 +89,7 @@ export const Icons: Record<string, React.FC<{ className?: string }>> = {
   CharCreatorDev: ({ className }) => <Wrench className={className} weight="regular" />,
   WorldHome: ({ className }) => <HouseLine className={className} weight="regular" />,
   ReadingRoom: ({ className }) => <BookOpenUser className={className} weight="regular" />,
+  CharacterCover: ({ className }) => <MicrophoneStage className={className} weight="regular" />,
   AppManager: ({ className }) => <SquaresFour className={className} weight="regular" />,
   LifeRecord: ({ className }) => <Leaf className={className} weight="regular" />,
 };
@@ -118,6 +120,7 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.Game, name: 'TRPG', icon: 'Game', color: 'orange' },
   { id: AppID.Novel, name: '笔友会', icon: 'Novel', color: 'amber' },
   { id: AppID.Songwriting, name: '写歌', icon: 'Songwriting', color: 'fuchsia' },
+  { id: AppID.CharacterCover, name: '翻唱室', icon: 'CharacterCover', color: 'rose' },
   { id: AppID.VRWorld, name: '彼方', icon: 'VRWorld', color: 'indigo' },
   { id: AppID.Schedule, name: '时光契约', icon: 'Schedule', color: 'cyan' },
   { id: AppID.Worldbook, name: '世界书', icon: 'Worldbook', color: 'indigo' },
