@@ -853,26 +853,20 @@ const ReadingRoomSettings: React.FC<Props> = ({
                 <BookmarkRibbonIcon size={12} className="text-[#dfd0ad]" />
                 <span className="rr-serif">新建窗口</span>
               </button>
-              <div className="pointer-events-none flex min-w-0 flex-1 items-center pl-3 pr-8">
+              <div className="pointer-events-none flex min-w-0 flex-1 items-center pl-3 pr-3">
                 <span className="h-[1px] flex-1 bg-gradient-to-r from-[#ceb688]/26 via-[#94a3c2]/15 to-transparent" />
               </div>
             </div>
 
-            {/* 斜搁在魔法书右上角的细线版画羽毛笔（纯装饰，不拦点击，与星轨线条同质感） */}
-            <FineLineFeatherSvg
-              className="pointer-events-none absolute z-30 h-auto w-[114px] text-[#9b8662]/58"
-              style={{
-                right: 4,
-                top: 12,
-                transform: 'rotate(8deg)',
-                transformOrigin: 'center center',
-              }}
-            />
-
             {!selectedCharId ? (
               /* 尚未选角色时的素纸扉页 */
-              <div className="rr-parchment relative min-h-[200px] rounded-[5px] px-5 py-10 text-center">
+              <div className="rr-parchment relative min-h-[200px] overflow-hidden rounded-[5px] px-5 py-10 text-center">
                 <div className="pointer-events-none absolute inset-2 rounded-[3px] border border-[#1e222b]/10" />
+                {/* 象牙纸面右上角复古铜版画羽毛笔（完整落在单一浅底上） */}
+                <FineLineFeatherSvg
+                  className="pointer-events-none absolute z-10 h-auto w-[104px] opacity-90"
+                  style={{ right: 12, top: 8 }}
+                />
                 <CompassStarIcon size={20} className="mx-auto text-[#9a8662]/70" />
                 <p className="rr-serif mt-3 text-[13px] font-semibold text-[#1e222b]">
                   请先在上方抽选一位共读对象
@@ -923,6 +917,17 @@ const ReadingRoomSettings: React.FC<Props> = ({
                   {/* 书页极细内框线 */}
                   <div className="pointer-events-none absolute inset-[6px] rounded-[2px] border border-[#1e222b]/10" />
 
+                  {/* 复古铜版画羽毛笔：完整落在象牙白书页右上角空白处，避免横跨深浅底色 */}
+                  <FineLineFeatherSvg
+                    className="pointer-events-none absolute z-20 h-auto w-[108px]"
+                    style={{
+                      right: 12,
+                      top: 6,
+                      transform: 'rotate(-2deg)',
+                      transformOrigin: 'center center',
+                    }}
+                  />
+
                   {/* 书脊中缝柔影 */}
                   <div
                     className={`pointer-events-none absolute inset-y-0 w-7 ${
@@ -932,8 +937,8 @@ const ReadingRoomSettings: React.FC<Props> = ({
                     }`}
                   />
 
-                  {/* 页眉眉题 */}
-                  <div className="relative z-10 mb-2 flex items-baseline justify-between border-b border-[#1e222b]/12 pb-1.5">
+                  {/* 页眉眉题（右侧预留空白给铜版羽毛笔，绝不叠字） */}
+                  <div className="relative z-10 mb-2 flex items-baseline justify-between border-b border-[#1e222b]/12 pb-1.5 pr-[112px]">
                     <div className="flex items-center gap-1.5">
                       <span className="rr-display text-[10px] tracking-[0.18em] text-[#8d7d60]">
                         {isRightPage ? 'FOLIO II' : 'FOLIO I'}

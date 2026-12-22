@@ -474,7 +474,7 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
         />
 
         {/* 卷轴纸身（两端微收进卷轴内，半屏左侧自然手撕毛边） */}
-        <div className={`relative flex min-h-0 flex-1 flex-col overflow-visible ${full ? 'mx-[8px]' : ''}`}>
+        <div className={`relative flex min-h-0 flex-1 flex-col overflow-visible ${full ? 'mx-[6px]' : ''}`}>
           <TornParchmentBackdrop isNight={isNight} tornLeft={!full} />
 
           <div className="relative z-10 flex min-h-0 flex-1 flex-col">
@@ -762,15 +762,19 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
             >
               <ScrollRollerCap position="top" isNight={isNight} compact />
               <div
-                className={`relative mx-[8px] -mt-[3px] overflow-hidden border-x px-3.5 pt-4 shadow-[0_-8px_24px_rgba(8,12,24,0.22)] ${scrollBodyClass}`}
+                className={`relative mx-[6px] -mt-[2px] overflow-hidden border-x px-3.5 pt-4 shadow-[0_-8px_24px_rgba(8,12,24,0.22)] ${scrollBodyClass}`}
                 style={{
                   paddingBottom: 'calc(var(--safe-bottom) + 12px)',
                   borderColor: goldHairline,
                 }}
               >
                 <ScrollAgedEdgeShading isNight={isNight} />
-                <CornerFiligree corner="tl" size={10} className="pointer-events-none absolute left-2 top-2 opacity-25" style={{ color: goldAccent }} />
-                <CornerFiligree corner="tr" size={10} className="pointer-events-none absolute right-2 top-2 opacity-25" style={{ color: goldAccent }} />
+                <div
+                  className="pointer-events-none absolute inset-[6px] rounded-[2px] border"
+                  style={{ bottom: 'calc(var(--safe-bottom) + 6px)', borderColor: goldHairline }}
+                />
+                <CornerFiligree corner="tl" size={10} className="pointer-events-none absolute left-2 top-2 opacity-45" style={{ color: goldAccent }} />
+                <CornerFiligree corner="tr" size={10} className="pointer-events-none absolute right-2 top-2 opacity-45" style={{ color: goldAccent }} />
 
                 <p className="rr-serif relative z-10 mb-1 text-[10.5px]" style={{ color: theme.sheetMutedInk }}>
                   {actionMessage.role === 'user' ? '你落笔的这条' : `${charName}落笔的这条`}

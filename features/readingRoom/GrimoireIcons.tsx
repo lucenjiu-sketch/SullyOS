@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface IconProps {
   size?: number;
@@ -298,8 +298,8 @@ export const PageTurnChevron: React.FC<IconProps & { direction: 'left' | 'right'
 );
 
 /** 纤细白昼太阳符（阅读页 · 日间模式） */
-export const SunRuneIcon: React.FC<IconProps> = ({ size = 15, className }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+export const SunRuneIcon: React.FC<IconProps> = ({ size = 15, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
     <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="1.3" />
     <path
       d="M12 2.8V5.4M12 18.6V21.2M2.8 12H5.4M18.6 12H21.2M5.5 5.5L7.3 7.3M16.7 16.7L18.5 18.5M18.5 5.5L16.7 7.3M7.3 16.7L5.5 18.5"
@@ -311,8 +311,8 @@ export const SunRuneIcon: React.FC<IconProps> = ({ size = 15, className }) => (
 );
 
 /** 纤细暗夜弯月符（阅读页 · 夜间模式） */
-export const MoonRuneIcon: React.FC<IconProps> = ({ size = 15, className }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+export const MoonRuneIcon: React.FC<IconProps> = ({ size = 15, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
     <path
       d="M16.6 4.4A7.8 7.8 0 1 0 19.6 15.8A6.4 6.4 0 0 1 16.6 4.4Z"
       stroke="currentColor"
@@ -324,8 +324,8 @@ export const MoonRuneIcon: React.FC<IconProps> = ({ size = 15, className }) => (
 );
 
 /** 典籍目录卷轴（阅读页 · 目录） */
-export const TocScrollIcon: React.FC<IconProps> = ({ size = 15, className }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+export const TocScrollIcon: React.FC<IconProps> = ({ size = 15, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
     <path d="M4.5 7H6.2M9.2 7H19.5M4.5 12H6.2M9.2 12H19.5M4.5 17H6.2M9.2 17H16.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
     <circle cx="5.4" cy="7" r="0.7" fill="currentColor" />
     <circle cx="5.4" cy="12" r="0.7" fill="currentColor" />
@@ -343,16 +343,16 @@ export const InkBrushIcon: React.FC<IconProps> = ({ size = 15, className, style 
 );
 
 /** 左右翻页符 */
-export const FlipHorizIcon: React.FC<IconProps> = ({ size = 15, className }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+export const FlipHorizIcon: React.FC<IconProps> = ({ size = 15, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
     <path d="M5 12H19" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
     <path d="M8.5 8.5L4.8 12L8.5 15.5M15.5 8.5L19.2 12L15.5 15.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
 /** 上下滚动符 */
-export const FlipVertIcon: React.FC<IconProps> = ({ size = 15, className }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+export const FlipVertIcon: React.FC<IconProps> = ({ size = 15, className, style }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} style={style} aria-hidden="true">
     <path d="M12 5V19" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
     <path d="M8.5 8.5L12 4.8L15.5 8.5M8.5 15.5L12 19.2L15.5 15.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
@@ -463,89 +463,199 @@ export const CornerFiligree: React.FC<{
   );
 };
 
-/** 占星月相分割线（克制淡香槟银线） */
-export const StarOrbitDivider: React.FC<{ className?: string }> = ({ className }) => (
-  <div className={`flex items-center gap-2 ${className || ''}`} aria-hidden="true">
-    <span className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#94a3c2]/22 to-[#ceb688]/42" />
-    <svg width="46" height="12" viewBox="0 0 46 12" fill="none" className="shrink-0 text-[#ceb688]/70">
-      <path d="M11 3.2A3 3 0 1 0 11 8.8A2.3 2.3 0 0 1 11 3.2Z" fill="currentColor" opacity="0.58" />
-      <path d="M23 1L24.2 4.8L28 6L24.2 7.2L23 11L21.8 7.2L18 6L21.8 4.8L23 1Z" fill="currentColor" />
-      <path d="M35 3.2A3 3 0 1 1 35 8.8A2.3 2.3 0 0 0 35 3.2Z" fill="currentColor" opacity="0.58" />
-    </svg>
-    <span className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#94a3c2]/22 to-[#ceb688]/42" />
-  </div>
-);
+/** 占星月相分割线（克制淡香槟金，支持暗底与浅纸底） */
+export const StarOrbitDivider: React.FC<{
+  className?: string;
+  tone?: 'dark' | 'light';
+  compact?: boolean;
+}> = ({ className, tone = 'dark', compact = false }) => {
+  const lineGrad = tone === 'light'
+    ? 'via-[#b59b6b]/32 to-[#a38754]/58'
+    : 'via-[#94a3c2]/22 to-[#ceb688]/42';
+  const glyphClass = tone === 'light' ? 'text-[#9e8351]/80' : 'text-[#ceb688]/70';
+  return (
+    <div className={`flex items-center gap-2 ${className || ''}`} aria-hidden="true">
+      <span className={`h-[1px] flex-1 bg-gradient-to-r from-transparent ${lineGrad}`} />
+      <svg
+        width={compact ? 38 : 46}
+        height={compact ? 10 : 12}
+        viewBox="0 0 46 12"
+        fill="none"
+        className={`shrink-0 ${glyphClass}`}
+      >
+        <path d="M11 3.2A3 3 0 1 0 11 8.8A2.3 2.3 0 0 1 11 3.2Z" fill="currentColor" opacity="0.62" />
+        <path d="M23 1L24.2 4.8L28 6L24.2 7.2L23 11L21.8 7.2L18 6L21.8 4.8L23 1Z" fill="currentColor" />
+        <path d="M35 3.2A3 3 0 1 1 35 8.8A2.3 2.3 0 0 0 35 3.2Z" fill="currentColor" opacity="0.62" />
+      </svg>
+      <span className={`h-[1px] flex-1 bg-gradient-to-l from-transparent ${lineGrad}`} />
+    </div>
+  );
+};
 
-/** 细线版画羽毛笔装饰（替代写实立体金属羽毛，与星轨/塔罗线稿同质感） */
+/**
+ * 复古铜版画风格羽毛笔装饰（哑光香槟金双色刻线 + 细腻排线明暗，无金属反光高光）。
+ * 专用于象牙白书页右上角空白区，整体落在单一浅色纸面上，辨识度清晰且有版画分量。
+ */
 export const FineLineFeatherSvg: React.FC<{ className?: string; style?: React.CSSProperties }> = ({
   className,
   style,
-}) => (
+}) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const topGradId = `rr-quill-top-${uid}`;
+  const bottomGradId = `rr-quill-bot-${uid}`;
+  const shaftGradId = `rr-quill-shf-${uid}`;
+  return (
   <svg
-    viewBox="0 0 160 96"
+    viewBox="0 0 180 78"
     fill="none"
     className={`pointer-events-none select-none ${className || ''}`}
     style={style}
     aria-hidden="true"
   >
-    {/* 中心羽轴（从左下笔尖自然弯向右上羽梢） */}
-    <path
-      d="M12 86 C36 69, 68 48, 104 30 C123 20, 138 14, 150 10"
-      stroke="currentColor"
-      strokeWidth="1.2"
-      strokeLinecap="round"
-    />
-    {/* 笔尖刻槽与微细墨点 */}
-    <path d="M12 86 L20 80.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    <circle cx="8.5" cy="88.5" r="1.1" fill="currentColor" opacity="0.65" />
+    <defs>
+      {/* 哑光香槟金纸面淡彩衬底：赋予羽片古典版画的体量感与层次，绝不发亮 */}
+      <linearGradient id={topGradId} x1="28" y1="62" x2="168" y2="10" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#c9b180" stopOpacity="0.22" />
+        <stop offset="48%" stopColor="#b89b64" stopOpacity="0.30" />
+        <stop offset="100%" stopColor="#9c7f49" stopOpacity="0.24" />
+      </linearGradient>
+      <linearGradient id={bottomGradId} x1="36" y1="66" x2="168" y2="14" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#a88b55" stopOpacity="0.30" />
+        <stop offset="55%" stopColor="#8f7340" stopOpacity="0.36" />
+        <stop offset="100%" stopColor="#7a6034" stopOpacity="0.22" />
+      </linearGradient>
+      <linearGradient id={shaftGradId} x1="10" y1="70" x2="168" y2="12" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#6f552b" />
+        <stop offset="45%" stopColor="#9d804a" />
+        <stop offset="100%" stopColor="#b69a63" />
+      </linearGradient>
+    </defs>
 
-    {/* 上翼羽片轮廓（带两处自然微豁口） */}
+    {/* 上翼羽片淡哑光金底（受光面较清透） */}
     <path
-      d="M34 71 C36 53, 49 38, 67 28 L64 36 L75 24 C91 15, 108 10, 124 8 L119 14 L132 7 C140 6, 146 7, 151 10"
-      stroke="currentColor"
-      strokeWidth="1.0"
+      d="M42 54 C46 37, 61 23, 81 16 L77 25 L90 13 C108 6, 127 4, 144 6 L138 12 L152 6 C160 6, 166 8, 170 11 C154 19, 134 27, 112 36 C86 45, 62 52, 42 54 Z"
+      fill={`url(#${topGradId})`}
+    />
+
+    {/* 下翼羽片淡暗金底（背光面微沉，自然拉出立体明暗） */}
+    <path
+      d="M44 55 C63 58, 84 55, 104 47 L99 41 L113 44 C131 37, 148 27, 162 18 L170 11 C154 19, 134 27, 112 36 C86 45, 62 52, 44 55 Z"
+      fill={`url(#${bottomGradId})`}
+    />
+
+    {/* 上翼外轮廓（铜版刻线，带自然羽片缺口） */}
+    <path
+      d="M41 54 C46 36, 61 23, 81 16 L77 25 L90 13 C108 6, 127 4, 144 6 L138 12 L152 6 C160 6, 166 8, 170 11"
+      stroke="#8d7140"
+      strokeWidth="1.35"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
 
-    {/* 下翼羽片轮廓（柔和弧度 + 细微缺口） */}
+    {/* 下翼外轮廓（背光侧微重刻线，增强版画轮廓） */}
     <path
-      d="M38 69 C56 67, 74 59, 91 49 L87 43 L99 45 C115 36, 131 25, 143 16 L151 10"
-      stroke="currentColor"
-      strokeWidth="1.0"
+      d="M44 55 C63 58, 84 55, 104 47 L99 41 L113 44 C131 37, 148 27, 162 18 L170 11"
+      stroke="#785e32"
+      strokeWidth="1.45"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
 
-    {/* 细腻羽枝刻线（稀疏有呼吸感，仿古典铜版书页插画） */}
-    <g stroke="currentColor" strokeWidth="0.7" strokeLinecap="round" opacity="0.58">
-      {/* 上翼羽枝 */}
-      <path d="M46 62 C47 52, 52 43, 59 36" />
-      <path d="M58 55 C60 45, 65 36, 72 29" />
-      <path d="M72 47 C75 37, 81 28, 89 21" />
-      <path d="M86 39 C90 30, 96 22, 104 16" />
-      <path d="M101 31 C105 24, 111 17, 118 12" />
-      <path d="M116 24 C121 18, 127 13, 134 9" />
-      <path d="M131 17 C136 13, 141 10, 146 9" />
-      {/* 下翼羽枝 */}
-      <path d="M50 60 C58 60, 67 57, 75 53" />
-      <path d="M64 52 C72 52, 81 49, 89 44" />
-      <path d="M79 44 C88 43, 97 39, 105 34" />
-      <path d="M95 35 C104 34, 112 30, 120 25" />
-      <path d="M111 27 C119 25, 127 21, 134 17" />
-      <path d="M126 20 C133 18, 139 15, 144 12" />
+    {/* 上翼羽枝长排线（柔和香槟金，有疏密节奏） */}
+    <g stroke="#9b7e49" strokeWidth="0.88" strokeLinecap="round" opacity="0.82">
+      <path d="M51 50 C53 40, 58 31, 66 24" />
+      <path d="M59 48 C62 37, 67 28, 75 20" />
+      <path d="M68 45 C71 34, 77 24, 85 17" />
+      <path d="M78 42 C82 31, 88 22, 97 14" />
+      <path d="M89 39 C93 28, 100 18, 109 11" />
+      <path d="M100 35 C105 25, 112 16, 121 9" />
+      <path d="M111 31 C116 22, 123 14, 132 8" />
+      <path d="M123 27 C128 19, 135 12, 143 7" />
+      <path d="M135 23 C140 16, 146 11, 154 7" />
+      <path d="M147 18 C152 14, 157 10, 163 9" />
     </g>
 
-    {/* 尾端极轻的星尘点缀，与星轨呼应 */}
+    {/* 上翼近羽轴短密铜版阴影排线（表现羽片根部凹陷层次） */}
+    <g stroke="#7c6235" strokeWidth="0.72" strokeLinecap="round" opacity="0.62">
+      <path d="M55 49 C56 44, 58 40, 61 36" />
+      <path d="M64 46 C65 41, 68 36, 71 32" />
+      <path d="M74 43 C76 38, 79 33, 82 29" />
+      <path d="M84 40 C86 35, 90 30, 94 26" />
+      <path d="M95 36 C98 31, 102 27, 106 23" />
+      <path d="M106 33 C109 28, 113 24, 118 20" />
+      <path d="M118 28 C121 24, 125 20, 130 17" />
+      <path d="M130 24 C133 21, 137 18, 141 15" />
+    </g>
+
+    {/* 下翼羽枝排线（深暗香槟金，比上翼略密以形成版画明暗面） */}
+    <g stroke="#7a6034" strokeWidth="0.92" strokeLinecap="round" opacity="0.86">
+      <path d="M52 53 C61 55, 70 54, 79 51" />
+      <path d="M61 50 C70 52, 80 51, 89 47" />
+      <path d="M71 47 C81 49, 91 47, 100 43" />
+      <path d="M82 44 C92 45, 101 43, 110 39" />
+      <path d="M94 40 C104 41, 113 39, 122 34" />
+      <path d="M106 36 C116 36, 126 33, 134 28" />
+      <path d="M118 32 C128 31, 137 28, 146 23" />
+      <path d="M131 27 C140 26, 148 23, 156 18" />
+      <path d="M144 22 C151 20, 158 17, 164 14" />
+    </g>
+
+    {/* 下翼靠羽轴交叉细阴影刻线 */}
+    <g stroke="#6c532b" strokeWidth="0.7" strokeLinecap="round" opacity="0.58">
+      <path d="M56 52 C62 53, 67 52, 72 50" />
+      <path d="M66 49 C72 50, 78 49, 83 47" />
+      <path d="M76 46 C83 46, 89 45, 94 43" />
+      <path d="M88 42 C94 42, 100 41, 105 39" />
+      <path d="M100 38 C106 38, 112 36, 117 34" />
+      <path d="M113 34 C119 33, 125 31, 130 29" />
+      <path d="M125 29 C131 28, 137 26, 142 24" />
+    </g>
+
+    {/* 雕琢渐细中心羽轴（从根部中空笔管平滑收细至羽梢，带下沿刻影） */}
     <path
-      d="M142 30 L143.1 33.4 L146.5 34.5 L143.1 35.6 L142 39 L140.9 35.6 L137.5 34.5 L140.9 33.4 L142 30 Z"
-      fill="currentColor"
-      opacity="0.52"
+      d="M11 69.5 C26 62.5, 42 56.2, 62 49.4 C90 39.8, 128 27.6, 170 11 C130 28.8, 92 41.8, 63 51.8 C43 58.6, 27 64.8, 12.6 71.2 Z"
+      fill={`url(#${shaftGradId})`}
     />
-    <circle cx="151" cy="24" r="0.9" fill="currentColor" opacity="0.4" />
-    <circle cx="129" cy="41" r="0.8" fill="currentColor" opacity="0.35" />
+    {/* 羽轴顶沿一抹柔和哑光香槟金脊线 */}
+    <path
+      d="M25 63.2 C48 54.4, 86 41.2, 168 11.4"
+      stroke="#d4be8e"
+      strokeWidth="0.75"
+      strokeLinecap="round"
+      opacity="0.75"
+    />
+
+    {/* 古典鹅毛笔尖：斜切笔腹 + 墨槽中缝 + 细小气孔 */}
+    <path
+      d="M7 72 L15 66.2 L18.2 69.2 L8.2 73.2 Z"
+      fill="#7a6034"
+    />
+    <path
+      d="M7.8 72.5 L15.8 68"
+      stroke="#f5f2ea"
+      strokeWidth="0.7"
+      strokeLinecap="round"
+      opacity="0.85"
+    />
+    {/* 羽管根部细绒毛丝 */}
+    <g stroke="#967a47" strokeWidth="0.75" strokeLinecap="round" opacity="0.72">
+      <path d="M35 58 C34 53, 36 48, 39 45" />
+      <path d="M39 56 C39 50, 41 46, 44 43" />
+      <path d="M37 59 C42 61, 47 61, 51 60" />
+    </g>
+
+    {/* 极克制的铜版星点与笔尖微墨印（呼应占星手札风格） */}
+    <path
+      d="M158 31 L159.3 34.8 L163.1 36.1 L159.3 37.4 L158 41.2 L156.7 37.4 L152.9 36.1 L156.7 34.8 L158 31 Z"
+      fill="#9d804a"
+      opacity="0.72"
+    />
+    <circle cx="168" cy="26" r="1.15" fill="#9d804a" opacity="0.52" />
+    <circle cx="145" cy="41" r="0.95" fill="#9d804a" opacity="0.46" />
+    <circle cx="4.5" cy="74.2" r="1.15" fill="#7a6034" opacity="0.65" />
   </svg>
-);
+  );
+};
 
 /** 古典午夜星轨装饰背景层（纯 SVG，绝对定位不拦点击） */
 export const CelestialBackdropSvg: React.FC<{ className?: string }> = ({ className }) => (

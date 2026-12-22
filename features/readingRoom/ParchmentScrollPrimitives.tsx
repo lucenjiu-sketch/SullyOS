@@ -13,11 +13,12 @@ interface ScrollRollerCapProps {
 }
 
 /**
- * 纸卷轴卷边（克制素纸古典风，遵循真实正面透视）。
+ * 纸卷轴卷边（哑光素纸自然卷曲质感，彻底消除「塑料圆杆」和圆润胶囊端头）。
  *
- * 正对一根横向展开的卷轴时，只能看到卷起的纸张表面，不会同时看见左右两个侧截面，
- * 因此彻底去掉两端「螺旋截面」装饰，改用与下方纸面一致的哑光素纸色 + 极柔和的纵向渐变
- * 表现纸张卷曲的弧度，在卷曲下方投射一道自然折痕柔影，两端仅微微伸出纸张边缘即可。
+ * 正对横向展开的卷轴时，看不到左右侧面的螺旋截面，而是平直略带纸厚感的剪裁纸端：
+ * - 用极微小的方正圆角（2px）替代大圆弧胶囊端头，告别塑料圆棍感；
+ * - 去掉顶部刺眼的纯白光滑高光，改为哑光棉纸的柔和明暗过渡 + 细微纸纤纹理；
+ * - 卷曲底缘加一道纤细的纸页卷折暗线和投射在纸身内的自然柔影，两端微探出纸边即可。
  */
 export const ScrollRollerCap: React.FC<ScrollRollerCapProps> = ({
   position,
@@ -27,35 +28,42 @@ export const ScrollRollerCap: React.FC<ScrollRollerCapProps> = ({
   leftOverhangPx = 0,
   className = '',
 }) => {
-  const height = compact ? 14 : 17;
+  const height = compact ? 11 : 13;
   const isTop = position === 'top';
-  const radius = Math.round(height / 2);
+  const endRadius = 2.5;
 
-  // 哑光素纸的自然卷曲弧度：与下方纸张同色系，柔和纵向明暗过渡，绝无金属管反光
+  // 哑光素纸的自然卷曲弧度：无镜面高光、低反差纸面漫反射，与下方纸身同色系一体成型
   const cylinderBg = isNight
     ? isTop
-      ? 'linear-gradient(180deg, #131824 0%, #1d2434 24%, #252d40 48%, #1e2536 74%, #151a27 94%, #10141f 100%)'
-      : 'linear-gradient(180deg, #111622 0%, #1a2130 22%, #232b3d 54%, #252e41 74%, #1a2130 92%, #131824 100%)'
+      ? 'linear-gradient(180deg, #101521 0%, #192031 28%, #20283c 54%, #181f2f 82%, #111623 100%)'
+      : 'linear-gradient(180deg, #101521 0%, #171e2d 22%, #20283c 52%, #1b2234 78%, #111623 100%)'
     : isTop
-      ? 'linear-gradient(180deg, #ded9ce 0%, #ece8df 22%, #f8f6f0 46%, #f0ece3 74%, #e2ddd2 93%, #d5cfc3 100%)'
-      : 'linear-gradient(180deg, #d7d2c6 0%, #e7e3d8 22%, #f4f1e9 54%, #f8f6f0 74%, #e9e5dc 92%, #dbd6ca 100%)';
+      ? 'linear-gradient(180deg, #d7d0c1 0%, #eae4d6 26%, #f2ede2 52%, #e8e1d2 80%, #d4ccb9 100%)'
+      : 'linear-gradient(180deg, #d2cab8 0%, #e5dfd0 24%, #f1ece0 54%, #eae4d6 80%, #d6cebe 100%)';
 
+  // 哑光纸卷折边线：顶部/底部极细的纸张翻折边缘感，不用刺眼白高光
   const cylinderShadow = isNight
-    ? '0 2px 6px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(214, 224, 244, 0.08), inset 0 -1px 0 rgba(0, 0, 0, 0.34)'
-    : '0 2px 5px rgba(24, 30, 44, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -1px 0 rgba(36, 42, 56, 0.14)';
+    ? isTop
+      ? '0 2px 5px rgba(2, 5, 12, 0.36), inset 0 1px 0 rgba(206, 182, 136, 0.12), inset 0 -1px 0 rgba(4, 7, 14, 0.48)'
+      : '0 -2px 5px rgba(2, 5, 12, 0.34), inset 0 1px 0 rgba(4, 7, 14, 0.42), inset 0 -1px 0 rgba(206, 182, 136, 0.12)'
+    : isTop
+      ? '0 1.5px 4px rgba(32, 28, 22, 0.10), inset 0 1px 0 rgba(164, 146, 114, 0.22), inset 0 -1px 0 rgba(112, 96, 70, 0.26)'
+      : '0 -1.5px 4px rgba(32, 28, 22, 0.09), inset 0 1px 0 rgba(112, 96, 70, 0.22), inset 0 -1px 0 rgba(164, 146, 114, 0.22)';
 
-  // 纸卷两端极轻的收边微暗，提示纸卷厚度而不画硬截面
+  // 纸端剪裁边微暗收口（表现多叠纸层的自然端边厚度）
   const endFadeBg = isNight
     ? flushRight
-      ? 'linear-gradient(90deg, rgba(6, 9, 16, 0.30) 0%, transparent 14px)'
-      : 'linear-gradient(90deg, rgba(6, 9, 16, 0.30) 0%, transparent 14px, transparent calc(100% - 14px), rgba(6, 9, 16, 0.30) 100%)'
+      ? 'linear-gradient(90deg, rgba(6, 9, 16, 0.32) 0%, rgba(6, 9, 16, 0.08) 5px, transparent 12px)'
+      : 'linear-gradient(90deg, rgba(6, 9, 16, 0.32) 0%, rgba(6, 9, 16, 0.08) 5px, transparent 12px, transparent calc(100% - 12px), rgba(6, 9, 16, 0.08) calc(100% - 5px), rgba(6, 9, 16, 0.32) 100%)'
     : flushRight
-      ? 'linear-gradient(90deg, rgba(40, 46, 60, 0.10) 0%, transparent 14px)'
-      : 'linear-gradient(90deg, rgba(40, 46, 60, 0.10) 0%, transparent 14px, transparent calc(100% - 14px), rgba(40, 46, 60, 0.10) 100%)';
+      ? 'linear-gradient(90deg, rgba(96, 82, 58, 0.18) 0%, rgba(96, 82, 58, 0.05) 5px, transparent 12px)'
+      : 'linear-gradient(90deg, rgba(96, 82, 58, 0.18) 0%, rgba(96, 82, 58, 0.05) 5px, transparent 12px, transparent calc(100% - 12px), rgba(96, 82, 58, 0.05) calc(100% - 5px), rgba(96, 82, 58, 0.18) 100%)';
+
+  const endTrimBorder = isNight ? '1px solid rgba(206, 182, 136, 0.18)' : '1px solid rgba(142, 122, 86, 0.28)';
 
   // 卷曲处下方投射在纸身宽度内的自然柔和落影（不戳出两端探边）
-  const shadowInsetLeft = 8;
-  const shadowInsetRight = flushRight ? 0 : 8;
+  const shadowInsetLeft = 6;
+  const shadowInsetRight = flushRight ? 0 : 6;
 
   return (
     <div
@@ -67,45 +75,57 @@ export const ScrollRollerCap: React.FC<ScrollRollerCapProps> = ({
       }}
       aria-hidden="true"
     >
-      {/* 卷曲下方/上方投向纸面的柔和自然落影，使纸卷与纸身宛若一体 */}
+      {/* 卷曲下方/上方投向纸面的柔和自然折痕落影，使纸卷与纸身宛若同一张纸自然卷起 */}
       <div
-        className="pointer-events-none absolute z-0 h-[11px]"
+        className="pointer-events-none absolute z-0 h-[12px]"
         style={{
           left: shadowInsetLeft,
           right: shadowInsetRight,
-          ...(isTop ? { top: 'calc(100% - 2px)' } : { bottom: 'calc(100% - 2px)' }),
+          ...(isTop ? { top: 'calc(100% - 1px)' } : { bottom: 'calc(100% - 1px)' }),
           background: isTop
             ? isNight
-              ? 'linear-gradient(180deg, rgba(4, 7, 14, 0.42) 0%, rgba(4, 7, 14, 0.16) 44%, rgba(4, 7, 14, 0.03) 78%, transparent 100%)'
-              : 'linear-gradient(180deg, rgba(24, 30, 44, 0.15) 0%, rgba(24, 30, 44, 0.06) 44%, rgba(24, 30, 44, 0.015) 78%, transparent 100%)'
+              ? 'linear-gradient(180deg, rgba(4, 7, 14, 0.44) 0%, rgba(4, 7, 14, 0.18) 38%, rgba(4, 7, 14, 0.04) 74%, transparent 100%)'
+              : 'linear-gradient(180deg, rgba(64, 54, 38, 0.16) 0%, rgba(64, 54, 38, 0.07) 36%, rgba(64, 54, 38, 0.018) 72%, transparent 100%)'
             : isNight
-              ? 'linear-gradient(0deg, rgba(4, 7, 14, 0.36) 0%, rgba(4, 7, 14, 0.14) 44%, rgba(4, 7, 14, 0.025) 78%, transparent 100%)'
-              : 'linear-gradient(0deg, rgba(24, 30, 44, 0.13) 0%, rgba(24, 30, 44, 0.05) 44%, rgba(24, 30, 44, 0.012) 78%, transparent 100%)',
+              ? 'linear-gradient(0deg, rgba(4, 7, 14, 0.38) 0%, rgba(4, 7, 14, 0.14) 38%, rgba(4, 7, 14, 0.03) 74%, transparent 100%)'
+              : 'linear-gradient(0deg, rgba(64, 54, 38, 0.14) 0%, rgba(64, 54, 38, 0.055) 36%, rgba(64, 54, 38, 0.014) 72%, transparent 100%)',
         }}
       />
 
-      {/* 与下方纸面同色系的柔和卷曲纸筒（两端微探、无螺旋截面） */}
+      {/* 与下方纸面同色系的自然卷曲纸边（微方正纸端、哑光棉纸肌理、无螺旋圈） */}
       <div
         className="relative z-10 h-full w-full overflow-hidden"
         style={{
-          borderTopLeftRadius: radius,
-          borderBottomLeftRadius: radius,
-          borderTopRightRadius: flushRight ? 0 : radius,
-          borderBottomRightRadius: flushRight ? 0 : radius,
+          borderTopLeftRadius: endRadius,
+          borderBottomLeftRadius: endRadius,
+          borderTopRightRadius: flushRight ? 0 : endRadius,
+          borderBottomRightRadius: flushRight ? 0 : endRadius,
+          borderLeft: endTrimBorder,
+          borderRight: flushRight ? undefined : endTrimBorder,
           background: cylinderBg,
           boxShadow: cylinderShadow,
         }}
       >
-        {/* 细微中性棉纸肌理 */}
+        {/* 细微棉纸纤维与纸层微纹 */}
         <div
           className={`pointer-events-none absolute inset-0 ${
             isNight ? 'rr-scroll-roll-grain-night' : 'rr-scroll-roll-grain-day'
           }`}
         />
-        {/* 卷端柔和收口微暗 */}
+        {/* 纸卷端边微暗收口 */}
         <div
           className="pointer-events-none absolute inset-0"
           style={{ background: endFadeBg }}
+        />
+        {/* 贴近纸身的极细内折卷缝线，强化“纸张向内卷起”的结构感 */}
+        <div
+          className="pointer-events-none absolute inset-x-1 h-[1px]"
+          style={{
+            ...(isTop ? { bottom: 2 } : { top: 2 }),
+            background: isNight
+              ? 'linear-gradient(90deg, transparent, rgba(206, 182, 136, 0.12) 15%, rgba(206, 182, 136, 0.12) 85%, transparent)'
+              : 'linear-gradient(90deg, transparent, rgba(124, 104, 72, 0.18) 15%, rgba(124, 104, 72, 0.18) 85%, transparent)',
+          }}
         />
       </div>
     </div>
