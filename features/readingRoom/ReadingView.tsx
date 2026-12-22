@@ -709,9 +709,10 @@ const ReadingView: React.FC<ReadingViewProps> = ({
 /** 当前主题的那一套颜色。所有写死的色值都从这里取。 */
   const theme = resolveReadingTheme(themeMode);
   const isNight = themeMode === 'night';
-  const goldHairline = isNight ? 'rgba(208, 172, 104, 0.24)' : 'rgba(146, 104, 52, 0.34)';
-  const goldAccent = isNight ? '#d6b26f' : '#946326';
+  const goldHairline = isNight ? 'rgba(148, 163, 194, 0.16)' : 'rgba(30, 34, 43, 0.12)';
+  const goldAccent = isNight ? '#ceb688' : '#85704a';
   const scrollBtnClass = isNight ? 'rr-scroll-btn-night' : 'rr-scroll-btn-day';
+  const scrollBtnActiveClass = isNight ? 'rr-scroll-btn-active-night' : 'rr-scroll-btn-active-day';
   const scrollBodyClass = isNight ? 'rr-scroll-body-night' : 'rr-scroll-body-day';
 
   const bumpFontSize = useCallback((step: 1 | -1) => {
@@ -858,23 +859,23 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         <div className="relative h-full w-full">
           <CornerFiligree
             corner="tl"
-            size={14}
-            className={`absolute left-2.5 top-2 ${isNight ? 'text-[#c9a45f]/22' : 'text-[#9a743b]/32'}`}
+            size={13}
+            className={`absolute left-2.5 top-2 ${isNight ? 'text-[#ceb688]/15' : 'text-[#6e6454]/18'}`}
           />
           <CornerFiligree
             corner="tr"
-            size={14}
-            className={`absolute right-2.5 top-2 ${isNight ? 'text-[#c9a45f]/22' : 'text-[#9a743b]/32'}`}
+            size={13}
+            className={`absolute right-2.5 top-2 ${isNight ? 'text-[#ceb688]/15' : 'text-[#6e6454]/18'}`}
           />
           <CornerFiligree
             corner="bl"
-            size={14}
-            className={`absolute bottom-2 left-2.5 ${isNight ? 'text-[#c9a45f]/22' : 'text-[#9a743b]/32'}`}
+            size={13}
+            className={`absolute bottom-2 left-2.5 ${isNight ? 'text-[#ceb688]/15' : 'text-[#6e6454]/18'}`}
           />
           <CornerFiligree
             corner="br"
-            size={14}
-            className={`absolute bottom-2 right-2.5 ${isNight ? 'text-[#c9a45f]/22' : 'text-[#9a743b]/32'}`}
+            size={13}
+            className={`absolute bottom-2 right-2.5 ${isNight ? 'text-[#ceb688]/15' : 'text-[#6e6454]/18'}`}
           />
         </div>
       </div>
@@ -1025,16 +1026,16 @@ const ReadingView: React.FC<ReadingViewProps> = ({
             handleBounceNonce > 0 ? 'rr-handle-spring' : ''
           }`}
           style={{
-            backgroundColor: isNight ? 'rgba(38, 29, 22, 0.82)' : 'rgba(56, 36, 22, 0.74)',
-            borderColor: isNight ? 'rgba(214, 178, 110, 0.36)' : 'rgba(218, 180, 108, 0.55)',
-            color: '#f2dfb8',
-            boxShadow: '-3px 4px 14px rgba(18, 10, 4, 0.24)',
+            backgroundColor: isNight ? 'rgba(22, 28, 42, 0.84)' : 'rgba(28, 36, 54, 0.78)',
+            borderColor: isNight ? 'rgba(206, 182, 136, 0.28)' : 'rgba(206, 182, 136, 0.36)',
+            color: '#ece7dc',
+            boxShadow: '-2px 3px 10px rgba(8, 12, 24, 0.22)',
           }}
           aria-label="打开讨论"
         >
           <MarginNoteIcon size={14} />
           {discussionMessages.length > 0 && (
-            <span className="mt-1 block text-[9px] tabular-nums leading-none text-[#e7ca8d]">
+            <span className="mt-1 block text-[9px] tabular-nums leading-none text-[#dfd0ad]">
               {discussionMessages.length}
             </span>
           )}
@@ -1051,47 +1052,42 @@ const ReadingView: React.FC<ReadingViewProps> = ({
           style={{
             paddingTop: 'calc(var(--safe-top) + 6px)',
             paddingBottom: 7,
-            backgroundColor: isNight ? 'rgba(46, 30, 18, 0.94)' : 'rgba(246, 232, 200, 0.96)',
+            backgroundColor: isNight ? 'rgba(24, 30, 44, 0.95)' : 'rgba(245, 242, 234, 0.96)',
             borderColor: goldHairline,
           }}
         >
           <InkBrushIcon size={14} className="shrink-0" style={{ color: goldAccent }} />
-          <span className="rr-serif flex-1 text-[11px] leading-tight" style={{ color: theme.noticeInk }}>
+          <span className="rr-serif flex-1 text-[11px] leading-tight" style={{ color: theme.sheetInk }}>
             起点已定，可翻页续寻 · 再长按一次定终点
           </span>
           <button
             onClick={cancelSelection}
-            className="rr-serif shrink-0 rounded-[4px] border px-2.5 py-1 text-[11px] transition active:scale-95"
-            style={{
-              backgroundColor: theme.noticeButtonBg,
-              color: theme.noticeButtonInk,
-              borderColor: goldHairline,
-            }}
+            className={`rr-serif shrink-0 rounded-[4px] px-2.5 py-1 text-[11px] transition active:scale-95 ${scrollBtnClass}`}
           >
             取消
           </button>
         </div>
       )}
 
-      {/* 长按落点后的 3D 立体卷轴浮条：确认这里是起点还是终点，可以先微调。 */}
+      {/* 长按落点后的素纸卷轴浮条：确认这里是起点还是终点，可以先微调。 */}
       {pendingOffset !== null && caretPreview && (
         <div className="absolute inset-0 z-30" onClick={() => setPendingOffset(null)}>
-          <div className="absolute inset-0 bg-[#0d0805]/30 backdrop-blur-[1px]" />
+          <div className="absolute inset-0 bg-[#060912]/30 backdrop-blur-[1px]" />
           <div
             className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1.5"
             onClick={event => event.stopPropagation()}
           >
             <ScrollRollerCap position="top" isNight={isNight} />
             <div
-              className={`relative mx-[11px] -mt-[4px] overflow-hidden border-x px-4 pt-4 shadow-[0_-8px_28px_rgba(24,12,4,0.30)] ${scrollBodyClass}`}
+              className={`relative mx-[8px] -mt-[3px] overflow-hidden border-x px-4 pt-4 shadow-[0_-8px_24px_rgba(8,12,24,0.18)] ${scrollBodyClass}`}
               style={{
                 paddingBottom: 'calc(var(--safe-bottom) + 14px)',
-                borderColor: isNight ? 'rgba(206, 166, 98, 0.2)' : 'rgba(136, 92, 42, 0.26)',
+                borderColor: goldHairline,
               }}
             >
               <ScrollAgedEdgeShading isNight={isNight} />
-              <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
-              <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+              <CornerFiligree corner="tl" size={10} className="pointer-events-none absolute left-2.5 top-2.5 opacity-25" style={{ color: goldAccent }} />
+              <CornerFiligree corner="tr" size={10} className="pointer-events-none absolute right-2.5 top-2.5 opacity-25" style={{ color: goldAccent }} />
 
               <p className="rr-serif relative z-10 mb-1.5 flex items-center gap-1.5 text-[11px]" style={{ color: theme.sheetMutedInk }}>
                 <CompassStarIcon size={10} style={{ color: goldAccent }} />
@@ -1104,7 +1100,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                 style={{
                   color: theme.sheetInk,
                   borderColor: goldHairline,
-                  backgroundColor: isNight ? 'rgba(255,250,238,0.04)' : 'rgba(255,250,238,0.52)',
+                  backgroundColor: isNight ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,253,0.58)',
                 }}
               >
                 {caretPreview.before}
@@ -1144,14 +1140,14 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                 {selection.mode === 'selecting-end' ? (
                   <button
                     onClick={confirmEnd}
-                    className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] border border-[#c99e52]/65 bg-gradient-to-b from-[#822a22] to-[#5e1c16] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f7e7c5] shadow-md transition active:scale-95"
+                    className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] bg-[#78262c] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f6f2ea] transition active:scale-95"
                   >
                     <CheckRuneIcon size={14} /> 完成划线
                   </button>
                 ) : (
                   <button
                     onClick={confirmStart}
-                    className="rr-serif rr-scroll-btn-active flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2.5 text-[13.5px] font-semibold tracking-wide transition active:scale-95"
+                    className={`rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2.5 text-[13.5px] font-semibold tracking-wide transition active:scale-95 ${scrollBtnActiveClass}`}
                   >
                     <InkBrushIcon size={14} /> 从这里划
                   </button>
@@ -1168,25 +1164,25 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         </div>
       )}
 
-      {/* 长按在已有划线上：3D 立体卷轴铭牌浮条（改色、问角色、删除）。 */}
+      {/* 长按在已有划线上：素纸卷轴铭牌浮条（改色、问角色、删除）。 */}
       {activeHighlight && (
         <div className="absolute inset-0 z-30" onClick={() => setActiveHighlight(null)}>
-          <div className="absolute inset-0 bg-[#0d0805]/30 backdrop-blur-[1px]" />
+          <div className="absolute inset-0 bg-[#060912]/30 backdrop-blur-[1px]" />
           <div
             className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1.5"
             onClick={event => event.stopPropagation()}
           >
             <ScrollRollerCap position="top" isNight={isNight} />
             <div
-              className={`relative mx-[11px] -mt-[4px] overflow-hidden border-x px-4 pt-4 shadow-[0_-8px_28px_rgba(24,12,4,0.30)] ${scrollBodyClass}`}
+              className={`relative mx-[8px] -mt-[3px] overflow-hidden border-x px-4 pt-4 shadow-[0_-8px_24px_rgba(8,12,24,0.18)] ${scrollBodyClass}`}
               style={{
                 paddingBottom: 'calc(var(--safe-bottom) + 14px)',
-                borderColor: isNight ? 'rgba(206, 166, 98, 0.2)' : 'rgba(136, 92, 42, 0.26)',
+                borderColor: goldHairline,
               }}
             >
               <ScrollAgedEdgeShading isNight={isNight} />
-              <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
-              <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+              <CornerFiligree corner="tl" size={10} className="pointer-events-none absolute left-2.5 top-2.5 opacity-25" style={{ color: goldAccent }} />
+              <CornerFiligree corner="tr" size={10} className="pointer-events-none absolute right-2.5 top-2.5 opacity-25" style={{ color: goldAccent }} />
 
               <div className="relative z-10 mb-1.5 flex items-center gap-1.5">
                 <span
@@ -1206,7 +1202,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
               {/* 问角色排在最前面：这是划线之后最常做的事。 */}
               <button
                 onClick={() => askAboutHighlight(activeHighlight)}
-                className="rr-serif relative z-10 mb-2 flex w-full items-center justify-center gap-1.5 rounded-[4px] border border-[#c99e52]/65 bg-gradient-to-b from-[#822a22] to-[#5e1c16] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f7e7c5] shadow-md transition active:scale-95"
+                className="rr-serif relative z-10 mb-2 flex w-full items-center justify-center gap-1.5 rounded-[4px] bg-[#78262c] py-2.5 text-[13.5px] font-semibold tracking-wide text-[#f6f2ea] transition active:scale-95"
               >
                 <MarginNoteIcon size={15} />
                 {discussionCharName ? `问${discussionCharName}` : '问角色'}
@@ -1216,9 +1212,9 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                   onClick={removeActiveHighlight}
                   className="rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] border py-2.5 text-[13px] transition active:scale-95"
                   style={{
-                    backgroundColor: isNight ? 'rgba(116, 30, 24, 0.45)' : 'rgba(180, 48, 36, 0.1)',
+                    backgroundColor: isNight ? 'rgba(116, 30, 24, 0.35)' : 'rgba(166, 46, 34, 0.06)',
                     color: theme.dangerInk,
-                    borderColor: isNight ? 'rgba(220, 110, 96, 0.35)' : 'rgba(166, 46, 34, 0.32)',
+                    borderColor: isNight ? 'rgba(220, 110, 96, 0.30)' : 'rgba(166, 46, 34, 0.24)',
                   }}
                 >
                   <BurnAshIcon size={14} /> 删除划线
@@ -1239,7 +1235,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
       {toast && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center pb-[calc(var(--safe-bottom)+34px)]">
           <span
-            className="rr-serif rounded-full border border-[#d6b26f]/40 px-3.5 py-1.5 text-[11px] shadow-lg"
+            className="rr-serif rounded-full border border-[#ceb688]/30 px-3.5 py-1.5 text-[11px] shadow-md"
             style={{ backgroundColor: theme.toastBg, color: theme.toastInk }}
           >
             {toast}
@@ -1247,28 +1243,28 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         </div>
       )}
 
-      {/* ——— 菜单（仿图六 · 3D 立体卷轴控制台，彻底去除现代灰底圆角框） ——— */}
+      {/* ——— 菜单（克制素纸卷轴控制台，扁平哑光细线按钮） ——— */}
       {menuOpen && (
         <div className="absolute inset-0 z-30" onClick={() => setMenuOpen(false)}>
-          <div className="absolute inset-0 bg-[#0c0704]/42 backdrop-blur-[1.5px]" />
+          <div className="absolute inset-0 bg-[#060912]/40 backdrop-blur-[1.5px]" />
           <div
             className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1.5"
             onClick={event => event.stopPropagation()}
           >
-            {/* 顶部 3D 立体羊皮纸卷轴 */}
+            {/* 顶部素纸卷边（与纸面同色、无螺旋圈） */}
             <ScrollRollerCap position="top" isNight={isNight} />
 
-            {/* 摊开的古卷纸身（略收进卷筒内缘并藏入卷底阴影，两侧带做旧焦边暗晕） */}
+            {/* 摊开的素纸卷身（略收进卷轴两端，自然垂落） */}
             <div
-              className={`relative mx-[11px] -mt-[4px] overflow-hidden border-x shadow-[0_-10px_30px_rgba(24,12,4,0.32)] ${scrollBodyClass}`}
+              className={`relative mx-[8px] -mt-[3px] overflow-hidden border-x shadow-[0_-8px_24px_rgba(8,12,24,0.18)] ${scrollBodyClass}`}
               style={{
                 paddingBottom: 'calc(var(--safe-bottom) + 12px)',
-                borderColor: isNight ? 'rgba(206, 166, 98, 0.2)' : 'rgba(136, 92, 42, 0.26)',
+                borderColor: goldHairline,
               }}
             >
               <ScrollAgedEdgeShading isNight={isNight} />
-              <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
-              <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2.5 top-2.5 opacity-60" style={{ color: goldAccent }} />
+              <CornerFiligree corner="tl" size={10} className="pointer-events-none absolute left-2.5 top-2.5 opacity-25" style={{ color: goldAccent }} />
+              <CornerFiligree corner="tr" size={10} className="pointer-events-none absolute right-2.5 top-2.5 opacity-25" style={{ color: goldAccent }} />
 
               <div className="relative z-10 flex items-center gap-2 px-4 pt-4">
                 <button
@@ -1292,11 +1288,11 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                     <span className="tabular-nums text-[11px] font-semibold" style={{ color: goldAccent }}>{highlights.length}</span>
                   )}
                 </button>
-                <span className="rr-display ml-auto text-xs font-semibold tabular-nums" style={{ color: goldAccent }}>{percent}%</span>
+                <span className="rr-display ml-auto text-xs font-semibold tabular-nums" style={{ color: theme.sheetMutedInk }}>{percent}%</span>
               </div>
 
               {/*
-                字号：A- / 当前值 / A+ 压纹刻度条（保留点按方式，久要求的）。
+                字号：A- / 当前值 / A+ 细线刻度条（保留点按方式，久要求的）。
               */}
               <div className="relative z-10 mt-3.5 px-4">
                 <div className={`flex overflow-hidden rounded-[4px] ${scrollBtnClass}`}>
@@ -1340,7 +1336,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                       onClick={() => onChangeThemeMode(mode)}
                       aria-pressed={active}
                       className={`rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2.5 text-[13px] transition active:scale-95 ${
-                        active ? 'rr-scroll-btn-active font-semibold' : scrollBtnClass
+                        active ? `${scrollBtnActiveClass} font-semibold` : scrollBtnClass
                       }`}
                     >
                       <Icon size={14} /> {label}
@@ -1355,7 +1351,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                   <button
                     onClick={() => onChangeFlipMode('horizontal')}
                     className={`rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2 text-[13px] transition active:scale-95 ${
-                      flipMode === 'horizontal' ? 'rr-scroll-btn-active font-semibold' : scrollBtnClass
+                      flipMode === 'horizontal' ? `${scrollBtnActiveClass} font-semibold` : scrollBtnClass
                     }`}
                   >
                     <FlipHorizIcon size={14} /> 左右滑
@@ -1363,7 +1359,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                   <button
                     onClick={() => onChangeFlipMode('vertical')}
                     className={`rr-serif flex flex-1 items-center justify-center gap-1.5 rounded-[4px] py-2 text-[13px] transition active:scale-95 ${
-                      flipMode === 'vertical' ? 'rr-scroll-btn-active font-semibold' : scrollBtnClass
+                      flipMode === 'vertical' ? `${scrollBtnActiveClass} font-semibold` : scrollBtnClass
                     }`}
                   >
                     <FlipVertIcon size={14} /> 上下滑
@@ -1378,10 +1374,10 @@ const ReadingView: React.FC<ReadingViewProps> = ({
         </div>
       )}
 
-      {/* ——— 目录（3D 哑光羊皮纸卷轴 + 一体手撕毛边抽屉） ——— */}
+      {/* ——— 目录（素纸卷轴 + 一体手撕毛边抽屉） ——— */}
       {chaptersOpen && (
         <div className="absolute inset-0 z-40 flex" onClick={() => setChaptersOpen(false)}>
-          <div className="absolute inset-0 bg-[#0b0704]/46 backdrop-blur-[1px]" />
+          <div className="absolute inset-0 bg-[#060912]/44 backdrop-blur-[1px]" />
           <div
             className="rr-drawer-spring relative ml-auto flex h-full w-[82%] max-w-sm flex-col overflow-visible"
             onClick={event => event.stopPropagation()}
@@ -1390,8 +1386,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({
               paddingBottom: 'var(--safe-bottom)',
             }}
           >
-            {/* 顶部立体羊皮纸卷轴 */}
-            <ScrollRollerCap position="top" isNight={isNight} compact flushRight leftOverhangPx={13} />
+            {/* 顶部素纸卷边 */}
+            <ScrollRollerCap position="top" isNight={isNight} compact flushRight leftOverhangPx={12} />
 
             <div className="relative flex min-h-0 flex-1 flex-col overflow-visible">
               <TornParchmentBackdrop isNight={isNight} tornLeft />
@@ -1424,14 +1420,14 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                           isCurrent ? 'font-bold' : ''
                         }`}
                         style={{
-                          borderColor: theme.dividerSoft,
-                          color: isCurrent ? (isNight ? '#f0d494' : '#6c2c16') : theme.sheetInk,
+                          borderColor: goldHairline,
+                          color: isCurrent ? (isNight ? '#dfd0ad' : '#78262c') : theme.sheetInk,
                           backgroundColor: isCurrent
-                            ? (isNight ? 'rgba(212, 168, 86, 0.14)' : 'rgba(184, 132, 54, 0.16)')
+                            ? (isNight ? 'rgba(206, 182, 136, 0.10)' : 'rgba(120, 38, 44, 0.06)')
                             : 'transparent',
                         }}
                       >
-                        {isCurrent && <CompassStarIcon size={10} className="shrink-0" style={{ color: goldAccent }} />}
+                        {isCurrent && <CompassStarIcon size={10} className="shrink-0" style={{ color: isNight ? '#ceb688' : '#78262c' }} />}
                         <span className="line-clamp-1 flex-1">{item.title}</span>
                       </button>
                     );
@@ -1440,19 +1436,19 @@ const ReadingView: React.FC<ReadingViewProps> = ({
               </div>
             </div>
 
-            {/* 底部立体羊皮纸卷轴收口 */}
-            <ScrollRollerCap position="bottom" isNight={isNight} compact flushRight leftOverhangPx={13} />
+            {/* 底部素纸卷边收口 */}
+            <ScrollRollerCap position="bottom" isNight={isNight} compact flushRight leftOverhangPx={12} />
           </div>
         </div>
       )}
 
-      {/* ——— 划线列表（3D 哑光羊皮纸卷轴 + 一体手撕毛边长卷） ——— */}
+      {/* ——— 划线列表（素纸卷轴 + 一体手撕毛边长卷） ——— */}
       {highlightListOpen && (
         <div
           className="absolute inset-0 z-40 flex"
           onClick={() => { setHighlightListOpen(false); setExpandedColorId(null); }}
         >
-          <div className="absolute inset-0 bg-[#0b0704]/46 backdrop-blur-[1px]" />
+          <div className="absolute inset-0 bg-[#060912]/44 backdrop-blur-[1px]" />
           <div
             className="rr-drawer-spring relative ml-auto flex h-full w-[85%] max-w-sm flex-col overflow-visible"
             onClick={event => event.stopPropagation()}
@@ -1461,8 +1457,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({
               paddingBottom: 'var(--safe-bottom)',
             }}
           >
-            {/* 顶部立体羊皮纸卷轴 */}
-            <ScrollRollerCap position="top" isNight={isNight} compact flushRight leftOverhangPx={13} />
+            {/* 顶部素纸卷边 */}
+            <ScrollRollerCap position="top" isNight={isNight} compact flushRight leftOverhangPx={12} />
 
             <div className="relative flex min-h-0 flex-1 flex-col overflow-visible">
               <TornParchmentBackdrop isNight={isNight} tornLeft />
@@ -1501,7 +1497,7 @@ const ReadingView: React.FC<ReadingViewProps> = ({
                         className="relative rounded-[4px] border py-2.5 pl-3.5 pr-2.5 transition"
                         style={{
                           borderColor: goldHairline,
-                          backgroundColor: isNight ? 'rgba(255, 248, 232, 0.035)' : 'rgba(255, 250, 236, 0.48)',
+                          backgroundColor: isNight ? 'rgba(255, 255, 255, 0.03)' : 'rgba(255, 255, 253, 0.52)',
                         }}
                       >
                         {/* 左侧纤细水彩墨痕竖边 */}
@@ -1603,8 +1599,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({
               </div>
             </div>
 
-            {/* 底部立体羊皮纸卷轴收口 */}
-            <ScrollRollerCap position="bottom" isNight={isNight} compact flushRight leftOverhangPx={13} />
+            {/* 底部素纸卷边收口 */}
+            <ScrollRollerCap position="bottom" isNight={isNight} compact flushRight leftOverhangPx={12} />
           </div>
         </div>
       )}

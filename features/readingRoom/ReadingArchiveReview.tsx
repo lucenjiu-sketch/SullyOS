@@ -162,29 +162,29 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
     <div className="fixed inset-0 z-50 flex items-end justify-center">
       {/* 遮罩。生成中/写入中点外面不关，免得正在写记忆时被误关掉。 */}
       <div
-        className="absolute inset-0 bg-[#0b0705]/72 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-[#060912]/72 backdrop-blur-[2px]"
         onClick={() => { if (!busy) onCancel(); }}
       />
 
-      {/* 深胡桃木镶金外框 + 内部羊皮纸抄录长卷 */}
-      <div className="relative flex max-h-[89vh] w-full flex-col rounded-t-[14px] border-t-2 border-[#c8a25b]/65 bg-gradient-to-b from-[#2f1d14] to-[#1f130d] px-2 pt-2 shadow-[0_-14px_40px_rgba(0,0,0,0.72)]">
+      {/* 午夜深蓝外框 + 内部清透象牙素纸抄录长卷 */}
+      <div className="relative flex max-h-[89vh] w-full flex-col rounded-t-[14px] border-t border-[#ceb688]/35 bg-gradient-to-b from-[#1c2334] to-[#131824] px-2 pt-2 shadow-[0_-14px_40px_rgba(3,6,14,0.68)]">
         <div
           className="rr-parchment relative flex min-h-0 flex-1 flex-col rounded-t-[9px] px-4 pb-5 pt-4"
           style={{ paddingBottom: 'calc(var(--safe-bottom) + 16px)' }}
         >
-          <CornerFiligree corner="tl" size={14} className="pointer-events-none absolute left-2 top-2 text-[#9b7438]/70" />
-          <CornerFiligree corner="tr" size={14} className="pointer-events-none absolute right-2 top-2 text-[#9b7438]/70" />
+          <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2 top-2 text-[#1e222b]/20" />
+          <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2 top-2 text-[#1e222b]/20" />
 
           {/* 头部 */}
-          <div className="relative z-10 flex shrink-0 items-start gap-2.5 border-b border-[#8f6c3a]/30 pb-2.5">
-            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#9c7235]/55 bg-[#e6d1a8]/80 text-[#863619]">
+          <div className="relative z-10 flex shrink-0 items-start gap-2.5 border-b border-[#1e222b]/12 pb-2.5">
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#1e222b]/14 bg-[#ffffff]/60 text-[#78262c]">
               <MemoryCrystalIcon size={15} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="rr-serif text-[14px] font-bold tracking-wide text-[#2c1c0f]">
+              <p className="rr-serif text-[14px] font-bold tracking-wide text-[#1e222b]">
                 抄录进 {characterName} 的记忆
               </p>
-              <p className="mt-0.5 truncate text-[10.5px] text-[#735638]">
+              <p className="mt-0.5 truncate text-[10.5px] text-[#666d7c]">
                 出自手札「{discussionWindow.name}」
               </p>
             </div>
@@ -192,7 +192,7 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
               type="button"
               onClick={() => { if (!busy) onCancel(); }}
               disabled={busy}
-              className="shrink-0 rounded-full border border-[#9a7642]/35 bg-[#e7d6b6]/70 p-1.5 text-[#5c4229] transition active:scale-90 disabled:opacity-30"
+              className="shrink-0 rounded-full border border-[#1e222b]/14 bg-[#ffffff]/55 p-1.5 text-[#525866] transition active:scale-90 disabled:opacity-30"
               aria-label="关闭"
             >
               <CloseRuneIcon size={14} />
@@ -201,7 +201,7 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
 
           {/* 范围提示与切换 */}
           {!manualHint && totalMessageCount > 0 && (
-            <div className="relative z-10 mt-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[5px] border border-[#9b7844]/35 bg-[#e7d7b9]/75 px-3 py-2 text-[11px] text-[#553c24]">
+            <div className="relative z-10 mt-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[#1e222b]/12 bg-[#ebe6dc]/65 px-3 py-2 text-[11px] text-[#454c5c]">
               <span>
                 {scope === 'incremental'
                   ? `本次整理：上次写入后的 ${messageCount} 条新讨论`
@@ -212,7 +212,7 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
                   type="button"
                   onClick={() => onSwitchScope('full')}
                   disabled={busy}
-                  className="rr-serif rounded-[4px] border border-[#a85c2d]/50 bg-[#fbf3e1] px-2 py-0.5 text-[10.5px] font-semibold text-[#853618] transition active:scale-95 disabled:opacity-40"
+                  className="rr-serif rounded-[3px] border border-[#78262c]/35 bg-[#ffffff]/75 px-2 py-0.5 text-[10.5px] font-semibold text-[#78262c] transition active:scale-95 disabled:opacity-40"
                 >
                   改为整理整个窗口
                 </button>
@@ -222,7 +222,7 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
                   type="button"
                   onClick={() => onSwitchScope('incremental')}
                   disabled={busy}
-                  className="rr-serif rounded-[4px] border border-[#9a7844]/45 bg-[#fbf3e1] px-2 py-0.5 text-[10.5px] font-medium text-[#5c422a] transition active:scale-95 disabled:opacity-40"
+                  className="rr-serif rounded-[3px] border border-[#1e222b]/16 bg-[#ffffff]/75 px-2 py-0.5 text-[10.5px] font-medium text-[#454c5c] transition active:scale-95 disabled:opacity-40"
                 >
                   只整理新讨论
                 </button>
@@ -231,34 +231,34 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
           )}
 
           {manualHint && (
-            <p className="relative z-10 mt-2.5 shrink-0 rounded-[5px] border border-[#b48036]/45 bg-[#f7e7c1]/85 px-3 py-2.5 text-[11px] leading-relaxed text-[#6b4214]">
+            <p className="relative z-10 mt-2.5 shrink-0 rounded-[4px] border border-[#b59862]/40 bg-[#ede7d8]/80 px-3 py-2.5 text-[11px] leading-relaxed text-[#5c4926]">
               {manualHint}
             </p>
           )}
 
-          {/* 主体区域：可滚动的羊皮纸记忆手札列表 */}
+          {/* 主体区域：可滚动的象牙素纸记忆列表 */}
           <div className="relative z-10 mt-3 min-h-0 flex-1 overflow-y-auto pr-0.5">
             {generating ? (
-              <div className="rr-note-slip flex flex-col items-center justify-center gap-2.5 rounded-[5px] px-4 py-10 text-center">
-                <CompassStarIcon size={22} className="animate-spin text-[#9a6b28]" />
-                <span className="rr-serif text-[12.5px] text-[#573e26]">
+              <div className="rr-note-slip flex flex-col items-center justify-center gap-2.5 rounded-[4px] px-4 py-10 text-center">
+                <CompassStarIcon size={20} className="animate-spin text-[#8e7a55]" />
+                <span className="rr-serif text-[12.5px] text-[#4e5565]">
                   正在将本次共读抄录为 {characterName} 的记忆手札…
                 </span>
               </div>
             ) : (
               <div className="flex flex-col gap-2.5">
                 {items.length === 0 ? (
-                  <div className="rr-note-slip rounded-[5px] px-3 py-6 text-center text-[12px] text-[#7c6143]">
+                  <div className="rr-note-slip rounded-[4px] px-3 py-6 text-center text-[12px] text-[#6a7180]">
                     手札已全部清空。可以点下方「手动加一条记忆」或「重新生成」。
                   </div>
                 ) : (
                   items.map((item, index) => (
                     <div
                       key={item.localId}
-                      className="rr-note-slip rounded-[5px] p-2.5"
+                      className="rr-note-slip rounded-[4px] p-2.5"
                     >
                       <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                        <span className="rr-display rounded-[3px] border border-[#a15c2b]/45 bg-[#f2dbb0]/85 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[#7a3317]">
+                        <span className="rr-display rounded-[3px] border border-[#1e222b]/14 bg-[#ece7dc]/85 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-[#363d4c]">
                           {toRomanNumeral(index + 1)}
                         </span>
                         {palaceEnabled && (
@@ -267,7 +267,7 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
                             value={item.room}
                             disabled={saving}
                             onChange={event => updateItem(item.localId, { room: event.target.value as MemoryRoom })}
-                            className="rounded-[4px] border border-[#9a7846]/45 bg-[#fbf4e4] px-2 py-0.5 text-[11px] font-medium text-[#3b2817] outline-none [color-scheme:light] focus:border-[#8e2d25] disabled:opacity-50 [&_option]:bg-[#fbf4e4] [&_option]:text-[#3b2817]"
+                            className="rounded-[4px] border border-[#1e222b]/16 bg-[#ffffff]/85 px-2 py-0.5 text-[11px] font-medium text-[#262b36] outline-none [color-scheme:light] focus:border-[#78262c] disabled:opacity-50 [&_option]:bg-[#ffffff] [&_option]:text-[#262b36]"
                           >
                             {READING_ARCHIVE_ROOMS.map(room => (
                               <option key={room.value} value={room.value}>
@@ -282,14 +282,14 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
                           value={item.date}
                           disabled={saving}
                           onChange={event => updateItem(item.localId, { date: event.target.value })}
-                          className="rounded-[4px] border border-[#9a7846]/45 bg-[#fbf4e4] px-1.5 py-0.5 text-[10px] text-[#4b3520] outline-none [color-scheme:light] focus:border-[#8e2d25] disabled:opacity-50"
+                          className="rounded-[4px] border border-[#1e222b]/16 bg-[#ffffff]/85 px-1.5 py-0.5 text-[10px] text-[#3a4150] outline-none [color-scheme:light] focus:border-[#78262c] disabled:opacity-50"
                         />
                         <button
                           type="button"
                           onClick={() => removeItem(item.localId)}
                           disabled={saving}
                           aria-label={`删除第 ${index + 1} 条记忆`}
-                          className="ml-auto flex items-center gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[10.5px] text-[#855a44] transition hover:text-[#8b2820] active:scale-95 disabled:opacity-35"
+                          className="ml-auto flex items-center gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[10.5px] text-[#7c6668] transition hover:text-[#8c3035] active:scale-95 disabled:opacity-35"
                         >
                           <BurnAshIcon size={12} /> 删除
                         </button>
@@ -300,7 +300,7 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
                         disabled={saving}
                         rows={4}
                         style={{ colorScheme: 'light' }}
-                        className="w-full resize-none rounded-[4px] border border-[#9a7846]/35 bg-[#fcf7eb]/85 px-2.5 py-2 text-[12.5px] leading-relaxed text-[#2b1c10] outline-none placeholder:text-[#9c8262] focus:border-[#8e2d25] focus:bg-[#fffbf2] disabled:opacity-60"
+                        className="w-full resize-none rounded-[4px] border border-[#1e222b]/14 bg-[#ffffff]/75 px-2.5 py-2 text-[12.5px] leading-relaxed text-[#1e222b] outline-none placeholder:text-[#8f96a4] focus:border-[#78262c] focus:bg-[#ffffff] disabled:opacity-60"
                         placeholder={`用 ${characterName} 的口吻写一段「我和你一起读了什么」…`}
                       />
                     </div>
@@ -311,17 +311,17 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
                   type="button"
                   onClick={addBlankItem}
                   disabled={busy}
-                  className="rr-serif flex items-center justify-center gap-1.5 rounded-[5px] border border-dashed border-[#9a743b]/60 bg-[#f6ebd3]/60 py-2 text-[11.5px] font-medium text-[#5c4024] transition active:scale-[0.98] disabled:opacity-40"
+                  className="rr-serif flex items-center justify-center gap-1.5 rounded-[4px] border border-dashed border-[#1e222b]/22 bg-transparent py-2 text-[11.5px] font-medium text-[#4d5464] transition active:scale-[0.98] disabled:opacity-40"
                 >
                   <PlusRuneIcon size={12} /> 手动加一条记忆
                 </button>
 
                 {/* 私聊简洁共读小卡片选项 */}
-                <div className="rounded-[5px] border border-[#9c7742]/45 bg-[#e9d8b8]/75 p-3">
+                <div className="rounded-[4px] border border-[#1e222b]/12 bg-[#ebe6dc]/55 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <OpenGrimoireIcon size={15} className="shrink-0 text-[#86451e]" />
-                      <span className="rr-serif text-[12px] font-bold text-[#332010]">
+                      <OpenGrimoireIcon size={15} className="shrink-0 text-[#6e5c3e]" />
+                      <span className="rr-serif text-[12px] font-bold text-[#1e222b]">
                         写入后发一张小卡片到私聊
                       </span>
                     </div>
@@ -333,12 +333,12 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
                       onClick={() => setSendChatCard(prev => !prev)}
                       className={`relative h-5 w-9 shrink-0 rounded-full border transition-colors disabled:opacity-50 ${
                         sendChatCard
-                          ? 'border-[#b9823c] bg-[#842a22]'
-                          : 'border-[#9a7b4e]/50 bg-[#ccb792]'
+                          ? 'border-[#78262c] bg-[#78262c]'
+                          : 'border-[#1e222b]/20 bg-[#d4cfc4]'
                       }`}
                     >
                       <span
-                        className={`absolute left-0.5 top-0.5 h-3.5 w-3.5 rounded-full bg-[#fbf2dd] shadow transition-transform ${
+                        className={`absolute left-0.5 top-0.5 h-3.5 w-3.5 rounded-full bg-[#faf8f4] shadow-sm transition-transform ${
                           sendChatCard ? 'translate-x-4' : 'translate-x-0'
                         }`}
                       />
@@ -352,7 +352,7 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
                           {chatCardBooks.map(title => (
                             <span
                               key={title}
-                              className="rr-serif rounded-[3px] border border-[#9e7844]/45 bg-[#faf2e0]/90 px-1.5 py-0.5 text-[10px] font-medium text-[#6f3f1d]"
+                              className="rr-serif rounded-[3px] border border-[#1e222b]/14 bg-[#ffffff]/75 px-1.5 py-0.5 text-[10px] font-medium text-[#3c4352]"
                             >
                               《{title}》
                             </span>
@@ -366,17 +366,17 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
                         maxLength={120}
                         rows={2}
                         style={{ colorScheme: 'light' }}
-                        className="w-full resize-none rounded-[4px] border border-[#9a7846]/40 bg-[#fcf7eb]/90 px-2.5 py-1.5 text-[12px] leading-relaxed text-[#2b1c10] outline-none placeholder:text-[#9c8262] focus:border-[#8e2d25] disabled:opacity-60"
+                        className="w-full resize-none rounded-[4px] border border-[#1e222b]/14 bg-[#ffffff]/80 px-2.5 py-1.5 text-[12px] leading-relaxed text-[#1e222b] outline-none placeholder:text-[#8f96a4] focus:border-[#78262c] disabled:opacity-60"
                         placeholder="一句话简洁写明一起读了什么（留空会自动取第一条记忆的一句话）…"
                       />
-                      <p className="text-[10px] leading-relaxed text-[#72573a]">
+                      <p className="text-[10px] leading-relaxed text-[#6c7382]">
                         小卡片会居中显示在私聊里，只含这句简洁概括，不会自动触发角色回复。
                       </p>
                     </div>
                   )}
                 </div>
 
-                <p className="px-1 text-[10px] leading-relaxed text-[#7a5f42]">
+                <p className="px-1 text-[10px] leading-relaxed text-[#6c7382]">
                   {palaceEnabled
                     ? `每条卡片都可以直接改字、换房间、改日期或删掉。点确认后会直接按这几条存进 ${characterName} 的记忆宫殿和神经链接，不会再被二次拆分。`
                     : `每条卡片都可以直接改字或删掉。点确认后会存进 ${characterName} 的神经链接。`}
@@ -386,14 +386,14 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
           </div>
 
           {error && (
-            <p className="relative z-10 mt-2.5 flex shrink-0 gap-1.5 rounded-[5px] border border-[#a13b31]/50 bg-[#f7dfd9]/90 px-3 py-2.5 text-[11px] leading-relaxed text-[#7d211b]">
+            <p className="relative z-10 mt-2.5 flex shrink-0 gap-1.5 rounded-[4px] border border-[#9e383c]/40 bg-[#f6e4e4] px-3 py-2.5 text-[11px] leading-relaxed text-[#7d2327]">
               <WarningSigilIcon size={14} className="mt-0.5 shrink-0" />
               <span>{error}</span>
             </p>
           )}
 
           {saving && (
-            <p className="relative z-10 mt-2.5 shrink-0 rounded-[5px] border border-[#9a7844]/40 bg-[#e9d9ba]/80 px-3 py-2.5 text-[11px] leading-relaxed text-[#523b24]">
+            <p className="relative z-10 mt-2.5 shrink-0 rounded-[4px] border border-[#1e222b]/14 bg-[#ebe6dc]/80 px-3 py-2.5 text-[11px] leading-relaxed text-[#454c5c]">
               {palaceEnabled
                 ? `正在把这 ${validItems.length} 条记忆存进记忆宫殿（生成向量并建关联），请稍等一下，别关页面。`
                 : `正在把这 ${validItems.length} 条记忆存进神经链接…`}
@@ -405,7 +405,7 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
               type="button"
               onClick={handleConfirm}
               disabled={!canConfirm}
-              className="rr-serif flex-1 rounded-[5px] border border-[#c99e52]/65 bg-gradient-to-b from-[#822a22] to-[#5e1c16] py-3 text-[13.5px] font-semibold tracking-wide text-[#f7e7c5] shadow-md transition active:scale-[0.98] disabled:opacity-35"
+              className="rr-serif flex-1 rounded-[4px] bg-[#78262c] py-3 text-[13.5px] font-semibold tracking-wide text-[#f6f2ea] transition active:scale-[0.98] disabled:opacity-35"
             >
               {saving ? '正在封存入卷…' : `写进记忆（共 ${validItems.length} 条）`}
             </button>
@@ -414,7 +414,7 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
                 type="button"
                 onClick={onRegenerate}
                 disabled={busy}
-                className="rr-serif flex items-center gap-1 rounded-[5px] border border-[#9a7744]/50 bg-[#e6d5b4]/85 px-3.5 py-3 text-[12px] font-medium text-[#4b351e] transition active:scale-95 disabled:opacity-35"
+                className="rr-serif flex items-center gap-1 rounded-[4px] border border-[#1e222b]/16 bg-transparent px-3.5 py-3 text-[12px] font-medium text-[#3b4252] transition active:scale-95 disabled:opacity-35"
               >
                 <RefreshAstroIcon size={13} /> 重新生成
               </button>
@@ -424,7 +424,7 @@ const ReadingArchiveReview: React.FC<ReadingArchiveReviewProps> = ({
             type="button"
             onClick={onCancel}
             disabled={saving}
-            className="rr-serif relative z-10 mt-2 w-full shrink-0 rounded-[5px] py-2 text-[12px] text-[#74593c] transition active:scale-95 disabled:opacity-35"
+            className="rr-serif relative z-10 mt-2 w-full shrink-0 rounded-[4px] py-2 text-[12px] text-[#6c7382] transition active:scale-95 disabled:opacity-35"
           >
             先不写，关掉
           </button>

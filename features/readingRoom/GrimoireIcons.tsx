@@ -463,20 +463,91 @@ export const CornerFiligree: React.FC<{
   );
 };
 
-/** 占星月相分割线 */
+/** 占星月相分割线（克制淡香槟银线） */
 export const StarOrbitDivider: React.FC<{ className?: string }> = ({ className }) => (
   <div className={`flex items-center gap-2 ${className || ''}`} aria-hidden="true">
-    <span className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#c7a05d]/45 to-[#c7a05d]/75" />
-    <svg width="46" height="12" viewBox="0 0 46 12" fill="none" className="shrink-0 text-[#d7b574]/85">
-      <path d="M11 3.2A3 3 0 1 0 11 8.8A2.3 2.3 0 0 1 11 3.2Z" fill="currentColor" opacity="0.65" />
+    <span className="h-[1px] flex-1 bg-gradient-to-r from-transparent via-[#94a3c2]/22 to-[#ceb688]/42" />
+    <svg width="46" height="12" viewBox="0 0 46 12" fill="none" className="shrink-0 text-[#ceb688]/70">
+      <path d="M11 3.2A3 3 0 1 0 11 8.8A2.3 2.3 0 0 1 11 3.2Z" fill="currentColor" opacity="0.58" />
       <path d="M23 1L24.2 4.8L28 6L24.2 7.2L23 11L21.8 7.2L18 6L21.8 4.8L23 1Z" fill="currentColor" />
-      <path d="M35 3.2A3 3 0 1 1 35 8.8A2.3 2.3 0 0 0 35 3.2Z" fill="currentColor" opacity="0.65" />
+      <path d="M35 3.2A3 3 0 1 1 35 8.8A2.3 2.3 0 0 0 35 3.2Z" fill="currentColor" opacity="0.58" />
     </svg>
-    <span className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#c7a05d]/45 to-[#c7a05d]/75" />
+    <span className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#94a3c2]/22 to-[#ceb688]/42" />
   </div>
 );
 
-/** 古典暗夜星轨装饰背景层（纯 SVG，绝对定位不拦点击） */
+/** 细线版画羽毛笔装饰（替代写实立体金属羽毛，与星轨/塔罗线稿同质感） */
+export const FineLineFeatherSvg: React.FC<{ className?: string; style?: React.CSSProperties }> = ({
+  className,
+  style,
+}) => (
+  <svg
+    viewBox="0 0 160 96"
+    fill="none"
+    className={`pointer-events-none select-none ${className || ''}`}
+    style={style}
+    aria-hidden="true"
+  >
+    {/* 中心羽轴（从左下笔尖自然弯向右上羽梢） */}
+    <path
+      d="M12 86 C36 69, 68 48, 104 30 C123 20, 138 14, 150 10"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      strokeLinecap="round"
+    />
+    {/* 笔尖刻槽与微细墨点 */}
+    <path d="M12 86 L20 80.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <circle cx="8.5" cy="88.5" r="1.1" fill="currentColor" opacity="0.65" />
+
+    {/* 上翼羽片轮廓（带两处自然微豁口） */}
+    <path
+      d="M34 71 C36 53, 49 38, 67 28 L64 36 L75 24 C91 15, 108 10, 124 8 L119 14 L132 7 C140 6, 146 7, 151 10"
+      stroke="currentColor"
+      strokeWidth="1.0"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+
+    {/* 下翼羽片轮廓（柔和弧度 + 细微缺口） */}
+    <path
+      d="M38 69 C56 67, 74 59, 91 49 L87 43 L99 45 C115 36, 131 25, 143 16 L151 10"
+      stroke="currentColor"
+      strokeWidth="1.0"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+
+    {/* 细腻羽枝刻线（稀疏有呼吸感，仿古典铜版书页插画） */}
+    <g stroke="currentColor" strokeWidth="0.7" strokeLinecap="round" opacity="0.58">
+      {/* 上翼羽枝 */}
+      <path d="M46 62 C47 52, 52 43, 59 36" />
+      <path d="M58 55 C60 45, 65 36, 72 29" />
+      <path d="M72 47 C75 37, 81 28, 89 21" />
+      <path d="M86 39 C90 30, 96 22, 104 16" />
+      <path d="M101 31 C105 24, 111 17, 118 12" />
+      <path d="M116 24 C121 18, 127 13, 134 9" />
+      <path d="M131 17 C136 13, 141 10, 146 9" />
+      {/* 下翼羽枝 */}
+      <path d="M50 60 C58 60, 67 57, 75 53" />
+      <path d="M64 52 C72 52, 81 49, 89 44" />
+      <path d="M79 44 C88 43, 97 39, 105 34" />
+      <path d="M95 35 C104 34, 112 30, 120 25" />
+      <path d="M111 27 C119 25, 127 21, 134 17" />
+      <path d="M126 20 C133 18, 139 15, 144 12" />
+    </g>
+
+    {/* 尾端极轻的星尘点缀，与星轨呼应 */}
+    <path
+      d="M142 30 L143.1 33.4 L146.5 34.5 L143.1 35.6 L142 39 L140.9 35.6 L137.5 34.5 L140.9 33.4 L142 30 Z"
+      fill="currentColor"
+      opacity="0.52"
+    />
+    <circle cx="151" cy="24" r="0.9" fill="currentColor" opacity="0.4" />
+    <circle cx="129" cy="41" r="0.8" fill="currentColor" opacity="0.35" />
+  </svg>
+);
+
+/** 古典午夜星轨装饰背景层（纯 SVG，绝对定位不拦点击） */
 export const CelestialBackdropSvg: React.FC<{ className?: string }> = ({ className }) => (
   <svg
     className={`pointer-events-none select-none ${className || ''}`}
@@ -487,40 +558,40 @@ export const CelestialBackdropSvg: React.FC<{ className?: string }> = ({ classNa
   >
     <defs>
       <radialGradient id="grimoire-candle-top" cx="50%" cy="14%" r="55%">
-        <stop offset="0%" stopColor="#d9aa5b" stopOpacity="0.16" />
-        <stop offset="55%" stopColor="#8c5b29" stopOpacity="0.05" />
-        <stop offset="100%" stopColor="#140e0a" stopOpacity="0" />
+        <stop offset="0%" stopColor="#9ab2dc" stopOpacity="0.11" />
+        <stop offset="55%" stopColor="#586d98" stopOpacity="0.03" />
+        <stop offset="100%" stopColor="#0f131c" stopOpacity="0" />
       </radialGradient>
       <radialGradient id="grimoire-candle-mid" cx="50%" cy="62%" r="50%">
-        <stop offset="0%" stopColor="#c48f47" stopOpacity="0.09" />
-        <stop offset="100%" stopColor="#140e0a" stopOpacity="0" />
+        <stop offset="0%" stopColor="#8da3ca" stopOpacity="0.06" />
+        <stop offset="100%" stopColor="#0f131c" stopOpacity="0" />
       </radialGradient>
     </defs>
 
     <rect width="390" height="844" fill="url(#grimoire-candle-top)" />
     <rect width="390" height="844" fill="url(#grimoire-candle-mid)" />
 
-    {/* 顶部大星轨圆环 */}
-    <g stroke="#d6b26f" strokeOpacity="0.13">
-      <circle cx="195" cy="142" r="158" strokeWidth="0.7" />
-      <circle cx="195" cy="142" r="148" strokeWidth="0.6" strokeDasharray="2.5 5" />
-      <circle cx="195" cy="142" r="112" strokeWidth="0.55" strokeOpacity="0.09" />
-      <ellipse cx="195" cy="142" rx="186" ry="74" strokeWidth="0.6" transform="rotate(-14 195 142)" />
-      <ellipse cx="195" cy="142" rx="186" ry="74" strokeWidth="0.5" strokeDasharray="3 6" transform="rotate(14 195 142)" />
+    {/* 顶部大星轨圆环（冷银月光细线） */}
+    <g stroke="#bcc8df" strokeOpacity="0.11">
+      <circle cx="195" cy="142" r="158" strokeWidth="0.65" />
+      <circle cx="195" cy="142" r="148" strokeWidth="0.55" strokeDasharray="2.5 5" />
+      <circle cx="195" cy="142" r="112" strokeWidth="0.5" strokeOpacity="0.08" />
+      <ellipse cx="195" cy="142" rx="186" ry="74" strokeWidth="0.55" transform="rotate(-14 195 142)" />
+      <ellipse cx="195" cy="142" rx="186" ry="74" strokeWidth="0.45" strokeDasharray="3 6" transform="rotate(14 195 142)" />
     </g>
 
     {/* 零星占星点 */}
-    <g fill="#e6c88a" fillOpacity="0.32">
-      <circle cx="42" cy="78" r="1.2" />
-      <circle cx="348" cy="64" r="1.4" />
-      <circle cx="322" cy="196" r="1" />
-      <circle cx="56" cy="242" r="1.1" />
-      <circle cx="28" cy="412" r="0.9" />
-      <circle cx="364" cy="458" r="1.2" />
-      <circle cx="72" cy="726" r="1" />
-      <circle cx="334" cy="748" r="1.2" />
+    <g fill="#d5dff0" fillOpacity="0.28">
+      <circle cx="42" cy="78" r="1.1" />
+      <circle cx="348" cy="64" r="1.2" />
+      <circle cx="322" cy="196" r="0.9" />
+      <circle cx="56" cy="242" r="1.0" />
+      <circle cx="28" cy="412" r="0.85" />
+      <circle cx="364" cy="458" r="1.1" />
+      <circle cx="72" cy="726" r="0.9" />
+      <circle cx="334" cy="748" r="1.1" />
     </g>
-    <g stroke="#e6c88a" strokeOpacity="0.28" strokeWidth="0.8">
+    <g stroke="#ceb688" strokeOpacity="0.28" strokeWidth="0.75">
       <path d="M342 112V120M338 116H346" />
       <path d="M46 156V162M43 159H49" />
       <path d="M352 332V338M349 335H355" />

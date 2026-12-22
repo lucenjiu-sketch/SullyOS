@@ -983,7 +983,7 @@ const ReadingRoomApp: React.FC = () => {
             className="pointer-events-none absolute inset-0 z-50 overflow-hidden"
             aria-hidden="true"
           >
-            <div className="rr-book-open-veil absolute inset-0 bg-[#140d08]" />
+            <div className="rr-book-open-veil absolute inset-0 bg-[#0c1019]" />
             <div
               className="rr-book-open-leaf absolute inset-0 flex flex-col items-center justify-center px-10 text-center shadow-[12px_0_40px_rgba(0,0,0,0.65)]"
               style={{ background: `linear-gradient(150deg, ${openingPalette.from}, ${openingPalette.to})` }}
@@ -996,11 +996,11 @@ const ReadingRoomApp: React.FC = () => {
                 />
               )}
               <span className="absolute inset-y-0 left-0 w-4 bg-gradient-to-r from-black/45 via-black/20 to-transparent" />
-              <div className="pointer-events-none absolute inset-5 rounded-[4px] border border-[#e5c57f]/45" />
-              <CornerFiligree corner="tl" size={18} className="absolute left-7 top-7 text-[#e5c57f]/70" />
-              <CornerFiligree corner="tr" size={18} className="absolute right-7 top-7 text-[#e5c57f]/70" />
-              <CornerFiligree corner="bl" size={18} className="absolute bottom-7 left-7 text-[#e5c57f]/70" />
-              <CornerFiligree corner="br" size={18} className="absolute bottom-7 right-7 text-[#e5c57f]/70" />
+              <div className="pointer-events-none absolute inset-5 rounded-[4px] border border-[#dfd0ad]/35" />
+              <CornerFiligree corner="tl" size={18} className="absolute left-7 top-7 text-[#dfd0ad]/55" />
+              <CornerFiligree corner="tr" size={18} className="absolute right-7 top-7 text-[#dfd0ad]/55" />
+              <CornerFiligree corner="bl" size={18} className="absolute bottom-7 left-7 text-[#dfd0ad]/55" />
+              <CornerFiligree corner="br" size={18} className="absolute bottom-7 right-7 text-[#dfd0ad]/55" />
               {!openingCoverUrl && (
                 <div className="relative z-10">
                   <CompassStarIcon size={20} className="mx-auto mb-3 opacity-80" style={{ color: openingPalette.ink }} />
@@ -1042,29 +1042,29 @@ const ReadingRoomApp: React.FC = () => {
   }
 
   return (
-    <div className="rr-library-bg relative flex h-full w-full flex-col overflow-hidden text-[#efe0be]">
-      {/* 共享暗夜胡桃木星轨与颗粒背景层（书架与设置页无缝共用） */}
+    <div className="rr-library-bg relative flex h-full w-full flex-col overflow-hidden text-[#edeae2]">
+      {/* 共享午夜墨蓝星轨与细腻颗粒背景层（书架与设置页无缝共用） */}
       <CelestialBackdropSvg className="absolute inset-0 h-full w-full opacity-95" />
       <div className="rr-grain-overlay absolute inset-0" />
 
-      {/* ——— 顶栏：古典暗金星线藏书阁页眉 ——— */}
+      {/* ——— 顶栏：午夜墨蓝藏书阁页眉（克制用金，素白主标题 + 雾灰副标） ——— */}
       <div
-        className="relative z-20 shrink-0 border-b border-[#c7a05d]/22 bg-[#1a120d]/82 backdrop-blur-[4px]"
+        className="relative z-20 shrink-0 border-b border-[#94a3c2]/14 bg-[#111622]/88 backdrop-blur-[4px]"
         style={{ paddingTop: 'var(--safe-top)' }}
       >
         <div className="flex items-center gap-2 px-3 py-2.5">
           <button
             onClick={closeApp}
-            className="-ml-1 flex h-9 w-9 items-center justify-center rounded-full border border-[#c7a05d]/25 bg-[#241912]/70 text-[#e4c687] transition active:scale-90"
+            className="-ml-1 flex h-9 w-9 items-center justify-center rounded-full border border-[#94a3c2]/22 bg-[#192030]/75 text-[#d5dce8] transition active:scale-90"
             aria-label="返回"
           >
             <AstrolabeBackIcon size={18} />
           </button>
           <div className="min-w-0">
-            <h1 className="rr-serif text-[16.5px] font-bold tracking-[0.12em] text-[#f3e1ba]">
+            <h1 className="rr-serif text-[16.5px] font-bold tracking-[0.12em] text-[#f0ede6]">
               {tab === 'settings' ? '共读设置' : '共读室'}
             </h1>
-            <p className="rr-display -mt-0.5 text-[9px] tracking-[0.24em] text-[#bfa065]/75 uppercase">
+            <p className="rr-display -mt-0.5 text-[9px] tracking-[0.24em] text-[#8690a6] uppercase">
               {tab === 'settings' ? 'ARCANA & GRIMOIRE' : 'BIBLIOTHECA NOCTIS'}
             </p>
           </div>
@@ -1074,23 +1074,23 @@ const ReadingRoomApp: React.FC = () => {
           */}
           {tab === 'shelf' && books.length > 0 ? (
             <div className="ml-auto flex items-center gap-2">
-              <span className="rr-serif text-[10.5px] tabular-nums text-[#bfa068]/80">
+              <span className="rr-serif text-[10.5px] tabular-nums text-[#8d97ab]">
                 {books.length} 卷
               </span>
               <button
                 onClick={() => (managing ? exitManaging() : setManaging(true))}
                 className={`rr-serif rounded-[4px] border px-2.5 py-1 text-[11.5px] tracking-wide transition active:scale-95 ${
                   managing
-                    ? 'border-[#d6af67]/80 bg-gradient-to-b from-[#d8b46e] to-[#ab813c] font-semibold text-[#231408]'
-                    : 'border-[#c7a05d]/35 bg-[#261a12]/80 text-[#e4ca94]'
+                    ? 'border-[#ceb688] bg-[#ceb688] font-semibold text-[#121724]'
+                    : 'border-[#94a3c2]/24 bg-[#181f2f]/80 text-[#d5dce8]'
                 }`}
               >
                 {managing ? '完成' : '整理'}
               </button>
             </div>
           ) : (
-            <span className="ml-auto flex items-center gap-1 text-[10.5px] text-[#bfa068]/75">
-              {tab === 'settings' && <CompassStarIcon size={12} className="text-[#d6b16c]/70" />}
+            <span className="ml-auto flex items-center gap-1 text-[10.5px] text-[#8d97ab]">
+              {tab === 'settings' && <CompassStarIcon size={12} className="text-[#ceb688]/65" />}
             </span>
           )}
         </div>
@@ -1118,39 +1118,39 @@ const ReadingRoomApp: React.FC = () => {
             <button
               type="button"
               onClick={() => setTab('settings')}
-              className="group relative mt-3 flex w-full items-center gap-2.5 overflow-hidden rounded-[6px] border border-[#c7a05d]/30 bg-[#221711]/78 px-3 py-2 text-left transition active:scale-[0.99]"
+              className="group relative mt-3 flex w-full items-center gap-2.5 overflow-hidden rounded-[6px] border border-[#94a3c2]/18 bg-[#151b29]/82 px-3 py-2 text-left transition active:scale-[0.99]"
             >
-              <CornerFiligree corner="tl" size={10} className="pointer-events-none absolute left-1 top-1 text-[#c7a05d]/55" />
-              <CornerFiligree corner="br" size={10} className="pointer-events-none absolute bottom-1 right-1 text-[#c7a05d]/55" />
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#c9a45f]/40 bg-[#2e1f15] text-[#e0bc74]">
+              <CornerFiligree corner="tl" size={10} className="pointer-events-none absolute left-1 top-1 text-[#ceb688]/32" />
+              <CornerFiligree corner="br" size={10} className="pointer-events-none absolute bottom-1 right-1 text-[#ceb688]/32" />
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#ceb688]/30 bg-[#1d2538] text-[#ceb688]">
                 <CompassStarIcon size={13} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[9.5px] tracking-[0.18em] text-[#b99a65]/80 uppercase">
+                <span className="block text-[9.5px] tracking-[0.18em] text-[#8690a6] uppercase">
                   当前共读契约
                 </span>
-                <span className="rr-serif block truncate text-[12.5px] font-semibold text-[#f1deb5]">
+                <span className="rr-serif block truncate text-[12.5px] font-semibold text-[#f0ede6]">
                   {discussionChar ? discussionChar.name : '尚未择定角色'}
-                  <span className="mx-1.5 text-[#c7a05d]/55">·</span>
-                  <span className="font-normal text-[#d4ba8b]">
+                  <span className="mx-1.5 text-[#ceb688]/50">·</span>
+                  <span className="font-normal text-[#9da6ba]">
                     {discussionWindow ? discussionWindow.name : '轻触前往抽牌与建卷'}
                   </span>
                 </span>
               </span>
-              <PageTurnChevron direction="right" size={13} className="shrink-0 text-[#c9a45f]/70 transition-transform group-active:translate-x-0.5" />
+              <PageTurnChevron direction="right" size={13} className="shrink-0 text-[#8d97ab] transition-transform group-active:translate-x-0.5" />
             </button>
           )}
 
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-20 text-[#bfa274]">
-              <CompassStarIcon size={20} className="animate-spin text-[#d6b16c]" />
+            <div className="flex flex-col items-center justify-center py-20 text-[#9da6ba]">
+              <CompassStarIcon size={20} className="animate-spin text-[#ceb688]" />
               <p className="rr-serif mt-2.5 text-[13px] tracking-wider">正在开启藏书阁…</p>
             </div>
           ) : (
             <div className="mt-4 flex flex-col gap-6">
               {shelfRows.map((row, rowIndex) => (
                 <div key={rowIndex} className="relative">
-                  {/* 该排书本：稳稳立于胡桃木层板之上 */}
+                  {/* 该排书本：稳稳立于深墨层板之上 */}
                   <div className="grid grid-cols-3 items-end gap-x-3.5 px-1.5">
                     {row.map(slot => {
                       if (slot.kind === 'upload') {
@@ -1160,19 +1160,19 @@ const ReadingRoomApp: React.FC = () => {
                               type="button"
                               onClick={() => fileInputRef.current?.click()}
                               disabled={importing}
-                              className="group relative flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 rounded-t-[4px] rounded-b-[2px] border border-dashed border-[#c9a45f]/45 bg-[#231710]/60 transition-transform active:scale-[0.97] disabled:opacity-50"
+                              className="group relative flex aspect-[3/4] w-full flex-col items-center justify-center gap-1.5 rounded-t-[4px] rounded-b-[2px] border border-dashed border-[#94a3c2]/28 bg-[#141a28]/55 transition-transform active:scale-[0.97] disabled:opacity-50"
                               aria-label="上传 TXT"
                             >
-                              <CornerFiligree corner="tl" size={9} className="pointer-events-none absolute left-1 top-1 text-[#c7a05d]/45" />
-                              <CornerFiligree corner="br" size={9} className="pointer-events-none absolute bottom-1 right-1 text-[#c7a05d]/45" />
+                              <CornerFiligree corner="tl" size={9} className="pointer-events-none absolute left-1 top-1 text-[#ceb688]/30" />
+                              <CornerFiligree corner="br" size={9} className="pointer-events-none absolute bottom-1 right-1 text-[#ceb688]/30" />
                               {importing ? (
-                                <span className="rr-serif text-[11px] text-[#d6b880]">入藏中…</span>
+                                <span className="rr-serif text-[11px] text-[#c4ccdc]">入藏中…</span>
                               ) : (
                                 <>
-                                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#c7a05d]/35 bg-[#2c1e15]/80 text-[#d8b46d]">
+                                  <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[#94a3c2]/24 bg-[#1b2335]/80 text-[#ceb688]">
                                     <PlusRuneIcon size={16} />
                                   </span>
-                                  <span className="rr-serif text-[10px] tracking-widest text-[#c6a66e]/85">
+                                  <span className="rr-serif text-[10px] tracking-widest text-[#96a0b5]">
                                     入藏典籍
                                   </span>
                                 </>
@@ -1269,7 +1269,7 @@ const ReadingRoomApp: React.FC = () => {
                             )}
 
                             {percent > 0 && (
-                              <span className="absolute bottom-1.5 right-1.5 rounded-[2px] border border-[#d6b26f]/45 bg-[#19110c]/75 px-1.5 py-[1px] text-[9px] tabular-nums text-[#f2dfb7]">
+                              <span className="absolute bottom-1.5 right-1.5 rounded-[2px] border border-[#94a3c2]/30 bg-[#0f131c]/80 px-1.5 py-[1px] text-[9px] tabular-nums text-[#edeae2]">
                                 {percent === 100 ? '读完' : `${percent}%`}
                               </span>
                             )}
@@ -1280,12 +1280,12 @@ const ReadingRoomApp: React.FC = () => {
                             */}
                             {managing && (
                               <>
-                                {checked && <span className="absolute inset-0 bg-[#120b07]/45" />}
+                                {checked && <span className="absolute inset-0 bg-[#080b14]/48" />}
                                 <span
                                   className={`absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full border ${
                                     checked
-                                      ? 'border-[#f0cf89] bg-[#8e2d25] text-[#f9ebc8]'
-                                      : 'border-[#e6cb93]/75 bg-[#1a110b]/55'
+                                      ? 'border-[#dfd0ad] bg-[#7a262c] text-[#f6f2ea]'
+                                      : 'border-[#d5dce8]/60 bg-[#0f131c]/55'
                                   }`}
                                 >
                                   {checked && <CheckRuneIcon size={11} />}
@@ -1298,7 +1298,7 @@ const ReadingRoomApp: React.FC = () => {
                     })}
                   </div>
 
-                  {/* 实体胡桃木层板 */}
+                  {/* 实体深墨层板 */}
                   <div className="rr-shelf-ledge mt-0" />
 
                   {/* 层板下方书名铭牌 */}
@@ -1307,7 +1307,7 @@ const ReadingRoomApp: React.FC = () => {
                       <p
                         key={slot.kind === 'upload' ? '__upload_title__' : slot.book.id}
                         className={`rr-serif line-clamp-2 text-center text-[11px] leading-snug ${
-                          slot.kind === 'upload' ? 'text-[#9e8560]' : 'text-[#e3cfa9]'
+                          slot.kind === 'upload' ? 'text-[#7c869c]' : 'text-[#dddad2]'
                         }`}
                       >
                         {slot.kind === 'upload' ? '上传 TXT' : slot.book.title}
@@ -1320,10 +1320,10 @@ const ReadingRoomApp: React.FC = () => {
           )}
 
           {!loading && books.length === 0 && (
-            <div className="mt-8 rounded-[8px] border border-[#c7a05d]/22 bg-[#201610]/65 px-5 py-7 text-center">
-              <OpenGrimoireIcon size={32} className="mx-auto text-[#c7a05d]/65" />
+            <div className="mt-8 rounded-[8px] border border-[#94a3c2]/16 bg-[#141a28]/65 px-5 py-7 text-center">
+              <OpenGrimoireIcon size={32} className="mx-auto text-[#8d97ab]/70" />
               <StarOrbitDivider className="mx-auto my-3 max-w-[160px]" />
-              <p className="rr-serif text-[12.5px] text-[#d6be92]">
+              <p className="rr-serif text-[12.5px] text-[#a4adc0]">
                 书架尚为空阁，轻触上方虚线书位放入第一本 TXT 典籍。
               </p>
             </div>
@@ -1339,24 +1339,24 @@ const ReadingRoomApp: React.FC = () => {
         两条带子叠着会把书架挤掉一行，而管理模式下也不该去切设置页。
       */}
       <div
-        className="relative z-20 shrink-0 border-t border-[#c7a05d]/25 bg-[#17100b]/92 backdrop-blur-[6px]"
+        className="relative z-20 shrink-0 border-t border-[#94a3c2]/14 bg-[#0e121b]/94 backdrop-blur-[6px]"
         style={{ paddingBottom: 'var(--safe-bottom)' }}
       >
         {managing && tab === 'shelf' ? (
           <div className="flex items-center gap-2 px-3.5 py-2.5">
             <button
               onClick={() => setSelectedIds(previous => toggleSelectAll(previous, books))}
-              className="rr-serif rounded-[4px] border border-[#c7a05d]/35 bg-[#281c14] px-3 py-1.5 text-xs text-[#ebd5a7] transition active:scale-95"
+              className="rr-serif rounded-[4px] border border-[#94a3c2]/24 bg-[#181f2f] px-3 py-1.5 text-xs text-[#e3e7f0] transition active:scale-95"
             >
               {isAllSelected(selectedIds, books) ? '取消全选' : '全选'}
             </button>
-            <span className="rr-serif text-[11px] tabular-nums text-[#bca074]">
+            <span className="rr-serif text-[11px] tabular-nums text-[#8d97ab]">
               已选 {selectedIds.size} 卷
             </span>
             <button
               onClick={() => { void handleDeleteSelected(); }}
               disabled={selectedIds.size === 0 || deletingBatch}
-              className="rr-serif ml-auto rounded-[4px] border border-[#d68878]/45 bg-[#842921] px-3.5 py-1.5 text-xs font-semibold text-[#fae7cc] transition active:scale-95 disabled:border-[#c7a05d]/15 disabled:bg-[#261b14] disabled:text-[#7c664a]"
+              className="rr-serif ml-auto rounded-[4px] bg-[#7a262c] px-3.5 py-1.5 text-xs font-semibold text-[#f6f2ea] transition active:scale-95 disabled:border disabled:border-[#94a3c2]/14 disabled:bg-[#171c29] disabled:text-[#667085]"
             >
               {deletingBatch ? '正在删…' : '删除'}
             </button>
@@ -1374,11 +1374,11 @@ const ReadingRoomApp: React.FC = () => {
                   onClick={() => setTab(value)}
                   aria-current={active ? 'page' : undefined}
                   className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 transition active:scale-95 ${
-                    active ? 'text-[#eac982]' : 'text-[#9a8261]'
+                    active ? 'text-[#d8c49a]' : 'text-[#7c869c]'
                   }`}
                 >
                   {active && (
-                    <span className="absolute top-0 h-[1.5px] w-12 bg-gradient-to-r from-transparent via-[#e5c176] to-transparent" />
+                    <span className="absolute top-0 h-[1.5px] w-12 bg-gradient-to-r from-transparent via-[#ceb688] to-transparent" />
                   )}
                   {value === 'shelf' ? (
                     <BookshelfArchIcon size={20} active={active} />
@@ -1395,26 +1395,26 @@ const ReadingRoomApp: React.FC = () => {
         )}
       </div>
 
-      {/* ——— 长按书封的操作面板（暗胡桃木镶金 + 羊皮纸卷） ——— */}
+      {/* ——— 长按书封的操作面板（午夜深蓝外框 + 象牙素纸页） ——— */}
       {actionBook && (
         <div className="absolute inset-0 z-40" onClick={() => setActionBook(null)}>
-          <div className="absolute inset-0 bg-[#0b0705]/68 backdrop-blur-[2px]" />
+          <div className="absolute inset-0 bg-[#060912]/68 backdrop-blur-[2px]" />
           <div
-            className="absolute bottom-0 left-0 right-0 rounded-t-[14px] border-t-2 border-[#c8a25b]/60 bg-gradient-to-b from-[#2f1d14] to-[#1e120c] px-2 pt-2 shadow-[0_-12px_36px_rgba(0,0,0,0.72)]"
+            className="absolute bottom-0 left-0 right-0 rounded-t-[14px] border-t border-[#ceb688]/35 bg-gradient-to-b from-[#1c2334] to-[#131824] px-2 pt-2 shadow-[0_-12px_36px_rgba(3,6,14,0.68)]"
             onClick={event => event.stopPropagation()}
           >
             <div
-              className="rr-parchment relative rounded-t-[9px] text-[#2e1e10]"
+              className="rr-parchment relative rounded-t-[9px] text-[#1e222b]"
               style={{ paddingBottom: 'calc(var(--safe-bottom) + 10px)' }}
             >
-              <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-2 top-2 text-[#9a7335]/65" />
-              <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-2 top-2 text-[#9a7335]/65" />
+              <CornerFiligree corner="tl" size={11} className="pointer-events-none absolute left-2 top-2 text-[#1e222b]/22" />
+              <CornerFiligree corner="tr" size={11} className="pointer-events-none absolute right-2 top-2 text-[#1e222b]/22" />
 
-              <div className="border-b border-[#9a7744]/30 px-4 py-3.5">
-                <p className="rr-serif line-clamp-1 text-[14.5px] font-bold text-[#2b1b0e]">
+              <div className="border-b border-[#1e222b]/12 px-4 py-3.5">
+                <p className="rr-serif line-clamp-1 text-[14.5px] font-bold text-[#1e222b]">
                   {actionBook.title}
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#735638]">
+                <p className="mt-0.5 text-[11px] text-[#666d7c]">
                   {formatCharCount(actionBook.charCount)}
                   {' · '}
                   {actionBook.chaptersDetected ? `${actionBook.chapters.length} 章` : '无目录'}
@@ -1425,14 +1425,14 @@ const ReadingRoomApp: React.FC = () => {
 
               <button
                 onClick={() => handleRename(actionBook)}
-                className="rr-serif flex w-full items-center gap-2.5 px-4 py-3.5 text-left text-[13.5px] font-medium text-[#342212] transition active:bg-[#dfcda9]/60"
+                className="rr-serif flex w-full items-center gap-2.5 px-4 py-3.5 text-left text-[13.5px] font-medium text-[#262b36] transition active:bg-[#1e222b]/5"
               >
-                <QuillIcon size={15} className="text-[#845a28]" /> 改书名
+                <QuillIcon size={15} className="text-[#6c7382]" /> 改书名
               </button>
 
               {/* ——— 封面 ——— */}
-              <div className="flex items-center gap-2 border-t border-[#9a7744]/25 px-4 pb-1.5 pt-3 text-[11px] text-[#785b3b]">
-                <ImageFrameIcon size={13} className="text-[#8a6230]" />
+              <div className="flex items-center gap-2 border-t border-[#1e222b]/10 px-4 pb-1.5 pt-3 text-[11px] text-[#666d7c]">
+                <ImageFrameIcon size={13} className="text-[#788090]" />
                 <span className="rr-serif font-medium">装帧封面</span>
               </div>
               <div className="flex flex-wrap gap-2 px-4 pb-3">
@@ -1443,28 +1443,28 @@ const ReadingRoomApp: React.FC = () => {
                     setActionBook(null);
                     coverInputRef.current?.click();
                   }}
-                  className="rr-serif rounded-[4px] border border-[#9a7744]/40 bg-[#fbf3e1]/85 px-2.5 py-1.5 text-xs text-[#432e1a] transition active:scale-95"
+                  className="rr-serif rounded-[4px] border border-[#1e222b]/15 bg-[#ffffff]/55 px-2.5 py-1.5 text-xs text-[#262b36] transition active:scale-95"
                 >
                   从相册选
                 </button>
                 <button
                   onClick={() => { void handlePasteCover(actionBook); }}
-                  className="rr-serif rounded-[4px] border border-[#9a7744]/40 bg-[#fbf3e1]/85 px-2.5 py-1.5 text-xs text-[#432e1a] transition active:scale-95"
+                  className="rr-serif rounded-[4px] border border-[#1e222b]/15 bg-[#ffffff]/55 px-2.5 py-1.5 text-xs text-[#262b36] transition active:scale-95"
                 >
                   粘图片链接
                 </button>
                 {resolveCoverUrl(actionBook.coverUrl) && (
                   <button
                     onClick={() => { setActionBook(null); void applyCover(actionBook, undefined); }}
-                    className="rr-serif rounded-[4px] border border-[#9a7744]/40 bg-[#e6d5b4]/85 px-2.5 py-1.5 text-xs text-[#594026] transition active:scale-95"
+                    className="rr-serif rounded-[4px] border border-[#1e222b]/15 bg-transparent px-2.5 py-1.5 text-xs text-[#5c6373] transition active:scale-95"
                   >
                     恢复默认
                   </button>
                 )}
               </div>
 
-              <div className="flex items-center gap-2 border-t border-[#9a7744]/25 px-4 pb-1.5 pt-3 text-[11px] text-[#785b3b]">
-                <ScriptEncodingIcon size={13} className="text-[#8a6230]" />
+              <div className="flex items-center gap-2 border-t border-[#1e222b]/10 px-4 pb-1.5 pt-3 text-[11px] text-[#666d7c]">
+                <ScriptEncodingIcon size={13} className="text-[#788090]" />
                 <span className="rr-serif font-medium">文字乱码时换个编码重读</span>
               </div>
               <div className="flex flex-wrap gap-2 px-4 pb-3">
@@ -1475,8 +1475,8 @@ const ReadingRoomApp: React.FC = () => {
                     disabled={importing}
                     className={`rounded-[4px] border px-2.5 py-1.5 text-xs transition active:scale-95 disabled:opacity-40 ${
                       actionBook.encoding === encoding
-                        ? 'border-[#b9833d] bg-[#6e241d] font-semibold text-[#f8e7c4]'
-                        : 'border-[#9a7744]/40 bg-[#fbf3e1]/85 text-[#47311c]'
+                        ? 'border-[#1e273a] bg-[#1e273a] font-semibold text-[#f5f2ea]'
+                        : 'border-[#1e222b]/15 bg-[#ffffff]/55 text-[#262b36]'
                     }`}
                   >
                     {ENCODING_LABELS[encoding]}
@@ -1486,7 +1486,7 @@ const ReadingRoomApp: React.FC = () => {
 
               <button
                 onClick={() => handleDeleteBook(actionBook)}
-                className="rr-serif flex w-full items-center gap-2.5 border-t border-[#9a7744]/30 px-4 py-3.5 text-left text-[13.5px] font-medium text-[#8e2820] transition active:bg-[#e8cfc5]/60"
+                className="rr-serif flex w-full items-center gap-2.5 border-t border-[#1e222b]/12 px-4 py-3.5 text-left text-[13.5px] font-medium text-[#8c3035] transition active:bg-[#8c3035]/8"
               >
                 <BurnAshIcon size={15} /> 从书架删除
               </button>

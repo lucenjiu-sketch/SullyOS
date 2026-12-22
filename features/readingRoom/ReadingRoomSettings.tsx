@@ -22,6 +22,7 @@ import {
   BurnAshIcon,
   CompassStarIcon,
   CornerFiligree,
+  FineLineFeatherSvg,
   MemoryCrystalIcon,
   PageTurnChevron,
   QuillIcon,
@@ -31,7 +32,6 @@ import {
   UnsealScrollIcon,
   WaxSealIcon,
 } from './GrimoireIcons';
-import brassFeatherUrl from './assets/brass-feather.png';
 import ReadingArchiveReview, { type ReadingArchiveChatCardOption } from './ReadingArchiveReview';
 import { ReadingRoomStore } from './store';
 import type { ReadingDiscussionWindow } from './types';
@@ -533,18 +533,18 @@ const ReadingRoomSettings: React.FC<Props> = ({
   return (
     <div className="relative z-10 flex-1 overflow-y-auto no-scrollbar">
       <div className="relative px-3.5 pb-6 pt-2">
-        {/* ——— 顶部占星眉批：优雅融入“当前共读契约”与共读对象 ——— */}
+        {/* ——— 顶部占星眉批：克制素白主字 + 雾灰说明，仅徽记点缀香槟金 ——— */}
         <section className="relative">
           <div className="flex items-start justify-between gap-2 px-1">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 text-[10px] tracking-[0.22em] text-[#c9a45f]/85 uppercase">
-                <CompassStarIcon size={11} className="shrink-0 text-[#dfb86e]" />
+              <div className="flex items-center gap-1.5 text-[10px] tracking-[0.22em] text-[#8d97ab] uppercase">
+                <CompassStarIcon size={11} className="shrink-0 text-[#ceb688]/85" />
                 <span className="rr-serif">共读对象 · ARCANA DECK</span>
               </div>
-              <p className="rr-serif mt-1 truncate text-[15px] font-semibold tracking-wide text-[#f2dfb7]">
+              <p className="rr-serif mt-1 truncate text-[15px] font-semibold tracking-wide text-[#f0ede6]">
                 {selectedChar ? selectedChar.name : '尚未择定共读之人'}
-                <span className="mx-2 text-[#b99352]/65">✦</span>
-                <span className="text-[12.5px] font-normal text-[#d8be8e]">
+                <span className="mx-2 text-[#ceb688]/55">✦</span>
+                <span className="text-[12.5px] font-normal text-[#a3acc0]">
                   {selectedWindowId
                     ? selectedWindowObj?.name || '窗口已失效'
                     : '未选讨论手札'}
@@ -552,25 +552,25 @@ const ReadingRoomSettings: React.FC<Props> = ({
               </p>
             </div>
             {characters.length > 1 && (
-              <div className="mt-0.5 flex shrink-0 items-center gap-1 rounded-full border border-[#c9a45f]/30 bg-[#231812]/70 px-2 py-0.5 text-[10px] tabular-nums text-[#d6b578]">
+              <div className="mt-0.5 flex shrink-0 items-center gap-1 rounded-full border border-[#94a3c2]/22 bg-[#161c2a]/75 px-2 py-0.5 text-[10px] tabular-nums text-[#a4adc0]">
                 <span className="rr-display">{toRomanNumeral(rawFocusIndex + 1)}</span>
                 <span className="opacity-45">/</span>
                 <span className="rr-display opacity-75">{toRomanNumeral(characters.length)}</span>
               </div>
             )}
           </div>
-          <p className="mt-1 px-1 text-[10px] leading-relaxed text-[#b59c77]/80">
+          <p className="mt-1 px-1 text-[10px] leading-relaxed text-[#7c869c]">
             此契约全馆通用，换书不改；阅读时轻触书页右侧把手，即可共议划线。
           </p>
 
-          {/* ——— 左上角扇形交错复古塔罗牌组 ——— */}
+          {/* ——— 扇形交错象牙素纸塔罗牌组 ——— */}
           {characters.length === 0 ? (
-            <div className="relative mt-3 overflow-hidden rounded-lg border border-[#c7a05d]/30 bg-[#221711]/80 px-4 py-5 text-center">
-              <CornerFiligree corner="tl" size={14} className="absolute left-1.5 top-1.5 text-[#c7a05d]/60" />
-              <CornerFiligree corner="tr" size={14} className="absolute right-1.5 top-1.5 text-[#c7a05d]/60" />
-              <CornerFiligree corner="bl" size={14} className="absolute bottom-1.5 left-1.5 text-[#c7a05d]/60" />
-              <CornerFiligree corner="br" size={14} className="absolute bottom-1.5 right-1.5 text-[#c7a05d]/60" />
-              <p className="rr-serif text-[12px] leading-relaxed text-[#cbb28a]">
+            <div className="relative mt-3 overflow-hidden rounded-lg border border-[#94a3c2]/20 bg-[#151b29]/80 px-4 py-5 text-center">
+              <CornerFiligree corner="tl" size={14} className="absolute left-1.5 top-1.5 text-[#ceb688]/35" />
+              <CornerFiligree corner="tr" size={14} className="absolute right-1.5 top-1.5 text-[#ceb688]/35" />
+              <CornerFiligree corner="bl" size={14} className="absolute bottom-1.5 left-1.5 text-[#ceb688]/35" />
+              <CornerFiligree corner="br" size={14} className="absolute bottom-1.5 right-1.5 text-[#ceb688]/35" />
+              <p className="rr-serif text-[12px] leading-relaxed text-[#a4adc0]">
                 藏书阁尚无共读星牌。先去神经链接中创建一位角色，再回来抽选。
               </p>
             </div>
@@ -580,9 +580,8 @@ const ReadingRoomSettings: React.FC<Props> = ({
               onTouchStart={handleDeckTouchStart}
               onTouchEnd={handleDeckTouchEnd}
             >
-              {/* 牌组舞台：左上角星轨弧光衬底 + 交错塔罗扇形 */}
+              {/* 牌组舞台：月银细线星轨衬底 + 交错塔罗扇形 */}
               <div className="relative mx-auto h-[196px] w-full max-w-[360px] overflow-visible">
-                {/* 柔和暗金双线星轨底盘 */}
                 <svg
                   className="pointer-events-none absolute inset-0 h-full w-full"
                   viewBox="0 0 360 196"
@@ -591,20 +590,20 @@ const ReadingRoomSettings: React.FC<Props> = ({
                 >
                   <path
                     d="M16 154 Q180 62 344 154"
-                    stroke="#d2ae69"
-                    strokeOpacity="0.22"
-                    strokeWidth="0.9"
+                    stroke="#b8c4dc"
+                    strokeOpacity="0.16"
+                    strokeWidth="0.85"
                   />
                   <path
                     d="M34 166 Q180 86 326 166"
-                    stroke="#d2ae69"
-                    strokeOpacity="0.16"
-                    strokeWidth="0.7"
+                    stroke="#b8c4dc"
+                    strokeOpacity="0.11"
+                    strokeWidth="0.65"
                     strokeDasharray="2.5 4.5"
                   />
                   {/* 左上角探出星芒装饰 */}
-                  <circle cx="28" cy="24" r="14" stroke="#d2ae69" strokeOpacity="0.18" strokeWidth="0.7" />
-                  <path d="M28 15L29.5 22.5L37 24L29.5 25.5L28 33L26.5 25.5L19 24L26.5 22.5L28 15Z" fill="#d8b572" fillOpacity="0.25" />
+                  <circle cx="28" cy="24" r="14" stroke="#b8c4dc" strokeOpacity="0.15" strokeWidth="0.65" />
+                  <path d="M28 15L29.5 22.5L37 24L29.5 25.5L28 33L26.5 25.5L19 24L26.5 22.5L28 15Z" fill="#ceb688" fillOpacity="0.28" />
                 </svg>
 
                 {/* 两侧轻触翻牌按钮（多角色时方便单手切牌） */}
@@ -614,7 +613,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
                       type="button"
                       onClick={() => stepTarotDeck(-1)}
                       aria-label="上一张角色牌"
-                      className="absolute left-0 top-1/2 z-40 flex h-8 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-[#c9a45f]/30 bg-[#1a120d]/75 text-[#d9b879] transition active:scale-90"
+                      className="absolute left-0 top-1/2 z-40 flex h-8 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-[#94a3c2]/22 bg-[#121724]/80 text-[#c4ccdc] transition active:scale-90"
                     >
                       <PageTurnChevron direction="left" size={13} />
                     </button>
@@ -622,7 +621,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
                       type="button"
                       onClick={() => stepTarotDeck(1)}
                       aria-label="下一张角色牌"
-                      className="absolute right-0 top-1/2 z-40 flex h-8 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-[#c9a45f]/30 bg-[#1a120d]/75 text-[#d9b879] transition active:scale-90"
+                      className="absolute right-0 top-1/2 z-40 flex h-8 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-[#94a3c2]/22 bg-[#121724]/80 text-[#c4ccdc] transition active:scale-90"
                     >
                       <PageTurnChevron direction="right" size={13} />
                     </button>
@@ -657,7 +656,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
                     scale = 0.86;
                     zIndex = 20;
                     opacity = 0.94;
-                    brightness = 0.86;
+                    brightness = 0.84;
                   } else if (absRel === 2) {
                     tx = rel < 0 ? -128 : 128;
                     ty = 28;
@@ -665,7 +664,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
                     scale = 0.74;
                     zIndex = 10;
                     opacity = 0.74;
-                    brightness = 0.72;
+                    brightness = 0.70;
                   } else {
                     tx = rel < 0 ? -156 : 156;
                     ty = 38;
@@ -696,38 +695,37 @@ const ReadingRoomSettings: React.FC<Props> = ({
                         picked ? 'rr-tarot-card--active' : 'rr-tarot-card--side'
                       }`}
                     >
-                      {/* 牌面古典双线烫金内框 */}
+                      {/* 牌面古典细线内框：选中态淡香槟金，未选中冷灰线 */}
                       <div
                         className={`relative flex h-full w-full flex-col justify-between overflow-hidden rounded-[4px] border px-1.5 py-1.5 ${
                           picked
-                            ? 'border-[#9e7432]/85'
-                            : 'border-[#9a7947]/55'
+                            ? 'border-[#b59c6d]/70'
+                            : 'border-[#8a92a2]/32'
                         }`}
                       >
-                        <CornerFiligree corner="tl" size={11} className="pointer-events-none absolute left-[2px] top-[2px] text-[#9b7334]/80" />
-                        <CornerFiligree corner="tr" size={11} className="pointer-events-none absolute right-[2px] top-[2px] text-[#9b7334]/80" />
-                        <CornerFiligree corner="bl" size={11} className="pointer-events-none absolute bottom-[2px] left-[2px] text-[#9b7334]/80" />
-                        <CornerFiligree corner="br" size={11} className="pointer-events-none absolute bottom-[2px] right-[2px] text-[#9b7334]/80" />
+                        <CornerFiligree corner="tl" size={10} className={`pointer-events-none absolute left-[2px] top-[2px] ${picked ? 'text-[#b59c6d]/65' : 'text-[#8a92a2]/35'}`} />
+                        <CornerFiligree corner="tr" size={10} className={`pointer-events-none absolute right-[2px] top-[2px] ${picked ? 'text-[#b59c6d]/65' : 'text-[#8a92a2]/35'}`} />
+                        <CornerFiligree corner="bl" size={10} className={`pointer-events-none absolute bottom-[2px] left-[2px] ${picked ? 'text-[#b59c6d]/65' : 'text-[#8a92a2]/35'}`} />
+                        <CornerFiligree corner="br" size={10} className={`pointer-events-none absolute bottom-[2px] right-[2px] ${picked ? 'text-[#b59c6d]/65' : 'text-[#8a92a2]/35'}`} />
 
                         {/* 顶部花色角标与罗马序号 */}
-                        <div className="relative z-10 flex items-center justify-between px-0.5 text-[#6e4c21]">
+                        <div className="relative z-10 flex items-center justify-between px-0.5 text-[#5a6273]">
                           <span className="flex items-center gap-0.5">
-                            <TarotSuitIcon suit={index} size={10} className={picked ? 'text-[#8e2d25]' : 'text-[#876230]'} />
+                            <TarotSuitIcon suit={index} size={10} className={picked ? 'text-[#7f2930]' : 'text-[#6c7486]'} />
                             <span className="rr-display text-[9px] font-semibold tracking-wider">{roman}</span>
                           </span>
                           {picked ? (
-                            <CompassStarIcon size={10} className="text-[#9e6c24]" />
+                            <CompassStarIcon size={10} className="text-[#a88e5b]" />
                           ) : (
-                            <TarotSuitIcon suit={index} size={9} className="opacity-55" />
+                            <TarotSuitIcon suit={index} size={9} className="opacity-45" />
                           )}
                         </div>
 
-                        {/* 中央水彩羽化肖像拱窗（非生硬圆形裁切，边缘自然半融进羊皮纸） */}
+                        {/* 中央柔边肖像拱窗 */}
                         <div className="relative mx-auto my-0.5 flex h-[92px] w-[84px] items-center justify-center">
-                          {/* 极细占星拱门线框 */}
                           <div
                             className={`pointer-events-none absolute inset-0 rounded-t-full rounded-b-[4px] border ${
-                              picked ? 'border-[#a67b36]/70' : 'border-[#9a7846]/45'
+                              picked ? 'border-[#b59c6d]/55' : 'border-[#8a92a2]/28'
                             }`}
                           />
                           <div className="rr-tarot-portrait-frame absolute inset-[2px] rounded-t-full rounded-b-[3px]">
@@ -741,7 +739,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
                               </div>
                             ) : (
                               <div className="flex h-full w-full items-center justify-center">
-                                <span className="rr-serif text-[26px] font-semibold text-[#5b3d1e]/80">
+                                <span className="rr-serif text-[26px] font-semibold text-[#3c4352]/75">
                                   {char.name?.[0] || '星'}
                                 </span>
                               </div>
@@ -751,10 +749,10 @@ const ReadingRoomSettings: React.FC<Props> = ({
                         </div>
 
                         {/* 底部名牌铭文框 */}
-                        <div className="relative z-10 border-t border-[#9a7744]/40 pt-1 text-center">
+                        <div className="relative z-10 border-t border-[#1e222b]/12 pt-1 text-center">
                           <span
                             className={`rr-serif block truncate text-[11px] leading-tight tracking-wide ${
-                              picked ? 'font-bold text-[#3a1f0e]' : 'font-medium text-[#4e3824]'
+                              picked ? 'font-bold text-[#1e222b]' : 'font-medium text-[#4d5463]'
                             }`}
                           >
                             {char.name}
@@ -766,7 +764,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
                 })}
               </div>
 
-              {/* 角色星点指示器（超过 5 位时也可直观看出总数并点选） */}
+              {/* 角色星点指示器（仅选中态用香槟金） */}
               {characters.length > 1 && (
                 <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1.5 px-4">
                   {characters.map(char => {
@@ -780,8 +778,8 @@ const ReadingRoomSettings: React.FC<Props> = ({
                         aria-label={`切换到 ${char.name}`}
                         className={`transition-all ${
                           picked
-                            ? 'h-2 w-5 rounded-full bg-gradient-to-r from-[#b58942] via-[#e9ca85] to-[#b58942] shadow-[0_0_8px_rgba(226,184,102,0.55)]'
-                            : 'h-1.5 w-1.5 rotate-45 bg-[#c7a05d]/35 hover:bg-[#c7a05d]/70'
+                            ? 'h-1.5 w-5 rounded-full bg-[#ceb688] shadow-[0_0_6px_rgba(206,182,136,0.42)]'
+                            : 'h-1.5 w-1.5 rotate-45 bg-[#8d97ab]/35 hover:bg-[#a4adc0]/65'
                         }`}
                       />
                     );
@@ -794,19 +792,19 @@ const ReadingRoomSettings: React.FC<Props> = ({
 
         <StarOrbitDivider className="my-4 px-2" />
 
-        {/* ——— 下方「讨论窗口」：偏轴摊开 + CSS 3D 翻页立体魔法书 ——— */}
+        {/* ——— 下方「讨论窗口」：午夜深墨蓝皮封 + 象牙素纸手札（讨论直接印在书页上） ——— */}
         <section className="relative">
           {/* 书上方索引栏 + 标题 */}
           <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-1.5 text-[10px] tracking-[0.2em] text-[#c9a45f]/90 uppercase">
-              <CompassStarIcon size={11} className="text-[#dfb86e]" />
-              <span className="rr-serif text-[12px] font-semibold tracking-[0.14em] text-[#ebd4a4]">
+            <div className="flex items-center gap-1.5 text-[10px] tracking-[0.2em] text-[#8d97ab] uppercase">
+              <CompassStarIcon size={11} className="text-[#ceb688]/85" />
+              <span className="rr-serif text-[12px] font-semibold tracking-[0.14em] text-[#edeae2]">
                 讨论手札 · GRIMOIRE
               </span>
             </div>
 
             {selectedCharId && (
-              <div className="flex items-center gap-1 rounded-full border border-[#c7a05d]/30 bg-[#1f1510]/85 p-0.5">
+              <div className="flex items-center gap-1 rounded-full border border-[#94a3c2]/20 bg-[#141926]/85 p-0.5">
                 {([
                   ['active', '未归档', activeCount],
                   ['archived', '已归档', archivedCount],
@@ -819,8 +817,8 @@ const ReadingRoomSettings: React.FC<Props> = ({
                       onClick={() => triggerFilterWithFlip(value)}
                       className={`rr-serif flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] transition-all active:scale-95 ${
                         active
-                          ? 'bg-gradient-to-b from-[#d8b46e] to-[#ab813c] font-semibold text-[#241509] shadow-sm'
-                          : 'text-[#c9b089]/80 hover:text-[#ebd5a7]'
+                          ? 'bg-[#ceb688] font-semibold text-[#131824]'
+                          : 'text-[#8d97ab] hover:text-[#d5dce8]'
                       }`}
                     >
                       <span>{label}</span>
@@ -832,57 +830,54 @@ const ReadingRoomSettings: React.FC<Props> = ({
             )}
           </div>
 
-          {/* 精装厚重魔法书外壳 */}
+          {/* 精装午夜深蓝魔法书外壳 */}
           <div
             className="rr-grimoire-cover relative"
             onTouchStart={handleBookTouchStart}
             onTouchEnd={handleBookTouchEnd}
           >
-            {/* 精装皮革封面四角黄铜包角 */}
-            <CornerFiligree corner="tl" size={14} className="pointer-events-none absolute left-1 top-1 z-30 text-[#d8b46d]/70" />
-            <CornerFiligree corner="tr" size={14} className="pointer-events-none absolute right-1 top-1 z-30 text-[#d8b46d]/70" />
-            <CornerFiligree corner="bl" size={14} className="pointer-events-none absolute bottom-1 left-1 z-30 text-[#d8b46d]/70" />
-            <CornerFiligree corner="br" size={14} className="pointer-events-none absolute bottom-1 right-1 z-30 text-[#d8b46d]/70" />
+            {/* 精装皮革封面四角克制细线包角 */}
+            <CornerFiligree corner="tl" size={13} className="pointer-events-none absolute left-1 top-1 z-30 text-[#ceb688]/42" />
+            <CornerFiligree corner="tr" size={13} className="pointer-events-none absolute right-1 top-1 z-30 text-[#ceb688]/42" />
+            <CornerFiligree corner="bl" size={13} className="pointer-events-none absolute bottom-1 left-1 z-30 text-[#ceb688]/42" />
+            <CornerFiligree corner="br" size={13} className="pointer-events-none absolute bottom-1 right-1 z-30 text-[#ceb688]/42" />
 
-            {/* 书壳顶沿：左侧暗红丝带书签「新建窗口」+ 极细古典烫金顶沿装饰暗线 */}
+            {/* 书壳顶沿：左侧复古酒红丝带书签「新建窗口」+ 极细顶沿暗线 */}
             <div className="relative z-30 flex h-[34px] items-center justify-between overflow-visible">
               <button
                 type="button"
                 onClick={handleCreateWindow}
                 disabled={!selectedCharId || busy}
-                className="rr-ribbon-bookmark relative -mt-2 ml-2.5 flex shrink-0 items-center gap-1 px-3 pb-3 pt-1.5 text-[11px] font-semibold tracking-wide text-[#f6e4bc] transition-transform active:translate-y-0.5 disabled:opacity-40"
+                className="rr-ribbon-bookmark relative -mt-2 ml-2.5 flex shrink-0 items-center gap-1 px-3 pb-3 pt-1.5 text-[11px] font-semibold tracking-wide text-[#f6f1e6] transition-transform active:translate-y-0.5 disabled:opacity-40"
               >
-                <BookmarkRibbonIcon size={12} className="text-[#f0cf89]" />
+                <BookmarkRibbonIcon size={12} className="text-[#dfd0ad]" />
                 <span className="rr-serif">新建窗口</span>
               </button>
               <div className="pointer-events-none flex min-w-0 flex-1 items-center pl-3 pr-8">
-                <span className="h-[1px] flex-1 bg-gradient-to-r from-[#c7a05d]/35 via-[#c7a05d]/20 to-transparent" />
+                <span className="h-[1px] flex-1 bg-gradient-to-r from-[#ceb688]/26 via-[#94a3c2]/15 to-transparent" />
               </div>
             </div>
 
-            {/* 斜搁在魔法书右上角的立体古铜雕花羽毛笔（纯装饰，不拦点击） */}
-            <img
-              src={brassFeatherUrl}
-              alt=""
-              aria-hidden="true"
-              className="rr-brass-feather pointer-events-none absolute z-30 h-auto w-[150px] object-contain"
+            {/* 斜搁在魔法书右上角的细线版画羽毛笔（纯装饰，不拦点击，与星轨线条同质感） */}
+            <FineLineFeatherSvg
+              className="pointer-events-none absolute z-30 h-auto w-[114px] text-[#9b8662]/58"
               style={{
-                right: -4,
-                top: 26,
-                transform: 'rotate(51deg)',
+                right: 4,
+                top: 12,
+                transform: 'rotate(8deg)',
                 transformOrigin: 'center center',
               }}
             />
 
             {!selectedCharId ? (
-              /* 尚未选角色时的羊皮纸扉页 */
+              /* 尚未选角色时的素纸扉页 */
               <div className="rr-parchment relative min-h-[200px] rounded-[5px] px-5 py-10 text-center">
-                <div className="pointer-events-none absolute inset-2 rounded-[3px] border border-[#9c7842]/35" />
-                <CompassStarIcon size={22} className="mx-auto text-[#9a7234]/75" />
-                <p className="rr-serif mt-3 text-[13px] font-semibold text-[#3f2a17]">
+                <div className="pointer-events-none absolute inset-2 rounded-[3px] border border-[#1e222b]/10" />
+                <CompassStarIcon size={20} className="mx-auto text-[#9a8662]/70" />
+                <p className="rr-serif mt-3 text-[13px] font-semibold text-[#1e222b]">
                   请先在上方抽选一位共读对象
                 </p>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-[#6b5035]">
+                <p className="mt-1.5 text-[11px] leading-relaxed text-[#5c6373]">
                   讨论手札按角色各自成卷，不同角色的窗口彼此独立，互不混杂。
                 </p>
               </div>
@@ -895,16 +890,16 @@ const ReadingRoomSettings: React.FC<Props> = ({
                     type="button"
                     onClick={() => triggerFilterWithFlip('active')}
                     aria-label="翻回左页：未归档窗口"
-                    className="rr-peek-edge-left group relative z-10 flex w-[34px] shrink-0 flex-col items-center justify-center gap-2 border-r border-[#5c3e1f]/35 px-1 py-4 text-[#563a1e] transition active:brightness-95"
+                    className="rr-peek-edge-left group relative z-10 flex w-[34px] shrink-0 flex-col items-center justify-center gap-2 border-r border-[#1e222b]/14 px-1 py-4 text-[#434a59] transition active:brightness-95"
                   >
-                    <PageTurnChevron direction="left" size={12} className="text-[#7c5328] transition-transform group-active:-translate-x-0.5" />
+                    <PageTurnChevron direction="left" size={12} className="text-[#5e6678] transition-transform group-active:-translate-x-0.5" />
                     <span
-                      className="rr-serif text-[10.5px] font-semibold tracking-[0.25em] text-[#4f341b]"
+                      className="rr-serif text-[10.5px] font-semibold tracking-[0.25em] text-[#3a4150]"
                       style={{ writingMode: 'vertical-rl' }}
                     >
                       未归档
                     </span>
-                    <span className="rounded-full bg-[#6d4923]/15 px-1 py-0.5 text-[9.5px] font-semibold tabular-nums text-[#5b3c1d]">
+                    <span className="rounded-full bg-[#1e222b]/8 px-1 py-0.5 text-[9.5px] font-semibold tabular-nums text-[#434a59]">
                       {activeCount}
                     </span>
                   </button>
@@ -913,7 +908,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
                 {/* 当前摊开主书页 */}
                 <div
                   key={filter}
-                  className={`rr-parchment relative min-w-0 flex-1 px-3.5 pb-4 pt-5 ${
+                  className={`rr-parchment relative min-w-0 flex-1 px-4 pb-4 pt-5 ${
                     isRightPage
                       ? 'rr-page-stack-right rounded-r-[4px]'
                       : 'rr-page-stack-left rounded-l-[4px]'
@@ -925,10 +920,10 @@ const ReadingRoomSettings: React.FC<Props> = ({
                         : ''
                   }`}
                 >
-                  {/* 书页古典内框线 */}
-                  <div className="pointer-events-none absolute inset-[6px] rounded-[2px] border border-[#9a7641]/30" />
+                  {/* 书页极细内框线 */}
+                  <div className="pointer-events-none absolute inset-[6px] rounded-[2px] border border-[#1e222b]/10" />
 
-                  {/* 书脊中缝立体凹陷阴影 */}
+                  {/* 书脊中缝柔影 */}
                   <div
                     className={`pointer-events-none absolute inset-y-0 w-7 ${
                       isRightPage
@@ -938,35 +933,35 @@ const ReadingRoomSettings: React.FC<Props> = ({
                   />
 
                   {/* 页眉眉题 */}
-                  <div className="relative z-10 mb-3 flex items-baseline justify-between border-b border-[#8f6c3a]/30 pb-1.5">
+                  <div className="relative z-10 mb-2 flex items-baseline justify-between border-b border-[#1e222b]/12 pb-1.5">
                     <div className="flex items-center gap-1.5">
-                      <span className="rr-display text-[10px] tracking-[0.18em] text-[#8a6533]">
+                      <span className="rr-display text-[10px] tracking-[0.18em] text-[#8d7d60]">
                         {isRightPage ? 'FOLIO II' : 'FOLIO I'}
                       </span>
-                      <span className="text-[#9e7a46]/50">·</span>
-                      <span className="rr-serif text-[12.5px] font-bold tracking-wide text-[#352212]">
+                      <span className="text-[#1e222b]/25">·</span>
+                      <span className="rr-serif text-[12.5px] font-bold tracking-wide text-[#1e222b]">
                         {isRightPage ? '已归档封存' : '未归档手札'}
                       </span>
                     </div>
                   </div>
 
-                  {/* 书页正文：窗口手札列表 */}
+                  {/* 书页正文：讨论内容直接印在书页上，去除多余嵌套卡片框 */}
                   <div className="relative z-10">
                     {loadingWindows ? (
-                      <div className="flex flex-col items-center justify-center py-12 text-[#735638]">
-                        <CompassStarIcon size={18} className="animate-spin text-[#a27939]" />
+                      <div className="flex flex-col items-center justify-center py-12 text-[#646b7a]">
+                        <CompassStarIcon size={18} className="animate-spin text-[#a38b5d]" />
                         <p className="rr-serif mt-2 text-[12px]">正在翻检藏书目录…</p>
                       </div>
                     ) : shown.length === 0 ? (
-                      <div className="rr-note-slip rounded-[4px] px-4 py-6 text-center">
-                        <p className="rr-serif text-[12px] leading-relaxed text-[#5c422a]">
+                      <div className="px-2 py-9 text-center">
+                        <p className="rr-serif text-[12px] leading-relaxed text-[#646b7a]">
                           {filter === 'active'
-                            ? `${selectedChar?.name || '这个角色'}名下还没有未归档的窗口，点书页上方暗红丝带「新建窗口」开一卷。`
+                            ? `${selectedChar?.name || '这个角色'}名下还没有未归档的窗口，点书页上方丝带「新建窗口」开一卷。`
                             : '右页尚为空白。归档过的窗口会妥善收进这里，不会删掉。'}
                         </p>
                       </div>
                     ) : (
-                      <div className="flex flex-col gap-2.5">
+                      <div className="divide-y divide-[#1e222b]/10">
                         {shown.map(window => {
                           const picked = window.id === selectedWindowId;
                           const hasNew = hasNewMessagesSinceMemoryArchive(window);
@@ -982,16 +977,16 @@ const ReadingRoomSettings: React.FC<Props> = ({
                           return (
                             <div
                               key={window.id}
-                              className={`rr-note-slip rounded-[4px] px-3 py-2.5 transition-all ${
-                                picked ? 'rr-note-slip--picked' : ''
+                              className={`relative py-3 first:pt-1.5 last:pb-1 transition-colors ${
+                                picked ? 'pl-2.5' : ''
                               }`}
                             >
-                              {/* 四角微细线痕 */}
+                              {/* 当前选中窗口：左侧极细复古酒红竖边标示，不再套整块卡片 */}
                               {picked && (
-                                <>
-                                  <CornerFiligree corner="tl" size={10} className="pointer-events-none absolute left-0.5 top-0.5 text-[#9e5329]/75" />
-                                  <CornerFiligree corner="br" size={10} className="pointer-events-none absolute bottom-0.5 right-0.5 text-[#9e5329]/75" />
-                                </>
+                                <span
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute bottom-3 left-0 top-3 w-[2px] rounded-full bg-[#7f2930]"
+                                />
                               )}
 
                               <button
@@ -1000,45 +995,45 @@ const ReadingRoomSettings: React.FC<Props> = ({
                                 className="flex w-full items-start gap-2 text-left"
                               >
                                 <span className="min-w-0 flex-1">
-                                  <span className="rr-serif block truncate text-[13.5px] font-bold tracking-wide text-[#2a1b0e]">
+                                  <span className="rr-serif block truncate text-[14px] font-bold tracking-wide text-[#1e222b]">
                                     {window.name}
                                   </span>
                                   {/* 预览只显示摘要，完整消息在 messages 表里。 */}
                                   <span
-                                    className={`mt-1 block line-clamp-2 text-[11px] leading-relaxed ${
-                                      window.lastMessagePreview ? 'text-[#543d27]' : 'italic text-[#8a7052]'
+                                    className={`mt-1 block line-clamp-2 text-[11.5px] leading-relaxed ${
+                                      window.lastMessagePreview ? 'text-[#4e5565]' : 'italic text-[#888f9e]'
                                     }`}
                                   >
                                     {window.lastMessagePreview || '尚未落笔讨论'}
                                   </span>
-                                  <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[10px] text-[#7c6143]">
+                                  <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[10px] text-[#7b8291]">
                                     <span className="tabular-nums">
                                       {window.lastMessageAt
                                         ? `最近 ${windowTimeLabel(window.lastMessageAt)}`
                                         : `建于 ${windowTimeLabel(window.createdAt)}`}
                                     </span>
                                     {window.archivedAt && (
-                                      <span className="text-[#8a6537]">· 已归档</span>
+                                      <span className="text-[#6d7484]">· 已归档</span>
                                     )}
                                     {window.memoryArchivedAt && (
-                                      <span className="font-medium text-[#8b4520]">· 已入记忆</span>
+                                      <span className="font-medium text-[#7f2930]">· 已入记忆</span>
                                     )}
                                   </span>
                                 </span>
                                 {picked && (
-                                  <span className="mt-0.5 flex shrink-0 flex-col items-center text-[#8e2d25]" title="当前共读窗口">
-                                    <WaxSealIcon size={21} />
+                                  <span className="mt-0.5 flex shrink-0 flex-col items-center text-[#7f2930]" title="当前共读窗口">
+                                    <WaxSealIcon size={20} />
                                   </span>
                                 )}
                               </button>
 
-                              {/* 精致纤细操作行：改名 / 归档（撤销归档） / 删除 */}
-                              <div className="mt-2.5 flex items-center gap-3 border-t border-[#9a7846]/25 pt-2">
+                              {/* 纤细操作行：直接印在书页文字下方 */}
+                              <div className="mt-2.5 flex items-center gap-3.5">
                                 <button
                                   type="button"
                                   onClick={() => setRenaming({ window, draft: window.name })}
                                   disabled={busy}
-                                  className="flex items-center gap-1 text-[11px] text-[#5c422a] transition hover:text-[#2b1a0c] active:scale-95 disabled:opacity-40"
+                                  className="flex items-center gap-1 text-[11px] text-[#5c6373] transition hover:text-[#1e222b] active:scale-95 disabled:opacity-40"
                                 >
                                   <QuillIcon size={12} />
                                   <span>改名</span>
@@ -1047,7 +1042,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
                                   type="button"
                                   onClick={() => handleArchive(window, !window.archivedAt)}
                                   disabled={busy}
-                                  className="flex items-center gap-1 text-[11px] text-[#5c422a] transition hover:text-[#2b1a0c] active:scale-95 disabled:opacity-40"
+                                  className="flex items-center gap-1 text-[11px] text-[#5c6373] transition hover:text-[#1e222b] active:scale-95 disabled:opacity-40"
                                 >
                                   {window.archivedAt ? (
                                     <>
@@ -1065,7 +1060,7 @@ const ReadingRoomSettings: React.FC<Props> = ({
                                   type="button"
                                   onClick={() => handleDelete(window)}
                                   disabled={busy}
-                                  className="ml-auto flex items-center gap-1 text-[11px] text-[#8d2c25]/90 transition hover:text-[#6f1b15] active:scale-95 disabled:opacity-40"
+                                  className="ml-auto flex items-center gap-1 text-[11px] text-[#8c3238]/85 transition hover:text-[#701f25] active:scale-95 disabled:opacity-40"
                                 >
                                   <BurnAshIcon size={12} />
                                   <span>删除</span>
@@ -1074,20 +1069,19 @@ const ReadingRoomSettings: React.FC<Props> = ({
 
                               {/*
                                 「写进记忆」单独一行，和「归档」分开。
-                                归档只是把窗口收起来（纯界面），写进记忆是真的改角色的脑子，
-                                两件事混在一个按钮里会让撤销归档这个动作也被拖进总结流程。
+                                改为轻薄扁平纸面细框条，去掉厚重按钮叠层感。
                               */}
                               <button
                                 type="button"
                                 onClick={() => void handleArchiveToMemory(window)}
                                 disabled={busy || !!archiving || !window.lastMessageAt}
-                                className={`rr-serif mt-2 flex w-full items-center justify-center gap-1.5 rounded-[4px] py-2 text-[11.5px] font-semibold tracking-wide transition active:scale-[0.98] disabled:opacity-40 ${
+                                className={`rr-serif mt-2 flex w-full items-center justify-center gap-1.5 rounded-[3px] py-1.5 text-[11.5px] font-medium tracking-wide transition active:scale-[0.99] disabled:opacity-40 ${
                                   highlight && window.lastMessageAt
-                                    ? 'rr-memory-highlight bg-gradient-to-r from-[#f3d9a4]/80 via-[#f8e6bd]/90 to-[#f3d9a4]/80 text-[#763214]'
-                                    : 'border border-[#9a7947]/30 bg-[#e6d5b5]/65 text-[#664e35]'
+                                    ? 'rr-memory-highlight border border-[#b59862]/60 bg-[#ece5d5]/70 font-semibold text-[#664b1f]'
+                                    : 'border border-[#1e222b]/13 bg-transparent text-[#666d7c]'
                                 }`}
                               >
-                                <MemoryCrystalIcon size={13} className={highlight && window.lastMessageAt ? 'text-[#9e451d]' : 'text-[#7c6143]'} />
+                                <MemoryCrystalIcon size={12.5} className={highlight && window.lastMessageAt ? 'text-[#8c6b32]' : 'text-[#7c8392]'} />
                                 <span>{memoryLabel}</span>
                               </button>
                             </div>
@@ -1098,14 +1092,14 @@ const ReadingRoomSettings: React.FC<Props> = ({
                   </div>
 
                   {/* 页脚页码与翻页提示 */}
-                  <div className="relative z-10 mt-4 flex items-center justify-between border-t border-[#8f6c3a]/20 pt-2 text-[9.5px] text-[#856947]">
+                  <div className="relative z-10 mt-3.5 flex items-center justify-between border-t border-[#1e222b]/10 pt-2 text-[9.5px] text-[#7c8392]">
                     <span className="rr-display tracking-widest">
                       — {isRightPage ? 'II' : 'I'} —
                     </span>
                     <button
                       type="button"
                       onClick={() => triggerFilterWithFlip(isRightPage ? 'active' : 'archived')}
-                      className="flex items-center gap-1 text-[#79562e] transition active:scale-95"
+                      className="flex items-center gap-1 text-[#555d6e] transition active:scale-95"
                     >
                       {isRightPage ? (
                         <>
@@ -1128,16 +1122,16 @@ const ReadingRoomSettings: React.FC<Props> = ({
                     type="button"
                     onClick={() => triggerFilterWithFlip('archived')}
                     aria-label="翻往右页：已归档窗口"
-                    className="rr-peek-edge-right group relative z-10 flex w-[34px] shrink-0 flex-col items-center justify-center gap-2 border-l border-[#5c3e1f]/35 px-1 py-4 text-[#563a1e] transition active:brightness-95"
+                    className="rr-peek-edge-right group relative z-10 flex w-[34px] shrink-0 flex-col items-center justify-center gap-2 border-l border-[#1e222b]/14 px-1 py-4 text-[#434a59] transition active:brightness-95"
                   >
-                    <PageTurnChevron direction="right" size={12} className="text-[#7c5328] transition-transform group-active:translate-x-0.5" />
+                    <PageTurnChevron direction="right" size={12} className="text-[#5e6678] transition-transform group-active:translate-x-0.5" />
                     <span
-                      className="rr-serif text-[10.5px] font-semibold tracking-[0.25em] text-[#4f341b]"
+                      className="rr-serif text-[10.5px] font-semibold tracking-[0.25em] text-[#3a4150]"
                       style={{ writingMode: 'vertical-rl' }}
                     >
                       已归档
                     </span>
-                    <span className="rounded-full bg-[#6d4923]/15 px-1 py-0.5 text-[9.5px] font-semibold tabular-nums text-[#5b3c1d]">
+                    <span className="rounded-full bg-[#1e222b]/8 px-1 py-0.5 text-[9.5px] font-semibold tabular-nums text-[#434a59]">
                       {archivedCount}
                     </span>
                   </button>
@@ -1152,17 +1146,17 @@ const ReadingRoomSettings: React.FC<Props> = ({
                   >
                     {/* 翻页投射在底页上的流动阴影 */}
                     <div
-                      className="rr-flip-shadow-sweep absolute inset-0 bg-gradient-to-r from-[#1e1107]/45 via-[#2c1a0d]/25 to-[#1e1107]/45"
+                      className="rr-flip-shadow-sweep absolute inset-0 bg-gradient-to-r from-[#0b0e18]/36 via-[#141a29]/20 to-[#0b0e18]/36"
                     />
-                    {/* 正在绕书脊 3D 翻转的实体羊皮纸页 */}
+                    {/* 正在绕书脊 3D 翻转的实体素纸页 */}
                     <div
-                      className={`rr-parchment absolute inset-y-0 border border-[#8f6c3a]/40 ${
+                      className={`rr-parchment absolute inset-y-0 border border-[#1e222b]/14 ${
                         flipState.direction === 'to-archived'
                           ? 'rr-flip-leaf-to-right left-0 right-[34px] rounded-l-[4px]'
                           : 'rr-flip-leaf-to-left left-[34px] right-0 rounded-r-[4px]'
                       }`}
                     >
-                      <div className="absolute inset-2 rounded-[2px] border border-[#9a7641]/25" />
+                      <div className="absolute inset-2 rounded-[2px] border border-[#1e222b]/10" />
                     </div>
                   </div>
                 )}
@@ -1171,12 +1165,12 @@ const ReadingRoomSettings: React.FC<Props> = ({
           </div>
         </section>
 
-        {/* ——— 底部藏书馆典藏说明 ——— */}
-        <div className="mt-5 flex gap-2 rounded-[6px] border border-[#c7a05d]/20 bg-[#1e1510]/65 px-3 py-2.5 text-[10px] leading-relaxed text-[#a8906e]">
-          <ArchiveTomeIcon size={13} className="mt-0.5 shrink-0 text-[#c9a45f]/75" />
+        {/* ——— 底部藏书馆典藏说明（纯雾灰文字，去掉金色干扰） ——— */}
+        <div className="mt-5 flex gap-2 rounded-[6px] border border-[#94a3c2]/16 bg-[#141926]/65 px-3 py-2.5 text-[10px] leading-relaxed text-[#858fa4]">
+          <ArchiveTomeIcon size={13} className="mt-0.5 shrink-0 text-[#8d97ab]" />
           <span>
             书、划线、窗口和讨论都会进备份（导出时选「文本」或「完整」）。
-            导入备份会<b className="text-[#dfc28d]">覆盖</b>这里现有的书和讨论。
+            导入备份会<b className="text-[#dce2ee]">覆盖</b>这里现有的书和讨论。
             归档只是收起来，不会删掉里面的内容。
             「写进记忆」是另一件事：那段话会存进角色的长期记忆，撤销归档不会把它删掉。
           </span>
@@ -1209,26 +1203,26 @@ const ReadingRoomSettings: React.FC<Props> = ({
         />
       )}
 
-      {/* ——— 改名弹窗（复古羊皮纸信笺风） ——— */}
+      {/* ——— 改名弹窗（清透象牙素纸信笺风） ——— */}
       {renaming && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center px-6"
           onClick={() => setRenaming(null)}
         >
-          <div className="absolute inset-0 bg-[#0b0705]/70 backdrop-blur-[2px]" />
+          <div className="absolute inset-0 bg-[#060912]/72 backdrop-blur-[2px]" />
           <div
             className="rr-grimoire-cover relative w-full max-w-xs"
             onClick={event => event.stopPropagation()}
           >
             <div className="rr-parchment relative rounded-[6px] px-4 py-4">
-              <CornerFiligree corner="tl" size={12} className="pointer-events-none absolute left-1.5 top-1.5 text-[#9a7335]/75" />
-              <CornerFiligree corner="tr" size={12} className="pointer-events-none absolute right-1.5 top-1.5 text-[#9a7335]/75" />
-              <CornerFiligree corner="bl" size={12} className="pointer-events-none absolute bottom-1.5 left-1.5 text-[#9a7335]/75" />
-              <CornerFiligree corner="br" size={12} className="pointer-events-none absolute bottom-1.5 right-1.5 text-[#9a7335]/75" />
+              <CornerFiligree corner="tl" size={11} className="pointer-events-none absolute left-1.5 top-1.5 text-[#1e222b]/22" />
+              <CornerFiligree corner="tr" size={11} className="pointer-events-none absolute right-1.5 top-1.5 text-[#1e222b]/22" />
+              <CornerFiligree corner="bl" size={11} className="pointer-events-none absolute bottom-1.5 left-1.5 text-[#1e222b]/22" />
+              <CornerFiligree corner="br" size={11} className="pointer-events-none absolute bottom-1.5 right-1.5 text-[#1e222b]/22" />
 
               <div className="mb-2.5 flex items-center gap-1.5">
-                <QuillIcon size={14} className="text-[#855a27]" />
-                <p className="rr-serif text-[13px] font-bold text-[#332010]">给这卷手札重题名</p>
+                <QuillIcon size={14} className="text-[#6e5c3e]" />
+                <p className="rr-serif text-[13px] font-bold text-[#1e222b]">给这卷手札重题名</p>
               </div>
               <input
                 value={renaming.draft}
@@ -1236,10 +1230,10 @@ const ReadingRoomSettings: React.FC<Props> = ({
                 maxLength={MAX_WINDOW_NAME_CHARS}
                 autoFocus
                 style={{ colorScheme: 'light' }}
-                className="w-full rounded-[4px] border border-[#9a7744]/50 bg-[#fbf5e7]/90 px-3 py-2.5 text-[13px] text-[#2a1b0e] outline-none placeholder:text-[#9c8262] focus:border-[#8e2d25] focus:ring-1 focus:ring-[#c7954b]"
+                className="w-full rounded-[4px] border border-[#1e222b]/18 bg-[#ffffff]/80 px-3 py-2.5 text-[13px] text-[#1e222b] outline-none placeholder:text-[#8e95a3] focus:border-[#78262c] focus:ring-1 focus:ring-[#78262c]/25"
                 placeholder={renaming.window.name}
               />
-              <p className="mt-1.5 text-[10px] leading-relaxed text-[#785c3e]">
+              <p className="mt-1.5 text-[10px] leading-relaxed text-[#6c7382]">
                 最多 {MAX_WINDOW_NAME_CHARS} 个字。留空就保持原来的名字；
                 改名不影响里面已有的讨论记录。
               </p>
@@ -1248,14 +1242,14 @@ const ReadingRoomSettings: React.FC<Props> = ({
                   type="button"
                   onClick={handleRenameConfirm}
                   disabled={busy}
-                  className="rr-serif flex-1 rounded-[5px] border border-[#c99e52]/60 bg-gradient-to-b from-[#7d2820] to-[#5e1c16] py-2.5 text-[13px] font-semibold tracking-wide text-[#f7e7c4] shadow-md transition active:scale-95 disabled:opacity-40"
+                  className="rr-serif flex-1 rounded-[4px] bg-[#78262c] py-2.5 text-[13px] font-semibold tracking-wide text-[#f6f2ea] transition active:scale-95 disabled:opacity-40"
                 >
                   改好了
                 </button>
                 <button
                   type="button"
                   onClick={() => setRenaming(null)}
-                  className="rr-serif rounded-[5px] border border-[#9a7744]/40 bg-[#e5d4b3]/80 px-4 py-2.5 text-[13px] text-[#4b3520] transition active:scale-95"
+                  className="rr-serif rounded-[4px] border border-[#1e222b]/16 bg-transparent px-4 py-2.5 text-[13px] text-[#4b5262] transition active:scale-95"
                 >
                   取消
                 </button>

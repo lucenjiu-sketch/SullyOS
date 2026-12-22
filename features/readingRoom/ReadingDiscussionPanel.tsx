@@ -118,22 +118,26 @@ const QuoteCard: React.FC<{
   reference: ReadingMessageReference;
   tone: 'user' | 'assistant';
   theme: ReadingTheme;
-}> = ({ reference, tone, theme }) => (
+  isNight: boolean;
+}> = ({ reference, tone, theme, isNight }) => (
   <div
-    className="mb-1.5 rounded-[5px] border-l-[2.5px] px-2 py-1.5"
+    className="mb-1.5 rounded-[4px] border-l-[2px] px-2 py-1.5"
     style={tone === 'user'
-      ? { borderColor: 'rgba(236, 202, 134, 0.72)', backgroundColor: 'rgba(0, 0, 0, 0.16)' }
-      : { borderColor: theme.quoteInCharBorder, backgroundColor: theme.quoteInCharBg }}
+      ? { borderColor: 'rgba(240, 232, 216, 0.55)', backgroundColor: 'rgba(0, 0, 0, 0.14)' }
+      : {
+        borderColor: isNight ? 'rgba(206, 182, 136, 0.55)' : 'rgba(154, 134, 98, 0.55)',
+        backgroundColor: isNight ? 'rgba(18, 23, 35, 0.55)' : 'rgba(235, 230, 220, 0.55)',
+      }}
   >
     <p
       className="rr-serif mb-0.5 text-[9.5px]"
-      style={{ color: tone === 'user' ? 'rgba(246, 224, 178, 0.88)' : theme.sheetMutedInk }}
+      style={{ color: tone === 'user' ? 'rgba(244, 238, 226, 0.80)' : theme.sheetMutedInk }}
     >
       《{reference.bookTitle}》· {reference.chapterTitle}
     </p>
     <p
       className="line-clamp-3 text-[11px] leading-relaxed"
-      style={{ color: tone === 'user' ? 'rgba(255, 248, 232, 0.96)' : theme.sheetInk }}
+      style={{ color: tone === 'user' ? 'rgba(255, 252, 246, 0.95)' : theme.sheetInk }}
     >
       {highlightSummary(reference.quote, 120)}
     </p>
@@ -250,13 +254,13 @@ const ThinkingBlock: React.FC<{ chain: string; theme: ReadingTheme; isNight: boo
   const [expanded, setExpanded] = useState(false);
   const text = chain.trim();
   if (!text) return null;
-  const accent = isNight ? '#d6b26f' : '#9c6e2e';
+  const accent = isNight ? '#ceb688' : '#85704a';
   return (
     <div
       className="mb-1.5 overflow-hidden rounded-[4px] border"
       style={{
-        borderColor: isNight ? 'rgba(208, 172, 104, 0.24)' : 'rgba(146, 104, 52, 0.30)',
-        backgroundColor: isNight ? 'rgba(24, 19, 15, 0.55)' : 'rgba(232, 212, 176, 0.36)',
+        borderColor: isNight ? 'rgba(148, 163, 194, 0.18)' : 'rgba(30, 34, 43, 0.11)',
+        backgroundColor: isNight ? 'rgba(18, 23, 35, 0.50)' : 'rgba(235, 230, 220, 0.48)',
       }}
     >
       <button
@@ -321,10 +325,11 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
   });
 
   const isNight = themeMode === 'night';
-  const goldHairline = isNight ? 'rgba(208, 172, 104, 0.25)' : 'rgba(146, 104, 52, 0.34)';
-  const goldAccent = isNight ? '#d8b46d' : '#946326';
+  const goldHairline = isNight ? 'rgba(148, 163, 194, 0.16)' : 'rgba(30, 34, 43, 0.11)';
+  const goldAccent = isNight ? '#ceb688' : '#85704a';
   const scrollBodyClass = isNight ? 'rr-scroll-body-night' : 'rr-scroll-body-day';
   const scrollBtnClass = isNight ? 'rr-scroll-btn-night' : 'rr-scroll-btn-day';
+  const scrollBtnActiveClass = isNight ? 'rr-scroll-btn-active-night' : 'rr-scroll-btn-active-day';
   const assistantNoteClass = isNight ? 'rr-scroll-note-assistant-night' : 'rr-scroll-note-assistant-day';
   const userNoteClass = isNight ? 'rr-scroll-note-user-night' : 'rr-scroll-note-user-day';
 
@@ -435,18 +440,18 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
         style={{
           opacity: open ? 1 : 0,
           background: isNight
-            ? 'linear-gradient(90deg, rgba(6, 4, 2, 0.25) 0%, rgba(6, 4, 2, 0.52) 100%)'
-            : 'linear-gradient(90deg, rgba(24, 15, 7, 0.10) 0%, rgba(24, 15, 7, 0.28) 100%)',
+            ? 'linear-gradient(90deg, rgba(6, 9, 18, 0.24) 0%, rgba(6, 9, 18, 0.50) 100%)'
+            : 'linear-gradient(90deg, rgba(16, 20, 32, 0.08) 0%, rgba(16, 20, 32, 0.22) 100%)',
         }}
         aria-hidden="true"
       />
 
-      {/* 从书页间滑出的「3D 哑光羊皮纸卷轴 + 一体手撕毛边长卷」 */}
+      {/* 从书页间滑出的素纸卷轴讨论面板 */}
       <div
         className={`absolute inset-y-0 right-0 z-40 flex flex-col overflow-visible ${full ? 'px-1' : ''}`}
         style={{
           width: full ? '100%' : HALF_WIDTH,
-          backgroundColor: full ? (isNight ? '#16110d' : '#e6d5b7') : 'transparent',
+          backgroundColor: full ? (isNight ? '#111622' : '#ebe6dc') : 'transparent',
           transform: open ? 'translateX(0)' : 'translateX(calc(100% + 28px))',
           opacity: open ? 1 : 0,
           pointerEvents: open ? 'auto' : 'none',
@@ -459,17 +464,17 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
         onTouchEnd={stopTouch}
         onClick={event => event.stopPropagation()}
       >
-        {/* 顶部 3D 立体羊皮纸卷轴 */}
+        {/* 顶部素纸卷边（与纸面同色、无螺旋圈） */}
         <ScrollRollerCap
           position="top"
           isNight={isNight}
           compact
           flushRight={!full}
-          leftOverhangPx={full ? 0 : 13}
+          leftOverhangPx={full ? 0 : 12}
         />
 
-        {/* 卷轴纸身（严丝合缝夹在上下卷轴之间；半屏左侧直接裁出带纹理的自然手撕毛边） */}
-        <div className={`relative flex min-h-0 flex-1 flex-col overflow-visible ${full ? 'mx-[9px]' : ''}`}>
+        {/* 卷轴纸身（两端微收进卷轴内，半屏左侧自然手撕毛边） */}
+        <div className={`relative flex min-h-0 flex-1 flex-col overflow-visible ${full ? 'mx-[8px]' : ''}`}>
           <TornParchmentBackdrop isNight={isNight} tornLeft={!full} />
 
           <div className="relative z-10 flex min-h-0 flex-1 flex-col">
@@ -553,7 +558,7 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
                       }}
                     >
                       {message.reference && (
-                        <QuoteCard reference={message.reference} tone={message.role} theme={theme} />
+                        <QuoteCard reference={message.reference} tone={message.role} theme={theme} isNight={isNight} />
                       )}
                       {message.thinkingChain && (
                         <ThinkingBlock chain={message.thinkingChain} theme={theme} isNight={isNight} />
@@ -662,14 +667,14 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
           {/* 待发送的引用，在输入框**上方**。久定的顺序：先引用，再写感想。 */}
           {pendingQuote && (
             <div
-              className="rr-bubble-spring mb-2 flex items-start gap-2 rounded-[4px] border-l-[2.5px] px-2.5 py-2"
+              className="rr-bubble-spring mb-2 flex items-start gap-2 rounded-[4px] border-l-[2px] px-2.5 py-2"
               style={{
-                backgroundColor: isNight ? 'rgba(62, 38, 18, 0.55)' : 'rgba(246, 231, 198, 0.72)',
+                backgroundColor: isNight ? 'rgba(30, 38, 56, 0.68)' : 'rgba(235, 230, 220, 0.65)',
                 borderLeftColor: goldAccent,
                 boxShadow: `inset 0 0 0 1px ${goldHairline}`,
               }}
             >
-              <QuotesFiligreeIcon size={13} className="mt-0.5 shrink-0" style={{ color: theme.quoteIconInk }} />
+              <QuotesFiligreeIcon size={13} className="mt-0.5 shrink-0" style={{ color: goldAccent }} />
               <span className="min-w-0 flex-1">
                 <span className="rr-serif block truncate text-[9.5px]" style={{ color: theme.sheetMutedInk }}>
                   《{pendingQuote.bookTitle}》· {pendingQuote.chapterTitle}
@@ -682,10 +687,12 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
                 type="button"
                 onClick={onClearQuote}
                 className="shrink-0 rounded-[4px] p-1 transition active:scale-90"
-                style={{ backgroundColor: theme.quoteCloseBg }}
+                style={{
+                  backgroundColor: isNight ? 'rgba(255, 255, 255, 0.08)' : 'rgba(30, 34, 43, 0.08)',
+                }}
                 aria-label="去掉这段引用"
               >
-                <CloseRuneIcon size={11} style={{ color: theme.quoteCloseInk }} />
+                <CloseRuneIcon size={11} style={{ color: theme.sheetMutedInk }} />
               </button>
             </div>
           )}
@@ -698,9 +705,9 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
               placeholder={pendingQuote ? '写下感想，或直接寄出这段摘录' : `提笔与${charName}共议…`}
               className="max-h-28 min-h-[44px] flex-1 resize-none rounded-[4px] px-2.5 py-2 text-[12px] leading-relaxed outline-none"
               style={{
-                backgroundColor: isNight ? 'rgba(30, 24, 19, 0.72)' : 'rgba(255, 250, 237, 0.56)',
+                backgroundColor: isNight ? 'rgba(18, 23, 35, 0.72)' : 'rgba(255, 255, 253, 0.68)',
                 color: theme.inputInk,
-                boxShadow: `inset 0 1px 3px rgba(48, 28, 10, 0.12), 0 0 0 1px ${goldHairline}`,
+                boxShadow: `0 0 0 1px ${goldHairline}`,
               }}
             />
             {sending ? (
@@ -711,7 +718,7 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
                 style={{
                   backgroundColor: theme.dangerBg,
                   color: theme.dangerInk,
-                  borderColor: isNight ? 'rgba(248, 113, 113, 0.3)' : 'rgba(185, 28, 28, 0.25)',
+                  borderColor: isNight ? 'rgba(248, 113, 113, 0.28)' : 'rgba(185, 28, 28, 0.22)',
                 }}
                 aria-label="停止生成"
               >
@@ -722,7 +729,7 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
                 type="button"
                 onClick={handleSend}
                 disabled={!canSend}
-                className="mb-0.5 shrink-0 rounded-[4px] border border-[#c99e52]/65 bg-gradient-to-b from-[#822a22] to-[#5e1c16] p-2.5 text-[#f7e7c5] shadow-sm transition active:scale-90 disabled:opacity-35"
+                className="mb-0.5 shrink-0 rounded-[4px] bg-[#78262c] p-2.5 text-[#f6f2ea] transition active:scale-90 disabled:opacity-35"
                 aria-label="发送"
               >
                 <SendWaxIcon size={14} />
@@ -733,37 +740,37 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
           </div>
         </div>
 
-        {/* 底部 3D 立体羊皮纸卷轴收口 */}
+        {/* 底部素纸卷边收口 */}
         <ScrollRollerCap
           position="bottom"
           isNight={isNight}
           compact
           flushRight={!full}
-          leftOverhangPx={full ? 0 : 13}
+          leftOverhangPx={full ? 0 : 12}
         />
 
         {/*
-          长按某条消息后的操作菜单（同款 3D 卷轴头）。
+          长按某条消息后的操作菜单（同款素纸卷边）。
           自己那条可以收回来重编辑；角色那条只能删（它说过的话没法替它改）。
         */}
         {actionMessage && (
           <div className="absolute inset-0 z-50" onClick={() => setActionMessage(null)}>
-            <div className="absolute inset-0 bg-[#0b0704]/40 backdrop-blur-[1px]" />
+            <div className="absolute inset-0 bg-[#060912]/42 backdrop-blur-[1px]" />
             <div
               className="rr-sheet-spring absolute bottom-0 left-0 right-0 px-1"
               onClick={event => event.stopPropagation()}
             >
               <ScrollRollerCap position="top" isNight={isNight} compact />
               <div
-                className={`relative mx-[9px] -mt-[4px] overflow-hidden border-x px-3.5 pt-4 shadow-[0_-10px_28px_rgba(0,0,0,0.32)] ${scrollBodyClass}`}
+                className={`relative mx-[8px] -mt-[3px] overflow-hidden border-x px-3.5 pt-4 shadow-[0_-8px_24px_rgba(8,12,24,0.22)] ${scrollBodyClass}`}
                 style={{
                   paddingBottom: 'calc(var(--safe-bottom) + 12px)',
-                  borderColor: isNight ? 'rgba(206, 166, 98, 0.2)' : 'rgba(136, 92, 42, 0.26)',
+                  borderColor: goldHairline,
                 }}
               >
                 <ScrollAgedEdgeShading isNight={isNight} />
-                <CornerFiligree corner="tl" size={11} className="pointer-events-none absolute left-2 top-2 opacity-60" style={{ color: goldAccent }} />
-                <CornerFiligree corner="tr" size={11} className="pointer-events-none absolute right-2 top-2 opacity-60" style={{ color: goldAccent }} />
+                <CornerFiligree corner="tl" size={10} className="pointer-events-none absolute left-2 top-2 opacity-25" style={{ color: goldAccent }} />
+                <CornerFiligree corner="tr" size={10} className="pointer-events-none absolute right-2 top-2 opacity-25" style={{ color: goldAccent }} />
 
                 <p className="rr-serif relative z-10 mb-1 text-[10.5px]" style={{ color: theme.sheetMutedInk }}>
                   {actionMessage.role === 'user' ? '你落笔的这条' : `${charName}落笔的这条`}
@@ -777,7 +784,7 @@ const ReadingDiscussionPanel: React.FC<ReadingDiscussionPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => { onEditMessage(actionMessage); setActionMessage(null); }}
-                    className="rr-serif rr-scroll-btn-active relative z-10 mb-2 flex w-full items-center justify-center gap-1.5 rounded-[4px] py-2.5 text-[13px] font-medium transition active:scale-95"
+                    className={`rr-serif relative z-10 mb-2 flex w-full items-center justify-center gap-1.5 rounded-[4px] py-2.5 text-[13px] font-medium transition active:scale-95 ${scrollBtnActiveClass}`}
                   >
                     <QuillIcon size={14} /> 收回来改
                   </button>
