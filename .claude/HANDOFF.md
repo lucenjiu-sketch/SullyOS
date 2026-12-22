@@ -68,7 +68,7 @@
 | [modules/chat-enhancements.md](./modules/chat-enhancements.md) | 按 `##` 分节读取：`#一` 外部 API 三样式翻译、`#二` 行内彩色字、`#三` 顶栏聊天搜索、`#四` 颜文字专区、`#五` 触感空间、`#六` 小红书卡片读图、`#七` 聊天与协同 SVG 矢量图渲染 + HTML 双套提示词 |
 | [modules/memory-palace-enhancements.md](./modules/memory-palace-enhancements.md) | 底色认知（房间门牌）4 块分模块发送开关及全入口/SAR/3D 小屋约束 |
 | [modules/image-generation.md](./modules/image-generation.md) | AI 生图（OpenAI 兼容 + NovelAI 原生、代理防 SSRF、预设词边界、5 天清理） |
-| [modules/reading-room.md](./modules/reading-room.md) | 共读室当前全貌（独立库/备份、上下文与心象、多条记忆与增量游标、私聊纪念卡、复古魔法书外观偏好） |
+| [modules/reading-room.md](./modules/reading-room.md) | 共读室当前全貌（独立库/备份、上下文与心象、多条记忆与增量游标、私聊纪念卡、午夜墨蓝×象牙素纸古典书卷外观偏好） |
 | [modules/floating-pet-android.md](./modules/floating-pet-android.md) | 悬浮桌宠快捷聊天（网页接线、趴底/自主溜达/抓点摇摆）、安卓独立外壳「糯米机」与安卓现实桥第一档（电量网络感知 + 手电筒/音量/闹钟倒计时） |
 | [modules/music-and-diagnostics.md](./modules/music-and-diagnostics.md) | 按 `##` 分节读取：`#一` 音乐发现与评论转发、`#二` 响应原文抓包与 MCP 定论、`#三` Workers 构建水印 |
 | [modules/character-cover.md](./modules/character-cover.md) | 翻唱室（独立桌面 App、独立海绵转发 Worker + 内置指引、角色唱腔一键克隆、翻唱/原创演唱、独立曲库与倍速播放条） |
