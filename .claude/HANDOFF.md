@@ -29,7 +29,7 @@
 不要每次全量读取所有文档，按当前任务触发读取对应章节即可：
 
 - **修改业务代码前** → 读取 [RULES.md](./RULES.md) 第二章（工程与验证规范：编辑审 diff、冲突处理、公共函数改签名全仓查调用方、推送前必跑构建）。
-- **同步上游更新时** → 读取 [UPSTREAM.md](./UPSTREAM.md)（标准 merge 流程、14 组定制权威定位表、隐蔽接线点与回归清单）。
+- **同步上游更新时** → 读取 [UPSTREAM.md](./UPSTREAM.md)（标准 merge 流程、18 组定制权威定位表、隐蔽接线点与回归清单）。
 - **构建、测试、部署或环境排错时** → 读取 [ENVIRONMENT.md](./ENVIRONMENT.md) 对应环境章节（Windows PowerShell / Git Bash / 历史 Termux 区分、OOM、worktree 三方对照、Vercel 流程）。
 - **修改具体自定义功能前** → 仅读取下表对应的模块文档或目标二级标题章节。
 - **默认不读取**：全部模块文档、[READING_ROOM.md](./READING_ROOM.md)（共读室 1～4 期历史专项详录，保持原样不动）；原单文件历史记录已完整留存在 Git 历史中（拆分前快照 `10da6d43`），无需在仓库内重复保存。
@@ -38,9 +38,9 @@
 
 ## 📍 当前状态与关键目录
 
-- **定制全貌**：共 **18 组现存自定义功能**（详单见 [UPSTREAM.md](./UPSTREAM.md#二自定义改动权威定位表2026-12-21-源码校准)）；最近一次上游同步至 `6f4d314b`（2026-12-20）。
-- **关键目录**：`apps/`（各 App 入口）、`components/chat/`（私聊气泡/输入/弹窗/搜索/彩色字/触感/生图/小红书/SVG 卡片）、`components/character/`（门牌分模块开关）、`features/readingRoom/`（共读室核心与视觉资源）、`features/characterCover/`（翻唱室核心、指引与唱腔配置）、`features/collaboration/`（协同工作与 SVG 预览/导出）、`utils/`（提示词开关/外部翻译/彩色字/SVG/搜索/生图/桌宠/记忆宫殿等逻辑）、`context/`（`OSContext`、`MusicContext`）、`api/` 与 `netlify/functions/`（服务端代理）、`worker/haimian-cover-worker.js`（翻唱室独立转发脚本）、`.claude/`（自定义交接文档与 `launch.json`）。
-- **平台额度状态（核实于 2026-12-21）**：`api/` 下实查共有 **12 个 `.ts` 文件**，已达 Vercel Hobby 免费版 12 函数上限；新增接口前须先核实当前套餐与文件数，优先复用现有端点。
+- **定制全貌**：共 **18 组现存自定义功能**（详单见 [UPSTREAM.md](./UPSTREAM.md#二自定义改动权威定位表2026-12-24-源码校准)）；最近一次上游同步至 `864e5173`（2026-12-24，已真机验收合入 `master`）。
+- **关键目录**：`apps/`（各 App 入口）、`components/chat/`（私聊气泡/输入/弹窗/搜索/彩色字/触感/生图/小红书/SVG 卡片）、`components/character/`（门牌分模块开关）、`features/readingRoom/`（共读室核心与视觉资源）、`features/characterCover/`（翻唱室核心、指引与唱腔配置）、`features/collaboration/`（协同工作与 SVG 预览/导出）、`utils/`（提示词开关/外部翻译/彩色字/SVG/搜索/生图/桌宠/记忆宫殿等逻辑）、`context/`（`OSContext`、`MusicContext`）、`api/` 与 `netlify/functions/`（服务端代理）、`worker/haimian-cover-worker.js`（翻唱室独立转发脚本）、`.claude/`（自定义交接文档；原上游 `.claude/launch.json` 已随上游取消跟踪）。
+- **平台额度状态（核实于 2026-12-24）**：`api/` 下实查共有 **12 个 `.ts` 文件**，已达 Vercel Hobby 免费版 12 函数上限；新增接口前须先核实当前套餐与文件数，优先复用现有端点。
 
 ---
 
@@ -62,7 +62,7 @@
 | 文档 / 章节 | 用途与读取时机 |
 |---|---|
 | [RULES.md](./RULES.md) | 永久铁律、代码修改与验证工程规范、条件性排错提醒、历史环境限制 |
-| [UPSTREAM.md](./UPSTREAM.md) | 上游同步流程、16 组定制源码定位关键词表、隐蔽接线点、兼容性与回归清单 |
+| [UPSTREAM.md](./UPSTREAM.md) | 上游同步流程、18 组定制源码定位关键词表、隐蔽接线点、兼容性与回归清单 |
 | [ENVIRONMENT.md](./ENVIRONMENT.md) | Windows PowerShell / Git Bash / 历史 Termux 差异、构建与 OOM、三方对照、Vercel 流程 |
 | [modules/rp-prompts-and-date.md](./modules/rp-prompts-and-date.md) | 角色扮演规范 7 开关与 6 项一键开关；见面模式「无」文风与陪伴空间开关 |
 | [modules/chat-enhancements.md](./modules/chat-enhancements.md) | 按 `##` 分节读取：`#一` 外部 API 三样式翻译、`#二` 行内彩色字、`#三` 顶栏聊天搜索、`#四` 颜文字专区、`#五` 触感空间、`#六` 小红书卡片读图、`#七` 聊天与协同 SVG 矢量图渲染 + HTML 双套提示词 |

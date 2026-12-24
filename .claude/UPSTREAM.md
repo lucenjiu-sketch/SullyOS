@@ -27,9 +27,9 @@
    - 核对本次上游是否修改了公共函数签名（例如 2026-11-24 `buildThinkingChainPrompt` 从 2 参变 3 参导致 `features/readingRoom/requestContext.ts` 非冲突但运行时 `TypeError`）。
    - 凡上游改过签名的公共函数，全仓搜索其所有调用方，重点覆盖 `features/readingRoom/` 与自定义 `utils/`。
 7. **装依赖、核对平台约束与验证**：
-   - 若 `pnpm-lock.yaml` 有变化，执行 `pnpm install --frozen-lockfile`。
+   - 若 `pnpm-lock.yaml` 有变化，执行 `pnpm install --frozen-lockfile`（Windows 若 `pnpm` 未直接入 PATH 可用 `corepack pnpm`）。
    - 核对 `api/` 文件数量（见下方平台状态）。
-   - 跑自定义核心单测 + 完整 `vite build`（确认出现 `Static cache: ...`）。
+   - 跑自定义核心单测 + `pnpm run typecheck`（能提前抓出非冲突自定义文件的类型/签名漂移）+ 完整 `vite build`（确认出现 `Static cache: ...`）。
    - 出现意外测试失败需判定归因时，按 [RULES.md #16](./RULES.md#16-需判断测试失败是否为回归时用-worktree-做三方对照原-15) 做三方对照。
 8. **推送分支与真机验收**：
    - 写全远端推送 `git push -u origin sync/upstream-YYYYMMDD`。
@@ -37,9 +37,9 @@
 
 ---
 
-## 二、自定义改动权威定位表（2026-12-21 源码校准）
+## 二、自定义改动权威定位表（2026-12-24 源码校准）
 
-> 说明：以下清单经 2026-12-21 全仓源码检索校准，覆盖全部 **18 组现存自定义功能**（最近一次上游同步至 `6f4d314b`，2026-12-20）。
+> 说明：以下清单经 2026-12-24 上游同步后源码校准，覆盖全部 **18 组现存自定义功能**（最近一次上游同步至 `864e5173`，2026-12-24）。
 
 ### 组合定位关键词（Bash / Git Bash 示例）
 
@@ -82,6 +82,8 @@ git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePat
 6. **`apps/DesktopPetApp.tsx`**：`buildFloatingPetOverlayUrl` 与「悬浮桌宠主题色」设置项；同时核对 `components/desktopPet/desktopPet.css` 变更未破坏 `.pet-at.peek` 贴边样式，且上游官方安卓桌宠（`hasAndroidPet()`）在网页与糯米机内自动隐藏、不与 `window.__SullyPetShellBridge` 冲突。
 7. **注意区分同名上游文件**：`utils/chatMessageSearch.ts` 与 `components/chat/VoiceFavoritesPortal.tsx` 是上游收藏搜索文件，**不是**自定义顶栏聊天搜索（自定义为 `utils/chatSearch.ts` + `components/chat/ChatSearchModal.tsx`）。
 8. **`apps/Chat.tsx` 与 `components/chat/ChatMessageRows.tsx`（2026-12-20 上游拆出）**：`ChatMessageRows` 需保留 `generatingImageMsgIds` / `onOpenGeneratedImage`（AI 生图弹窗与生成中状态），`apps/Chat.tsx` 的 `handleSendCallback` 需经 `draft.read()` 保留触感空间随文字发送，并保留跨窗口停止同步 `isReplyingAny`。
+9. **`utils/chatPreviewFixtures.ts`（2026-12-24 上游穷举校验）**：上游 `CHAT_TYPE_SAMPLES` 对 `MessageType` 做穷举约束，自定义消息类型 `'generated_image' | 'reading_card'` 需保留在 `Exclude<MessageType, ...>` 名单内，否则 `pnpm run typecheck` 会报错。
+10. **非冲突自定义文件与上游共享钩子联动**：`apps/CharacterCoverApp.tsx` 播放进度需走 `useMusicProgress()`（上游已把 `progress` 从 `useMusic()` 拆出）；`components/desktopPet/FloatingPetChatView.tsx` 藏边状态 `peek` 挂在单个 `Pet` 记录上（不再挂 `PetState` 顶层）；`components/realityBridge/PhoneStateAwarenessPanel.tsx` 使用通用 `components/os/Switch`（原 `AwarenessSwitch` 已由上游移除）。
 
 ### 已退出历史清单的旧改动点（同步时直接跟上游，勿再加回）
 
@@ -94,7 +96,7 @@ git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePat
 ## 三、平台约束、兼容性与回归验证清单
 
 ### 1. 平台与数据兼容核对
-- **Vercel Serverless Functions 上限（状态项，核实于 2026-12-21）**：`api/` 目录下实查为 **12 个 `.ts` 文件**（含自定义的 `api/imagegen/proxy.ts` 与 `api/novelai/generate.ts`），达到 Vercel Hobby 免费版 12 个函数上限。若上游在 `api/` 新增函数或后续要加接口，须先核实当前套餐额度与文件数，必要时复用现有端点。
+- **Vercel Serverless Functions 上限（状态项，核实于 2026-12-24）**：`api/` 目录下实查为 **12 个 `.ts` 文件**（含自定义的 `api/imagegen/proxy.ts` 与 `api/novelai/generate.ts`），达到 Vercel Hobby 免费版 12 个函数上限。若上游在 `api/` 新增函数或后续要加接口，须先核实当前套餐额度与文件数，必要时复用现有端点。
 - **角色卡剥离字段（`utils/characterCard.ts` → `CARD_STRIPPED_FIELDS`）**：7 个 `rp*` 开关字段 + `imageGenEnabled` + `roomPlateInjectionVisibility` + `htmlModePromptStyle` + `svgModeEnabled` + `svgModeCustomPrompt` 必须保留在剥离名单内。
 - **备份兼容性**：确认 `BACKUP_FORMAT_VERSION` 与共读室独立库 `SullyOS_ReadingRoom` 读写钩子未被冲掉；自定义本机偏好（颜文字 `sullyos_kaomoji_v1`、触感偏好 `sullyos_touch_space_prefs`、悬浮桌宠偏好 `sullyos_floating_pet_*`、翻唱室配置 `sullyos_character_cover_*`、安卓现实桥配置 `sullyos_android_reality_bridge_v1`）与独立曲库 `sully-character-cover` 保持不污染上游主备份清单。
 
@@ -118,7 +120,9 @@ pnpm vitest run \
   utils/readingRoomRequest.test.ts \
   utils/safeAreaApps.test.ts \
   utils/memoryPalace/roomPlateVisibility.test.ts \
-  utils/svgPrompt.test.ts
+  utils/svgPrompt.test.ts \
+  utils/characterCover.test.ts \
+  utils/androidRealityBridge.test.ts
 ```
 - **关于 `utils/rpPromptToggles.test.ts`**：历史记录中该文件的 `[[RECALL:` 断言因上游给回忆提示加了 `char.hideMonthlyRecallPrompt === false` 条件而多次失败（经 worktree 对照为旧账，当时约定不改）。当前实际结果请以实际运行为准；若遇失败，按三方对照确认是否为同一旧账。
 

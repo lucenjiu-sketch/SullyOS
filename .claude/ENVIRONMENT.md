@@ -22,10 +22,11 @@
 - **不支持 `&&` / `||`**：命令串联用 `;` 并检查 `$LASTEXITCODE` 或 `$?`；**严禁**把 `git checkout` 和 `git reset --hard` 用 `;` 写在同一行（[RULES.md #12](./RULES.md#12-git-checkout-不要与-git-reset---hard-串在同一行原-11)）。
 - **常用命令（PowerShell 5.1）**：
   ```powershell
-  # 安装依赖（如需 corepack）
+  # 安装依赖（若本机 pnpm 未直接入 PATH，改用 corepack pnpm）
   pnpm install --frozen-lockfile
 
-  # 定向单测
+  # 类型检查与定向单测
+  pnpm run typecheck
   pnpm vitest run utils/coloredText.test.ts
 
   # 构建（常规；若本机遇到 Node 堆内存不足再加 NODE_OPTIONS）
@@ -40,7 +41,7 @@
   Select-String -Path $iconFile -Pattern "as 图标名[,}]"
   ```
 - **无 POSIX 工具**：没有原生 `grep`/`sed`/`tail` 标志，文本检索用 `Select-String`，看日志尾部用 `Get-Content -Tail 40`，改文件一律用编辑器工具。
-- **本地开发端口配置**：`.claude/launch.json` 预置了 `pnpm run dev`（5173 / 5199 / 5211）。
+- **本地开发端口配置**：上游自 2026-12-24 同步起已取消版本库对 `.claude/launch.json` 的跟踪（加入 `.gitignore`），本地按需运行 `pnpm run dev` 即可。
 - **Git Worktree 场景**：若在隔离 worktree 中开发，根目录 `.git` 文件指向主仓库，未提交改动不会自动写回主仓库；切勿直接覆盖主仓库中其他未提交修改。
 
 ### 2. Git Bash（Windows）
