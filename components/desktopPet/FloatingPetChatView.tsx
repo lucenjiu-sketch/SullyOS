@@ -129,9 +129,9 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
     setLocalPos({
       x: clamp01(savedPetRecord.x),
       y: clamp01(savedPetRecord.y),
-      peek: Boolean(petState.peek),
+      peek: Boolean(savedPetRecord.peek),
     });
-  }, [savedPetRecord?.x, savedPetRecord?.y, petState?.peek, rawChar?.id]);
+  }, [savedPetRecord?.x, savedPetRecord?.y, savedPetRecord?.peek, rawChar?.id]);
 
   // 聊天记录与头顶轮播回复队列
   const [messages, setMessages] = useState<Message[]>([]);
@@ -467,8 +467,7 @@ export const FloatingPetChatView: React.FC<{ options: FloatingPetOverlayOptions 
       setLocalPos({ x: finalX, y: finalY, peek: shouldPeek });
       if (petState?.pets[charId]) {
         void changePets(s => {
-          if (s.pets[charId]) Object.assign(s.pets[charId], { x: finalX, y: finalY });
-          s.peek = shouldPeek;
+          if (s.pets[charId]) Object.assign(s.pets[charId], { x: finalX, y: finalY, peek: shouldPeek });
         }).catch(() => {
           // 忽略偶发写库竞争
         });

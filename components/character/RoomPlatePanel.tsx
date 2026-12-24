@@ -15,6 +15,7 @@ import {
     type RoomPlateInjectionVisibility,
 } from '../../utils/memoryPalace/roomPlateVisibility';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { FIELD_CLASS } from '../os/fieldStyles';
 import Switch from '../os/Switch';
 
 /**
@@ -249,11 +250,11 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName, visib
             {/* 顶部说明卡 */}
             <div className="relative overflow-hidden bg-gradient-to-br from-white via-primary/5 to-primary/5 p-5 rounded-3xl border border-primary/15 shadow-[0_10px_35px_-18px_rgba(15,23,42,0.18)]">
                 <Feather size={72} weight="duotone" className="absolute -right-3 -bottom-4 text-primary/15 rotate-12 pointer-events-none" />
-                <div className="text-[10px] text-primary/50 uppercase tracking-[0.25em] font-bold">Resident Knowledge</div>
+                <div className="text-[11px] text-primary-text uppercase tracking-[0.25em] font-bold">Resident Knowledge</div>
                 <p className="text-xs text-slate-500 mt-2 leading-relaxed relative z-10">
                     门牌是角色从相处中自己蒸馏出的常驻认知——事件盒封存、认知消化时自动整理，每轮对话都在场。
                 </p>
-                <p className="text-xs text-primary/65 mt-1.5 relative z-10">
+                <p className="text-xs text-primary-text mt-1.5 relative z-10">
                     {onChangeVisibility ? visibilitySummary : '蒸馏的条目可以在这里改写或删除。'}
                 </p>
             </div>
@@ -261,7 +262,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName, visib
             {notice && (
                 <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3">
                     <p className="flex-1 text-xs text-amber-700 leading-relaxed">{notice}</p>
-                    <button onClick={() => setNotice(null)} className="shrink-0 text-[11px] font-bold text-amber-500 px-2 py-0.5">知道了</button>
+                    <button onClick={() => setNotice(null)} className="shrink-0 text-[11px] font-bold text-amber-700 px-2 py-0.5">知道了</button>
                 </div>
             )}
 
@@ -269,7 +270,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName, visib
                 <div className="bg-gradient-to-b from-white to-primary/5 rounded-3xl p-5 border border-primary/15 shadow-[0_8px_30px_-16px_rgba(15,23,42,0.14)] space-y-3">
                     <div>
                         <h3 className="text-sm font-bold text-slate-700">发给模型的模块</h3>
-                        <p className="text-[11px] text-slate-400 mt-0.5">可提前设置哪些门牌参与每轮发送，门牌生成后立即按此处生效。</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">可提前设置哪些门牌参与每轮发送，门牌生成后立即按此处生效。</p>
                     </div>
                     <div className="space-y-2">
                         {PLATE_ROOMS.map(room => {
@@ -282,10 +283,10 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName, visib
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <div className="text-xs font-bold text-slate-700 truncate">{title}</div>
-                                        <div className="text-[10px] text-slate-400 truncate">{ROOM_HINT[room]}</div>
+                                        <div className="text-[11px] text-slate-500 truncate">{ROOM_HINT[room]}</div>
                                     </div>
                                     <div className="shrink-0 flex items-center gap-1.5">
-                                        <span className={`text-[10px] font-bold ${isVisible ? 'text-primary/70' : 'text-slate-400'}`}>
+                                        <span className={`text-[11px] font-bold ${isVisible ? 'text-primary-text' : 'text-slate-500'}`}>
                                             {isVisible ? '发给模型' : '已隐藏'}
                                         </span>
                                         <Switch
@@ -305,8 +306,8 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName, visib
             {totalEntries === 0 && (
                 <div className="text-center py-12 bg-gradient-to-b from-white to-primary/5 rounded-3xl border border-dashed border-primary/30">
                     <Sparkle size={28} weight="duotone" className="mx-auto text-primary/50 mb-3" />
-                    <p className="text-sm text-slate-400">门牌还是空的</p>
-                    <p className="text-xs text-slate-400 mt-2 max-w-xs mx-auto leading-relaxed">
+                    <p className="text-sm text-slate-500">门牌还是空的</p>
+                    <p className="text-xs text-slate-500 mt-2 max-w-xs mx-auto leading-relaxed">
                         继续相处：事件盒被压缩/封存、或触发一次认知消化后，角色会自己把沉淀下来的认知写上门牌。
                     </p>
                 </div>
@@ -331,13 +332,13 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName, visib
                                     <h3 className={`text-[15px] font-bold flex items-center gap-1.5 ${isVisible ? 'text-slate-700' : 'text-slate-500'}`}>
                                         <span className="truncate">{title}</span>
                                         {isVisible && <Sparkle size={11} weight="fill" className="shrink-0 text-primary/50" />}
-                                        <span className="shrink-0 text-[11px] font-bold text-primary/50">{entries.length}/{PLATE_ENTRY_CAPS[room]}</span>
+                                        <span className="shrink-0 text-[11px] font-bold text-primary-text">{entries.length}/{PLATE_ENTRY_CAPS[room]}</span>
                                     </h3>
-                                    <p className="text-[10px] text-slate-400 truncate">{ROOM_HINT[room]}</p>
+                                    <p className="text-xs text-slate-500 truncate">{ROOM_HINT[room]}</p>
                                 </div>
                                 {onChangeVisibility && (
                                     <div className="shrink-0 flex items-center gap-1.5">
-                                        <span className={`text-[10px] font-bold whitespace-nowrap ${isVisible ? 'text-primary/70' : 'text-slate-400'}`}>
+                                        <span className={`text-[11px] font-bold whitespace-nowrap ${isVisible ? 'text-primary-text' : 'text-slate-500'}`}>
                                             {isVisible ? '发给模型' : '已隐藏'}
                                         </span>
                                         <Switch
@@ -357,31 +358,31 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName, visib
                             )}
 
                             {entries.length === 0 ? (
-                                <p className="text-xs text-slate-300 italic mt-3 ml-1">暂无条目</p>
+                                <p className="text-xs text-slate-500 italic mt-3 ml-1">暂无条目</p>
                             ) : (
-                                <ul className={`space-y-2.5 mt-4 transition-opacity ${isVisible ? '' : 'opacity-65'}`}>
+                                <ul className={`mt-3 divide-y divide-slate-100 transition-opacity ${isVisible ? '' : 'opacity-65'}`}>
                                     {entries.map((e: PlateEntry) => (
-                                        <li key={e.id} className="bg-white/80 rounded-2xl border border-primary/15 shadow-sm">
+                                        <li key={e.id}>
                                             {editing?.room === room && editing.entryId === e.id ? (
                                                 /* 编辑态：羽毛笔 + 取消/保存 */
-                                                <div className="p-3">
+                                                <div className="py-3">
                                                     <textarea
                                                         value={editing.draft}
                                                         onChange={ev => setEditing({ ...editing, draft: ev.target.value })}
                                                         autoFocus
                                                         rows={2}
-                                                        className="w-full bg-white border-2 border-primary/30 rounded-xl px-3 py-2 text-sm text-slate-700 resize-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 focus:outline-none"
+                                                        className={`${FIELD_CLASS} resize-none`}
                                                     />
                                                     <div className="flex items-center justify-between mt-2">
                                                         <Feather size={16} weight="duotone" className="text-primary/50 ml-1" />
                                                         <div className="flex gap-2">
-                                                            <button onClick={() => setEditing(null)} className="text-xs font-bold text-slate-400 px-4 py-1.5 rounded-xl bg-primary/5 border border-primary/20">取消</button>
-                                                            <button onClick={commitEdit} className="text-xs font-bold text-white px-5 py-1.5 rounded-xl bg-gradient-to-r from-primary to-primary shadow-md shadow-primary/20">保存</button>
+                                                            <button onClick={() => setEditing(null)} className="text-xs font-bold text-slate-600 px-4 py-1.5 rounded-xl bg-slate-100">取消</button>
+                                                            <button onClick={commitEdit} className="text-xs font-bold text-on-primary px-5 py-1.5 rounded-xl bg-primary-fill hover:bg-primary-fill-focus">保存</button>
                                                         </div>
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <div className="flex items-start gap-2.5 p-3">
+                                                <div className="flex items-start gap-2.5 py-3">
                                                     {/* 条目图标（按 tag 匹配） */}
                                                     <div className="shrink-0 w-8 h-8 rounded-full bg-primary/5 border border-primary/15 flex items-center justify-center text-primary/70 mt-0.5">
                                                         {tagIcon(e.tag)}
@@ -394,19 +395,19 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName, visib
                                                         >
                                                             {e.text}
                                                         </p>
-                                                        <p className="text-[10px] text-primary/45 mt-1">
+                                                        <p className="text-[11px] text-slate-500 mt-1">
                                                             {fmtDate(e.firstLearnedAt)} · 得知{e.sourceCount > 1 ? ` · 印证 ${e.sourceCount} 次` : ''}
                                                         </p>
                                                     </div>
                                                     <div className="shrink-0 flex flex-col items-end gap-1.5">
                                                         {e.tag && (
-                                                            <span className="text-[10px] text-primary bg-primary/5 border border-primary/20 rounded-full px-2.5 py-0.5 whitespace-nowrap">
+                                                            <span className="text-[11px] text-primary-text bg-primary/5 border border-primary/20 rounded-full px-2.5 py-0.5 whitespace-nowrap">
                                                                 {e.tag}
                                                             </span>
                                                         )}
                                                         <button
                                                             onClick={() => setMenuEntryId(menuEntryId === e.id ? null : e.id)}
-                                                            className="text-primary/50 hover:text-primary p-0.5"
+                                                            className="text-primary-text p-0.5"
                                                             title="更多操作"
                                                         >
                                                             <DotsThree size={18} weight="bold" />
@@ -416,16 +417,16 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName, visib
                                             )}
                                             {/* … 展开的操作行 */}
                                             {menuEntryId === e.id && !(editing?.entryId === e.id) && (
-                                                <div className="flex justify-end gap-2 px-3 pb-3 -mt-1 animate-fade-in">
+                                                <div className="flex justify-end gap-2 pb-3 -mt-1 animate-fade-in">
                                                     <button
                                                         onClick={() => { setMenuEntryId(null); setEditing({ room, entryId: e.id, draft: e.text }); }}
-                                                        className="flex items-center gap-1 text-[11px] font-bold text-primary bg-primary/5 border border-primary/20 rounded-xl px-3 py-1.5"
+                                                        className="flex items-center gap-1 text-[11px] font-bold text-primary-text bg-primary/5 border border-primary/20 rounded-xl px-3 py-1.5"
                                                     >
                                                         <PencilSimple size={12} weight="bold" /> 改写
                                                     </button>
                                                     <button
                                                         onClick={() => void removeEntry(room, e)}
-                                                        className="flex items-center gap-1 text-[11px] font-bold text-rose-400 bg-rose-50 border border-rose-100 rounded-xl px-3 py-1.5"
+                                                        className="flex items-center gap-1 text-[11px] font-bold text-red-700 bg-red-50 border border-red-100 rounded-xl px-3 py-1.5"
                                                     >
                                                         <Trash size={12} weight="bold" /> 删除
                                                     </button>

@@ -17,7 +17,7 @@ import {
 } from '@phosphor-icons/react';
 import BackButton from '../components/os/BackButton';
 import TokenImg from '../components/os/TokenImg';
-import { useMusic, musicApi } from '../context/MusicContext';
+import { useMusic, useMusicProgress, musicApi } from '../context/MusicContext';
 import { useOS } from '../context/OSContext';
 import { AppID } from '../types';
 import { DB } from '../utils/db';
@@ -126,7 +126,8 @@ const SECTION_CHIPS = ['[verse]', '[chorus]', '[bridge]', '[outro]'] as const;
 
 const CharacterCoverApp: React.FC = () => {
   const { closeApp, openApp, setActiveCharacterId, characters, activeCharacterId, apiConfig, songs, addToast } = useOS();
-  const { cfg: musicCfg, current: playingSong, playing, progress, duration, playSong, togglePlay, seek, playbackRate, setPlaybackRate } = useMusic();
+  const { cfg: musicCfg, current: playingSong, playing, duration, playSong, togglePlay, seek, playbackRate, setPlaybackRate } = useMusic();
+  const { progress } = useMusicProgress();
 
   // 基础状态
   const [tab, setTab] = useState<Tab>('cover');

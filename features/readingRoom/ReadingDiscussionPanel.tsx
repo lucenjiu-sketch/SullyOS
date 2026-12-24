@@ -172,7 +172,7 @@ const MarkdownView: React.FC<{ content: string }> = ({ content }) => (
       const key = `${block.type}-${index}`;
       if (block.type === 'blank') return <div key={key} className="h-2" aria-hidden />;
       if (block.type === 'divider') return <hr key={key} className="my-2.5 border-current/15" />;
-      if (block.type === 'code') {
+      if (block.type === 'code' || block.type === 'svg') {
         return (
           <pre key={key} className="my-1.5 max-w-full overflow-x-auto rounded-lg bg-black/7 px-2 py-1.5 font-mono text-[11px] leading-5">
             <code>{block.text}</code>

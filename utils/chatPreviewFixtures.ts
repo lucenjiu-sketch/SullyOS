@@ -36,8 +36,8 @@ export const CHAT_TYPE_SAMPLES = {
  life_card:msg(27,'life_card','今天走了很远',{module:'exercise',summary:'散步 30 分钟',dateStr:'2026-09-26',reviewStatus:'active'}),
  group_topic_card:msg(28,'group_topic_card','群聊回忆',{groupTopicBox:{title:'周末野餐',summary:'大家约好了带上各自拿手的食物。',groupName:'朋友们',messageCount:12}}),
  friend_feed_card:msg(29,'friend_feed_card','[好友圈记录] 你评论：那我带杯子过来。',{source:'friend_feed',friendFeedComment:{postId:'preview-coffee',commentId:'preview-comment',postAuthor:'小雨',postExcerpt:'今天终于把咖啡机研究明白了。先声明：上次的焦味不算。',comment:'那我带杯子过来。焦味的那杯先留给你。'}},'system'),
-// 秘密小纸条不在气泡里渲染，Sully-11 卡片只给内置客服角色用，装扮预览都用不到。
-} satisfies Record<Exclude<MessageType, 'secret_note' | 'sully_help_card'>, Message>;
+// 秘密小纸条不在气泡里渲染，Sully-11 卡片只给内置客服角色用，装扮预览都用不到；AI 生图与共读纪念卡为自定义消息类型。
+} satisfies Record<Exclude<MessageType, 'secret_note' | 'sully_help_card' | 'generated_image' | 'reading_card'>, Message>;
 
 export interface ChatPreviewScene {id:string;label:string;messages:Message[];expanded?:boolean;voiceLoading?:boolean;voicePlaying?:boolean}
 const scene=(id:string,label:string,messages:Message[],extra:Partial<ChatPreviewScene>={}):ChatPreviewScene=>({id,label,messages,...extra});
@@ -63,6 +63,7 @@ export const CHAT_PREVIEW_SCENES:ChatPreviewScene[] = [
  scene('whiteday','白色情人节',[score(152,'whiteday_card',{charName:'示例角色',score:8,total:10,passed:true,finalDialogue:'这份巧克力送给你。'})]),
  scene('like520','520 卡片',[score(153,'like520_card',{title:'喜欢你的每一天',charName:'示例角色',timestamp:base.timestamp,message:'想和你一起看好多次日落。'})]),
  scene('qixi','七夕卡片',[score(154,'qixi_event_card',{title:'星月梦境',charName:'示例角色',userName:'我',summary:'一起走过星光搭成的桥。',timestamp:base.timestamp})]),
+ scene('christmas','圣诞卡片',[score(158,'christmas_event_card',{title:'雪夜有回音',charName:'示例角色',userName:'我',userPrayerText:'今年也辛苦了',charFrostWord:'听见了',echoLines:['雪还在下，两盏灯都亮着。'],keepsakeLabels:['温在窗边的热饮','旧折页'],summary:'平安夜并排点亮两盏烛火，在结霜的窗上留下了回音。',timestamp:base.timestamp})]),
  scene('lifesim','都市人生结算',[{...score(155,'lifesim_reset_card',{title:'城市小结',summary:'又在这座城市里留下了一些回忆。',userName:'我',charName:'示例角色',participantNames:['示例角色'],mainPlotCount:3,turnCount:12}),role:'system'}]),
  scene('diary','日记卡片',[{...score(156,'diary_card',{date:'2026-09-26',userText:'今天一起散步。',charText:'记得你说路边的花很好看。',charName:'示例角色'}),role:'system'}]),
  scene('call','通话回忆',[msg(157,'system','一次愉快的通话',{source:'call-end-popup',durationSec:120,turnCount:6,keepsakeLine:'分享了今天发生的小事。'},'system')]),

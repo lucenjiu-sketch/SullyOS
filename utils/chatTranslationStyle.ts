@@ -1,4 +1,5 @@
 import { isSavedFontId } from './fontLibrary';
+import { storageKeys } from './storageKeyList';
 /**
  * `bubble` / `subtitle` 由角色自己输出双语（提示词注入 `<翻译>` 标签，译文混在正文里）。
  * `external` / `external_bubble` / `external_collapsed` 走外部 API 整轮翻译：
@@ -74,8 +75,7 @@ export function saveSubtitleSettings(charId: string, value: ChatSubtitleSettings
 }
 export function exportSubtitleSettings(): Record<string, ChatSubtitleSettings> {
     const result: Record<string, ChatSubtitleSettings> = Object.create(null);
-    for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
+    for (const key of storageKeys(localStorage)) {
         if (key?.startsWith(SUBTITLE_KEY_PREFIX) && key.length > SUBTITLE_KEY_PREFIX.length) {
             const id = key.slice(SUBTITLE_KEY_PREFIX.length);
             result[id] = readSubtitleSettings(id);

@@ -1,15 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30546,
-  "versionName": "3.5.46",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.46/SullyOS-Android-v3.5.46.apk",
-  "sha256": "b2c6c299c409ff3e3c8af756570c7f0f788217fdffda5b9f85299a67524f0e5c",
-  "sizeBytes": 119847906,
-  "publishedAt": "2026-12-19T19:02:02Z",
+  "versionCode": 30549,
+  "versionName": "3.5.49",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.49/SullyOS-Android-v3.5.49.apk",
+  "sha256": "44805d2fd3265cb13dec6a4041582febc8e877e413e9865b8579d0f5f79268e1",
+  "sizeBytes": 135847222,
+  "publishedAt": "2026-12-24T02:02:12Z",
   "releaseNotes": [
-    "造型室新增「添加素材」。可下载当前素体模板，按部位导入单张图片，也能一次添加整套发型或衣服。整套和单件都可试穿。",
-    "点「分享素材包」可发送单个 JSON 文件。收到文件后，点「导入素材包」即可使用。调整了内置款式和青竹羽织配色。",
-    "修复部分设备上聊天和白框预览里的麦克风图标过大。银晕的麦克风向表情靠近 4px，点击区域不变，单行和多行文字气泡间距统一。",
-    "金丝雀通道的「视频理解」跟随主题配色，API 调用记录较少时列表自动收紧，减少即时对话与后台同步的传输量。"
+    "特别时光上线圣诞夜《第五分钟》活动，新增四轨圣诞配乐、雾窗手写签名、静态票根卡与 12 月 24–25 日首登弹窗。",
+    "随行桌宠补齐私聊等待与新回复互动、连戳炸毛、打盹点醒、打工/学习敲电脑、投喂后开心蹦跳及同伴相遇打招呼，并同步安卓系统桌面悬浮窗的单人互动与扩展台词。",
+    "补齐虚构剧场分支归档与独立向量归档修复、彼方读书卡与家园造型体验，优化本机存储诊断与断线重试。"
   ]
 }

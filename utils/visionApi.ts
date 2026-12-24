@@ -158,6 +158,9 @@ export async function describeImageWithVisionApi(
   }
 }
 
+// 描述写回只是缓存：没存上本轮照样用，下一轮再识别一次，不能让整轮聊天失败。
+const cacheWriteFailed = (error: unknown) => console.warn('[vision] 识图描述写回失败，下一轮会重新识别', error);
+
 /**
  * 为聊天历史里的图片补齐识图描述。
  *
@@ -207,7 +210,7 @@ export async function materializeVisionDescriptions(
       }
       if(!descriptions.length){prepared.push(message);continue;}
       const metadata={...message.metadata,visionDescription:descriptions.join('\n'),visionRecognizedAt:Date.now(),visionModel:config.model.trim()};
-      await DB.updateMessageMetadata(message.id,prev=>({...prev,...metadata}));prepared.push({...message,metadata});continue;
+      await DB.updateMessageMetadata(message.id,prev=>({...prev,...metadata})).catch(cacheWriteFailed);prepared.push({...message,metadata});continue;
     }
     if (message.type === 'xhs_card') {
       const refs = getXhsCardImageRefs(message.metadata?.xhsNote);
@@ -256,7 +259,7 @@ export async function materializeVisionDescriptions(
       visionModel: config.model.trim(),
     };
     // 先写回 DB 再调用主模型：下一轮与刷新页面后都会直接命中，不重复扣识图额度。
-    await DB.updateMessageMetadata(message.id, prev => ({ ...(prev || {}), ...metadata }));
+    await DB.updateMessageMetadata(message.id, prev => ({ ...(prev || {}), ...metadata })).catch(cacheWriteFailed);
     prepared.push({ ...message, metadata });
   }
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import AwarenessSwitch from '../settings/AwarenessSwitch';
+import Switch from '../os/Switch';
 import {
   ANDROID_REALITY_BRIDGE_CHANGED_EVENT,
   formatDeviceSnapshotSummary,
@@ -56,11 +56,11 @@ const PhoneStateAwarenessPanel: React.FC = () => {
             让角色在私聊时知道你的真实电量、是否在充电与网络类型（WiFi / 流量）
           </div>
         </div>
-        <AwarenessSwitch
+        <Switch
           aria-label="开启手机状态感知"
           checked={cfg.perceptionEnabled}
           disabled={!bridgeReady}
-          onChange={(e) => handleToggle(e.target.checked)}
+          onChange={handleToggle}
         />
       </div>
 

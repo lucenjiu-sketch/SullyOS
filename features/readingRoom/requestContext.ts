@@ -258,7 +258,7 @@ export const buildReadingRoomRequest = async ({
   ].filter(message => !!String(message.content).trim());
 
   return ContextBuilder.buildCharacterRequest(
-    { char: recallChar, user, instructions, includeDetailedMemories: true },
+    { char: recallChar, user, instructions, includeDetailedMemories: true, scene: undefined },
     turns,
   );
 };
