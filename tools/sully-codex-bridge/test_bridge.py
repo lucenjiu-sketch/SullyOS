@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 from aiohttp.test_utils import TestClient, TestServer
-from bridge import application, adapt, ORIGIN
+from bridge import application, adapt, ORIGIN, UsageStats
 from codex_session import Session, Failure, failure, desktop_codex, ChatOptions, Summary
 
 
@@ -19,7 +19,10 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             yield self
         self.finished = asyncio.Event()
         self.options = ChatOptions()
-        self.client = TestClient(TestServer(application("test", lambda s: None, session,
+        self.lines = []
+        self.totals = []
+        self.client = TestClient(TestServer(application("test", self.lines.append, session,
+                                                         stats=UsageStats(self.totals.append),
                                                          options=lambda: self.options),
                                             handler_cancellation=True))
         await self.client.start_server()
@@ -37,6 +40,10 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             if model == "offline":
                 raise OSError()
             yield "半句"
+            if model in ("cold", "warm"):
+                yield dict(prompt_tokens=100 if model == "cold" else 300, completion_tokens=20,
+                           prompt_tokens_details={"cached_tokens": 0 if model == "cold" else 240},
+                           completion_tokens_details={"reasoning_tokens": 10})
             if model == "cancel":
                 await asyncio.sleep(15)
             if model == "partial":
@@ -77,6 +84,29 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(msg["content"], "半句")
             self.assertEqual(msg.get("reasoning_content"), "测试摘要" if enabled else None)
 
+    async def test_usage_both_transports(self):
+        await (await self.chat("cold")).read()
+        self.assertIn("0.00%", self.lines[-1])
+        response = await self.client.post("/v1/chat/completions", headers=self.headers,
+            json=dict(model="warm", messages=[dict(role="user", content="hi")]))
+        self.assertEqual((await response.json())["usage"]["prompt_tokens"], 300)
+        self.assertIn("80.00%", self.lines[-1])
+        self.assertIn("440 Token", self.totals[-1])
+        self.assertIn("60.00%", self.totals[-1])
+        await (await self.chat("timeout")).read()
+        self.assertEqual(len(self.totals), 2)
+        await (await self.chat("no-usage")).read()
+        self.assertIn("缺用量 1 次", self.totals[-1])
+
+    def test_missing_cache(self):
+        stats = UsageStats(self.totals.append)
+        line = stats.record(dict(prompt_tokens=90, completion_tokens=1))
+        self.assertIn("未返回", line)
+        self.assertIn("数据不全", self.totals[-1])
+        self.assertIn("91 Token", self.totals[-1])
+        self.assertIn("—", UsageStats().record(dict(prompt_tokens=0, completion_tokens=1,
+                                                     prompt_tokens_details={"cached_tokens": 0})))
+
     async def test_summary_protocol(self):
         def event(method, **params):
             return dict(method=method, params=params)
@@ -92,12 +122,15 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                 event("item/completed", item={"id":"r", "type":"reasoning",
                                              "summary":["第一段","第二段"], "content":["ignored"]}),
                 event("item/agentMessage/delta", delta="正文"),
+                event("thread/tokenUsage/updated", tokenUsage={"last":dict(
+                    inputTokens=10, outputTokens=1, totalTokens=11)}),
                 event("turn/completed", turn={"id":"t","status":"completed"})])
             options = ChatOptions("high" if enabled else None, enabled)
             events = [v async for v in rpc.generate("test", [], options=options)]
             self.assertEqual("".join(v.text for v in events if isinstance(v, Summary)),
                              "第一段\n\n第二段" if enabled else "")
             self.assertEqual([v for v in events if isinstance(v, str)], ["正文"])
+            self.assertEqual(events[-1]["prompt_tokens_details"], {})
             params = rpc.call.call_args.kwargs
             self.assertEqual(params["summary"], "detailed" if enabled else "none")
             self.assertEqual(params.get("effort"), options.effort)

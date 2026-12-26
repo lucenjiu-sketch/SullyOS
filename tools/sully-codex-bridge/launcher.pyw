@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from aiohttp import web
-from bridge import application
+from bridge import application, UsageStats
 from codex_session import ChatOptions, connect, Failure
 from pairing import PairingError, pairing_key
 import remote
@@ -62,8 +62,12 @@ async def main():
         button = ttk.Button(panel, text=title, state="disabled", command=lambda v=value: copy(v()))
         button.grid(row=2, column=i, sticky="ew", pady=12)
         buttons.append(button)
-    ttk.Label(panel, textvariable=detail, width=54, wraplength=380).grid(
-        row=3, columnspan=2, sticky="w", pady=6)
+    metrics = ttk.Frame(panel)
+    metrics.grid(row=3, columnspan=2, sticky="w", pady=6)
+    totals = tk.StringVar(value="本次启动暂无用量")
+    stats = UsageStats(totals.set)
+    ttk.Label(metrics, textvariable=detail, width=54, wraplength=380).pack(anchor="w")
+    ttk.Label(metrics, textvariable=totals, wraplength=380).pack(anchor="w", pady=(4, 0))
     ttk.Label(panel, textvariable=identity, wraplength=380).grid(row=4, columnspan=2, sticky="w")
     hint = tk.StringVar(value="同一 Wi-Fi 用局域网，外出用 Tailscale。")
     ttk.Label(panel, textvariable=hint, wraplength=380).grid(row=5, columnspan=2, pady=6)
@@ -124,7 +128,7 @@ async def main():
     toggle.grid(row=1, columnspan=2, sticky="w", pady=(10, 4))
     ttk.Label(settings, text="模型返回摘要后，可在角色的「显示心象」中查看。",
               wraplength=340).grid(row=2, columnspan=2, sticky="w")
-    runner = web.AppRunner(application(key, detail.set, options=options), access_log=None,
+    runner = web.AppRunner(application(key, detail.set, stats=stats, options=options), access_log=None,
                            handler_cancellation=True, shutdown_timeout=1)
 
     async def toggle_lan():
@@ -145,7 +149,7 @@ async def main():
             interface = await asyncio.to_thread(detect)
             ctx, fingerprint, _ = paired_certificate(interface.ip)
             token = pairing_key()
-            candidate = web.AppRunner(application(lambda: lan_key, detail.set, interface=interface, options=options),
+            candidate = web.AppRunner(application(lambda: lan_key, detail.set, stats=stats, interface=interface, options=options),
                                       access_log=None, handler_cancellation=True, shutdown_timeout=1)
             await candidate.setup()
             await web.TCPSite(candidate, str(interface.ip), 8765, ssl_context=ctx).start()
@@ -187,7 +191,7 @@ async def main():
         try:
             name, login = remote.identity(await remote.query("status"))
             token = pairing_key()
-            relay = web.AppRunner(application(lambda: lan_key, detail.set, options=options,
+            relay = web.AppRunner(application(lambda: lan_key, detail.set, stats=stats, options=options,
                                               remote_login=login), access_log=None,
                                   handler_cancellation=True, shutdown_timeout=1)
             await relay.setup()

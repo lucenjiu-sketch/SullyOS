@@ -67,8 +67,49 @@ def adapt(body):
     return [dict(type="text", text=prompt), *images], schema
 
 
+def cache_rate(cached, inputs):
+    if cached is None:
+        return "未返回"
+    if not inputs:
+        return "—"
+    return f"{cached:,}（{cached / inputs:.2%}）"
+
+
+class UsageStats:
+    """One launcher lifetime, shared by all listeners on the same event loop."""
+    def __init__(self, show=None):
+        self.show = show
+        self.count = self.inputs = self.outputs = self.cached = 0
+        self.missing_usage = self.missing_cache = 0
+
+    def record(self, usage):
+        inputs = usage.get("prompt_tokens")
+        outputs = usage.get("completion_tokens")
+        cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+        if any(type(x) is not int or x < 0 for x in (inputs, outputs)):
+            self.missing_usage += 1
+            line = "本轮未返回用量"
+        else:
+            self.count += 1
+            self.inputs += inputs
+            self.outputs += outputs
+            if type(cached) is int and 0 <= cached <= inputs:
+                self.cached += cached
+            else:
+                cached = None
+                self.missing_cache += 1
+            line = f"输入 {inputs:,}   输出 {outputs:,}   缓存 {cache_rate(cached, inputs)}"
+        if self.show:
+            rate = cache_rate(self.cached, self.inputs) if not self.missing_cache else "数据不全"
+            missing = f"   缺用量 {self.missing_usage} 次" if self.missing_usage else ""
+            self.show(f"本次启动已统计 {self.count} 次 · {self.inputs + self.outputs:,} Token{missing}\n"
+                      f"输入 {self.inputs:,}   输出 {self.outputs:,}   缓存 {rate}")
+        return line
+
+
 def application(key, status=print, session=connect, *, interface=None, options=ChatOptions,
-                remote_login=None):
+                remote_login=None, stats=None):
+    stats = stats if stats is not None else UsageStats()
     slots = asyncio.Semaphore(2)
     headers = {"Access-Control-Allow-Origin": ORIGIN, "Vary": "Origin",
                "Access-Control-Allow-Headers": "Authorization, Content-Type",
@@ -157,12 +198,12 @@ def application(key, status=print, session=connect, *, interface=None, options=C
                                 dict(index=0, delta=delta, finish_reason=None)]))
                         elif "content" in delta:
                             output.append(event)
+                usage_line = stats.record(usage)
                 summary = "".join(reasoning).strip()
                 label = "摘要已发送" if summary else ("本轮未返回摘要" if settings.summary else "摘要已关")
                 effort = settings.effort or getattr(rpc, "thread_effort", None) or "默认"
                 status(f"{model}   首字 {first:.1f}s   总计 {time.monotonic()-started:.1f}s\n"
-                       f"输入 {usage.get('prompt_tokens','—')}   缓存 {usage.get('prompt_tokens_details',{}).get('cached_tokens','—')}"
-                       f"   输出 {usage.get('completion_tokens','—')}\n"
+                       f"{usage_line}\n"
                        f"思考 {effort}   推理用量 {usage.get('completion_tokens_details',{}).get('reasoning_tokens','—')}   {label}")
                 if stream is None:
                     content = "".join(output)

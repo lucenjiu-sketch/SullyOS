@@ -168,7 +168,8 @@ class Session:
                     if usage:
                         yield dict(prompt_tokens=usage["inputTokens"], completion_tokens=usage["outputTokens"],
                                    total_tokens=usage["totalTokens"],
-                                   prompt_tokens_details={"cached_tokens": usage.get("cachedInputTokens", 0)},
+                                   prompt_tokens_details=({"cached_tokens": usage["cachedInputTokens"]}
+                                                          if usage.get("cachedInputTokens") is not None else {}),
                                    completion_tokens_details={"reasoning_tokens": usage.get("reasoningOutputTokens", 0)})
                     return
         finally:
