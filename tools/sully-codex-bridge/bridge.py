@@ -108,7 +108,8 @@ class UsageStats:
 
 
 def application(key, status=print, session=connect, *, interface=None, options=ChatOptions,
-                remote_login=None, stats=None):
+                remote_login=None, stats=None, probe=None):
+    source = object()
     stats = stats if stats is not None else UsageStats()
     slots = asyncio.Semaphore(2)
     headers = {"Access-Control-Allow-Origin": ORIGIN, "Vary": "Origin",
@@ -172,6 +173,9 @@ def application(key, status=print, session=connect, *, interface=None, options=C
                 output = []
                 reasoning = []
                 settings = options()
+                if probe is not None:
+                    fmt = (body.get("response_format") or {}).get("type", "text")
+                    probe.observe(source, inputs, model, schema, settings, fmt)
                 usage = {}
                 started = time.monotonic()
                 first = None

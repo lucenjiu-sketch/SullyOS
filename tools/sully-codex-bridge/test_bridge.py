@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 
 from aiohttp.test_utils import TestClient, TestServer
+from context_probe import ContextProbe
 from bridge import application, adapt, ORIGIN, UsageStats
 from codex_session import Session, Failure, failure, desktop_codex, ChatOptions, Summary
 
@@ -21,8 +22,10 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         self.options = ChatOptions()
         self.lines = []
         self.totals = []
+        self.reports = []
+        self.probe = ContextProbe(self.reports.append)
         self.client = TestClient(TestServer(application("test", self.lines.append, session,
-                                                         stats=UsageStats(self.totals.append),
+                                                         stats=UsageStats(self.totals.append), probe=self.probe,
                                                          options=lambda: self.options),
                                             handler_cancellation=True))
         await self.client.start_server()
@@ -83,6 +86,18 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             msg = (await response.json())["choices"][0]["message"]
             self.assertEqual(msg["content"], "半句")
             self.assertEqual(msg.get("reasoning_content"), "测试摘要" if enabled else None)
+
+    async def test_probe_transport(self):
+        await (await self.chat("warm")).read()
+        self.assertFalse(self.reports)
+        self.probe.enable(True)
+        await (await self.chat("warm")).read()
+        self.assertIn("等待", self.reports[-1])
+        response = await self.client.post("/v1/chat/completions", headers=self.headers,
+            json=dict(model="warm", messages=[dict(role="user", content="你好")]))
+        self.assertEqual((await response.json())["choices"][0]["message"]["content"], "半句")
+        self.assertIn("全文相同", self.reports[-1])
+        self.assertNotIn("你好", repr(self.reports))
 
     async def test_usage_both_transports(self):
         await (await self.chat("cold")).read()
