@@ -1,0 +1,174 @@
+"""Small OpenAI-compatible adapter for SullyOS foreground chat."""
+import asyncio
+import base64
+import json
+import secrets
+import time
+from contextlib import aclosing
+
+from aiohttp import web
+from codex_session import connect, Failure
+
+ORIGIN = "https://sully-os-psi-virid.vercel.app"
+
+
+def adapt(body):
+    if not isinstance(body, dict) or not isinstance(body.get("model"), str):
+        raise Failure("需要指定模型", 400)
+    if body.get("tools") or body.get("functions"):
+        raise Failure("tools are not supported，请关闭原生工具", 400)
+    rows = body.get("messages")
+    if not isinstance(rows, list) or not rows or body.get("n", 1) != 1:
+        raise Failure("需要一组非空聊天消息", 400)
+    images = []
+    messages = []
+    for row in rows:
+        if not isinstance(row, dict) or row.get("role") not in ("system", "developer", "user", "assistant"):
+            raise Failure("不支持此消息类型", 400)
+        parts = row.get("content")
+        if isinstance(parts, str):
+            parts = [{"type": "text", "text": parts}]
+        if not isinstance(parts, list):
+            raise Failure("消息内容无效", 400)
+        content = []
+        for part in parts:
+            if not isinstance(part, dict):
+                raise Failure("消息片段无效", 400)
+            if part.get("type") == "text" and isinstance(part.get("text"), str):
+                content.append(part["text"])
+            elif part.get("type") == "image_url":
+                image = part.get("image_url")
+                url = image.get("url") if isinstance(image, dict) else image
+                if not isinstance(url, str) or not url.startswith(
+                        ("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")):
+                    raise Failure("仅支持消息内嵌图片，不读取外部链接或本地文件", 400)
+                try:
+                    if not base64.b64decode(url.split(",", 1)[1], validate=True):
+                        raise ValueError()
+                except ValueError:
+                    raise Failure("图片数据无效", 400)
+                images.append(dict(type="image", url=url))
+                content.append(f"[图片{len(images)}]")
+            else:
+                raise Failure("不支持该消息片段", 400)
+        messages.append(dict(role=row["role"], content="".join(content)))
+    fmt = body.get("response_format") or {"type": "text"}
+    if not isinstance(fmt, dict) or fmt.get("type") not in ("text", "json_object", "json_schema"):
+        raise Failure("不支持该回复格式", 400)
+    schema = None
+    if fmt["type"] == "json_schema":
+        desc = fmt.get("json_schema")
+        schema = desc.get("schema") if isinstance(desc, dict) else None
+        if not isinstance(schema, dict):
+            raise Failure("无效的 JSON Schema", 400)
+    if fmt["type"] == "json_object":
+        messages.append(dict(role="system", content="只返回一个有效的 JSON 对象。"))
+    prompt = json.dumps(messages, ensure_ascii=False, separators=(",", ":"))
+    return [dict(type="text", text=prompt), *images], schema
+
+
+def application(key, status=print, session=connect, *, interface=None):
+    slots = asyncio.Semaphore(2)
+    headers = {"Access-Control-Allow-Origin": ORIGIN, "Vary": "Origin",
+               "Access-Control-Allow-Headers": "Authorization, Content-Type",
+               "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+               "Cache-Control": "no-store"}
+
+    @web.middleware
+    async def protect(request, handler):
+        if interface is not None:
+            from lan import allowed
+            if not request.secure or not allowed(request.remote, interface):
+                raise web.HTTPForbidden()
+        if request.headers.get("Origin", ORIGIN) != ORIGIN:
+            raise web.HTTPForbidden()
+        if request.method == "OPTIONS":
+            extra = {}
+            if interface is not None and request.headers.get("Origin") == ORIGIN:
+                extra["Access-Control-Allow-Private-Network"] = "true"
+            return web.Response(status=204, headers={**headers, **extra})
+        if not secrets.compare_digest(request.headers.get("Authorization", "").encode(),
+                                      ("Bearer " + key).encode()):
+            return error(Failure("连接密钥无效", 401))
+        if slots.locked():
+            return error(Failure("连接器忙，请稍后重试", 429))
+        async with slots:
+            return await handler(request)
+
+    def error(exc):
+        return web.json_response({"error": {"message": str(exc), "status": exc.status}},
+                                 status=exc.status, headers=headers)
+
+    async def handle(request):
+        stream = None
+        async def emit(packet):
+            data = json.dumps(packet, ensure_ascii=False)
+            await stream.write(f"data: {data}\n\n".encode())
+
+        try:
+            async with asyncio.timeout(180):
+                if request.method == "GET":
+                    async with session() as rpc:
+                        models = await rpc.models()
+                        return web.json_response({"object": "list", "data": [
+                            {"id": m, "object": "model", "owned_by": "openai"} for m in models
+                        ]}, headers=headers)
+                try:
+                    body = await request.json()
+                except ValueError:
+                    raise Failure("请求 JSON 无效", 400)
+                inputs, schema = adapt(body)
+                model = body["model"]
+                meta = dict(id="chatcmpl-" + secrets.token_hex(10), created=int(time.time()), model=model)
+                output = []
+                usage = {}
+                started = time.monotonic()
+                first = None
+                async with session() as rpc, aclosing(rpc.generate(model, inputs, schema)) as events:
+                    async for event in events:
+                        if isinstance(event, dict):
+                            usage = event
+                            continue
+                        if first is None:
+                            first = time.monotonic() - started
+                        if body.get("stream") is True:
+                            if stream is None:
+                                stream = web.StreamResponse(headers={**headers, "Content-Type": "text/event-stream"})
+                                await stream.prepare(request)
+                            await emit(dict(meta, object="chat.completion.chunk", choices=[
+                                dict(index=0, delta={"content": event}, finish_reason=None)]))
+                        else:
+                            output.append(event)
+                status(f"{model}   首字 {first:.1f}s   总计 {time.monotonic()-started:.1f}s\n"
+                       f"输入 {usage.get('prompt_tokens','—')}   缓存 {usage.get('prompt_tokens_details',{}).get('cached_tokens','—')}"
+                       f"   输出 {usage.get('completion_tokens','—')}")
+                if stream is None:
+                    content = "".join(output)
+                    if (body.get("response_format") or {}).get("type") == "json_object":
+                        if not isinstance(json.loads(content), dict):
+                            raise Failure("回复不是有效的 JSON 对象")
+                    return web.json_response(dict(meta, object="chat.completion", usage=usage, choices=[
+                        dict(index=0, message=dict(role="assistant", content=content), finish_reason="stop")]),
+                        headers=headers)
+                await emit(dict(meta, object="chat.completion.chunk", usage=usage, choices=[
+                    dict(index=0, delta={}, finish_reason="stop")]))
+                await stream.write(b"data: [DONE]\n\n")
+                return stream
+        except TimeoutError:
+            exc = Failure("等待 Codex 回复超时", 504)
+        except Failure as problem:
+            exc = problem
+        except web.HTTPRequestEntityTooLarge:
+            exc = Failure("请求超过 12 MiB", 413)
+        except Exception:
+            exc = Failure("连接中断或上游响应格式异常")
+        status(str(exc))
+        if stream is None:
+            return error(exc)
+        await emit({"error": {"message": str(exc), "status": exc.status}})
+        return stream
+
+    app = web.Application(middlewares=[protect], client_max_size=12 * 1024 * 1024)
+    app.router.add_get("/v1/models", handle, allow_head=False)
+    app.router.add_post("/v1/chat/completions", handle)
+    return app

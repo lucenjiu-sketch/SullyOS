@@ -70,6 +70,7 @@
 | [modules/image-generation.md](./modules/image-generation.md) | AI 生图（OpenAI 兼容 + NovelAI 原生、代理防 SSRF、预设词边界、5 天清理） |
 | [modules/reading-room.md](./modules/reading-room.md) | 共读室当前全貌（独立库/备份、上下文与心象、多条记忆与增量游标、私聊纪念卡、午夜墨蓝×象牙素纸古典书卷外观偏好） |
 | [modules/floating-pet-android.md](./modules/floating-pet-android.md) | 悬浮桌宠快捷聊天（网页接线、趴底/自主溜达/抓点摇摆）、安卓独立外壳「糯米机」与安卓现实桥第一档（电量网络感知 + 手电筒/音量/闹钟倒计时） |
+| [modules/codex-chat-bridge.md](./modules/codex-chat-bridge.md) | Windows 订阅聊天连接器、糯米机测试版证书配对、主动消息与记忆边界 |
 | [modules/music-and-diagnostics.md](./modules/music-and-diagnostics.md) | 按 `##` 分节读取：`#一` 音乐发现与评论转发、`#二` 响应原文抓包与 MCP 定论、`#三` Workers 构建水印 |
 | [modules/character-cover.md](./modules/character-cover.md) | 翻唱室（独立桌面 App、独立海绵转发 Worker + 内置指引、角色唱腔一键克隆、翻唱/原创演唱、独立曲库与倍速播放条） |
 | [READING_ROOM.md](./READING_ROOM.md) | 共读室 1～4 期历史专项详录（原样保留，默认不读） |
