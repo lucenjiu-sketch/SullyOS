@@ -8,6 +8,18 @@ import tempfile
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ChatOptions:
+    effort: str | None = None
+    summary: bool = False
+
+
+@dataclass(frozen=True)
+class Summary:
+    text: str
 
 
 class Failure(Exception):
@@ -60,12 +72,15 @@ class Session:
 
     async def models(self):
         models = {}
+        self.efforts = {}
         cursor = None
         while True:
             result = await self.call("model/list", cursor=cursor)
             for row in result["data"]:
                 if not row.get("hidden"):
                     models[row["model"]] = row.get("inputModalities", [])
+                    self.efforts[row["model"]] = tuple(
+                        opt["reasoningEffort"] for opt in row.get("supportedReasoningEfforts", []))
             cursor = result.get("nextCursor")
             if not cursor:
                 return models
@@ -81,19 +96,39 @@ class Session:
             raise Failure("当前 Codex 未确认临时会话和工具隔离，已停止")
         if result["model"] != model or result["modelProvider"] != "openai":
             raise Failure("实际模型与所选模型不一致")
+        self.thread_effort = result.get("reasoningEffort")
         return result["thread"]["id"]
 
-    async def generate(self, model, inputs, schema=None):
+    async def generate(self, model, inputs, schema=None, *, options=ChatOptions()):
         models = await self.models()
         if model not in models:
             raise Failure("账号没有该模型，请刷新模型列表", 400)
         if len(inputs) > 1 and "image" not in models[model]:
             raise Failure("该模型不支持图片", 400)
+        if options.effort and options.effort not in self.efforts[model]:
+            raise Failure("所选模型不支持此思考强度，请在电脑端换一档或选择跟随默认", 400)
         tid = await self.start(model)
-        result = await self.call("turn/start", threadId=tid, input=inputs, outputSchema=schema)
+        params = dict(threadId=tid, input=inputs, outputSchema=schema,
+                      summary="detailed" if options.summary else "none")
+        if options.effort:
+            params["effort"] = options.effort
+        result = await self.call("turn/start", **params)
         turn = result["turn"]["id"]
         usage = None
         streamed = False
+        summaries = {}
+
+        def summary_delta(item_id, index, text, final=False):
+            # A completed item may repeat the streamed summary or supply a missing tail.
+            key = (item_id, index)
+            previous = summaries.get(key, "")
+            if final:
+                text = text[len(previous):] if text.startswith(previous) else ""
+            if not text:
+                return ""
+            prefix = "\n\n" if summaries and not previous else ""
+            summaries[key] = previous + text
+            return prefix + text
         done = False
         try:
             while True:
@@ -105,8 +140,18 @@ class Session:
                 if method == "item/agentMessage/delta" and p.get("delta"):
                     streamed = True
                     yield p["delta"]
+                elif options.summary and method == "item/reasoning/summaryTextDelta":
+                    chunk = summary_delta(p["itemId"], p["summaryIndex"], p.get("delta"))
+                    if chunk:
+                        yield Summary(chunk)
                 elif method == "item/completed":
                     item = p["item"]
+                    if options.summary and item["type"] == "reasoning":
+                        for i, text in enumerate(item.get("summary") or []):
+                            if isinstance(text, str):
+                                chunk = summary_delta(item["id"], i, text, final=True)
+                                if chunk:
+                                    yield Summary(chunk)
                     if item["type"] == "agentMessage" and not streamed and item.get("text"):
                         streamed = True
                         yield item["text"]

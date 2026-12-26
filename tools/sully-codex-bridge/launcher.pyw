@@ -1,12 +1,32 @@
 """Windows desktop launcher. LAN requires explicit opt-in on each launch."""
 import asyncio
+import json
+import os
+from pathlib import Path
 import secrets
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from aiohttp import web
 from bridge import application
-from codex_session import connect, Failure
+from codex_session import ChatOptions, connect, Failure
+from pairing import PairingError, pairing_key
+import remote
+
+PREFS = Path(os.environ["LOCALAPPDATA"]) / "SullyCodexBridge" / "chat-options.json"
+LABELS = {"low": "低", "medium": "中等", "high": "高", "xhigh": "很高",
+          "max": "最大", "ultra": "极高", "persistent": "持续"}
+
+
+def load_options():
+    try:
+        data = json.loads(PREFS.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            value = data.get("effort")
+            return ChatOptions(value if isinstance(value, str) else None, data.get("summary") is True)
+    except (OSError, ValueError):
+        pass
+    return ChatOptions()
 
 URL = "http://127.0.0.1:8765/v1"
 
@@ -25,30 +45,86 @@ async def main():
     lan_runner = None
     lan_task = None
     lan_key = None
+    remote_task = None
     closing = asyncio.Event()
     root.protocol("WM_DELETE_WINDOW", closing.set)
 
     def copy(text):
         root.clipboard_clear()
         root.clipboard_append(text)
-        detail.set("已复制。请勿将局域网密钥保存到会同步的角色 API。")
+        detail.set("已复制。请勿将配对密钥同步到云端。" if lan_key else "已复制本机连接信息，仅限电脑本机。")
 
     ttk.Label(panel, textvariable=state, font=("Microsoft YaHei UI", 12, "bold")).grid(
         row=0, columnspan=2, sticky="w", pady=(0, 14))
-    ttk.Label(panel, textvariable=address).grid(row=1, columnspan=2, sticky="w")
+    ttk.Label(panel, textvariable=address, wraplength=380).grid(row=1, columnspan=2, sticky="w")
     buttons = []
-    for i, (title, value) in enumerate([("复制地址", address.get), ("复制本次密钥", lambda: lan_key or key)]):
+    for i, (title, value) in enumerate([("复制地址", address.get), ("复制本机密钥", lambda: lan_key or key)]):
         button = ttk.Button(panel, text=title, state="disabled", command=lambda v=value: copy(v()))
         button.grid(row=2, column=i, sticky="ew", pady=12)
         buttons.append(button)
     ttk.Label(panel, textvariable=detail, width=54, wraplength=380).grid(
         row=3, columnspan=2, sticky="w", pady=6)
     ttk.Label(panel, textvariable=identity, wraplength=380).grid(row=4, columnspan=2, sticky="w")
-    ttk.Label(panel, text="仅在可信 Wi-Fi 下开启，使用已配对的糯米机。").grid(row=5, columnspan=2, pady=6)
+    hint = tk.StringVar(value="同一 Wi-Fi 用局域网，外出用 Tailscale。")
+    ttk.Label(panel, textvariable=hint, wraplength=380).grid(row=5, columnspan=2, pady=6)
     lan_button = ttk.Button(panel, text="开启局域网", state="disabled")
     lan_button.grid(row=6, column=0, sticky="ew")
-    ttk.Button(panel, text="停止并退出", command=closing.set).grid(row=6, column=1, sticky="ew")
-    runner = web.AppRunner(application(key, detail.set), access_log=None,
+    remote_button = ttk.Button(panel, text="开启远程", state="disabled")
+    remote_button.grid(row=6, column=1, sticky="ew")
+    ttk.Button(panel, text="停止并退出", command=closing.set).grid(row=9, columnspan=2, pady=(10, 0))
+
+    def reset_pairing():
+        nonlocal lan_key
+        if not messagebox.askyesno(
+                "重置配对密钥", "旧密钥将无法发起新请求，所有配对手机都需要重新填写。\n确定重置吗？",
+                parent=root, default=messagebox.NO, icon=messagebox.WARNING):
+            return
+        try:
+            replacement = pairing_key(reset=True)
+        except PairingError:
+            detail.set("重置失败，原密钥未更换。请检查目录权限。")
+            return
+        if lan_key:
+            lan_key = replacement
+            detail.set("已重置。请复制新的配对密钥到手机。")
+        else:
+            detail.set("已重置。开启局域网或远程后即可复制新的配对密钥。")
+
+    pairing = ttk.Frame(panel)
+    pairing.grid(row=7, columnspan=2, sticky="ew", pady=(10, 0))
+    ttk.Label(pairing, text="手机配对密钥重启后保持不变").pack(side="left")
+    reset_button = ttk.Button(pairing, text="重置配对密钥", command=reset_pairing, state="disabled")
+    reset_button.pack(side="right")
+    saved = load_options()
+    levels = [None]
+    summary = tk.BooleanVar(value=saved.summary)
+    settings = ttk.LabelFrame(panel, text="聊天设置", padding=10)
+    settings.grid(row=8, columnspan=2, sticky="ew", pady=(14, 0))
+    ttk.Label(settings, text="思考强度").grid(row=0, column=0, sticky="w", padx=(0, 12))
+    level = ttk.Combobox(settings, state="disabled", width=25)
+    level.grid(row=0, column=1, sticky="ew")
+
+    def options():
+        return ChatOptions(levels[max(0, level.current())], summary.get())
+
+    def save_options(*_):
+        current = options()
+        try:
+            PREFS.parent.mkdir(parents=True, exist_ok=True)
+            tmp = PREFS.with_suffix(".tmp")
+            tmp.write_text(json.dumps(dict(effort=current.effort, summary=current.summary)), encoding="utf-8")
+            tmp.replace(PREFS)
+            detail.set("从下一条请求生效，适用于此连接器的所有角色。")
+        except OSError:
+            detail.set("本次设置已生效，但未能保存到电脑。")
+
+    level.bind("<<ComboboxSelected>>", save_options)
+    toggle = ttk.Checkbutton(settings, text="请求思考摘要", variable=summary,
+                             command=save_options, state="disabled")
+    toggle.grid(row=1, columnspan=2, sticky="w", pady=(10, 4))
+    ttk.Label(settings, text="模型返回摘要后，可在角色的「显示心象」中查看。",
+              wraplength=340).grid(row=2, columnspan=2, sticky="w")
+    runner = web.AppRunner(application(key, detail.set, options=options), access_log=None,
                            handler_cancellation=True, shutdown_timeout=1)
 
     async def toggle_lan():
@@ -56,10 +132,11 @@ async def main():
         if lan_runner:
             await lan_runner.cleanup()
             lan_runner = lan_key = None
+            buttons[1].configure(text="复制本机密钥")
             identity.set("")
             address.set(URL)
             lan_button.configure(text="开启局域网", state="normal")
-            detail.set("局域网已关闭，原局域网密钥已失效")
+            detail.set("局域网已关闭，下次开启沿用原配对密钥。")
             return
         candidate = None
         detail.set("正在识别局域网…")
@@ -67,17 +144,18 @@ async def main():
             from lan import detect, paired_certificate
             interface = await asyncio.to_thread(detect)
             ctx, fingerprint, _ = paired_certificate(interface.ip)
-            token = "sk-sully-" + secrets.token_urlsafe(32)
-            candidate = web.AppRunner(application(token, detail.set, interface=interface),
+            token = pairing_key()
+            candidate = web.AppRunner(application(lambda: lan_key, detail.set, interface=interface, options=options),
                                       access_log=None, handler_cancellation=True, shutdown_timeout=1)
             await candidate.setup()
             await web.TCPSite(candidate, str(interface.ip), 8765, ssl_context=ctx).start()
             lan_runner, lan_key = candidate, token
+            buttons[1].configure(text="复制配对密钥")
             address.set(f"https://{interface.ip}:8765/v1")
             identity.set("配对证书 SHA-256\n" + fingerprint.hex().upper()[:32] + "\n" + fingerprint.hex().upper()[32:])
             lan_button.configure(text="关闭局域网")
-            detail.set("局域网已开启，请在糯米机里刷新模型列表。")
-        except ValueError as exc:
+            detail.set("局域网已开启。首次配对或重置后，请将配对密钥填入手机。")
+        except (ValueError, PairingError) as exc:
             detail.set(str(exc))
         except FileNotFoundError:
             detail.set("未找到配对证书，请使用原 Windows 账户。")
@@ -91,9 +169,70 @@ async def main():
     def switch():
         nonlocal lan_task
         lan_button.configure(state="disabled")
+        remote_button.configure(state="disabled")
+        reset_button.configure(state="disabled")
         lan_task = asyncio.create_task(toggle_lan())
 
+        def ready(_):
+            reset_button.configure(state="normal")
+            remote_button.configure(state="disabled" if lan_runner else "normal")
+            hint.set("切换到远程前，请先关闭局域网。" if lan_runner else "同一 Wi-Fi 用局域网，外出用 Tailscale。")
+        lan_task.add_done_callback(ready)
+
     lan_button.configure(command=switch)
+
+    async def run_remote():
+        nonlocal lan_key
+        proc = relay = None
+        try:
+            name, login = remote.identity(await remote.query("status"))
+            token = pairing_key()
+            relay = web.AppRunner(application(lambda: lan_key, detail.set, options=options,
+                                              remote_login=login), access_log=None,
+                                  handler_cancellation=True, shutdown_timeout=1)
+            await relay.setup()
+            await web.TCPSite(relay, "127.0.0.1", 0).start()
+            proc, url = await remote.serve(name, relay.addresses[0][1])
+            lan_key = token
+            address.set(url)
+            buttons[1].configure(text="复制配对密钥")
+            remote_button.configure(text="关闭远程", state="normal")
+            reset_button.configure(state="normal")
+            hint.set("远程已开启 · 手机和电脑都需连接 Tailscale")
+            detail.set("手机可沿用配对密钥。请用上方远程地址刷新模型列表。")
+            await proc.wait()
+            detail.set("远程转发已停止，请检查 Tailscale 后重新开启。")
+        except asyncio.CancelledError:
+            detail.set("远程已关闭，配对密钥已保留。")
+            raise
+        except (remote.RemoteError, PairingError) as exc:
+            detail.set(str(exc))
+        except Exception:
+            detail.set("远程启动失败，请检查 Tailscale、端口和 HTTPS 设置。")
+        finally:
+            lan_key = None
+            await remote.stop(proc)
+            if relay:
+                await relay.cleanup()
+            address.set(URL)
+            hint.set("同一 Wi-Fi 用局域网，外出用 Tailscale。")
+            buttons[1].configure(text="复制本机密钥")
+            remote_button.configure(text="开启远程", state="normal")
+            lan_button.configure(state="normal")
+            reset_button.configure(state="normal")
+
+    def switch_remote():
+        nonlocal remote_task
+        remote_button.configure(state="disabled")
+        lan_button.configure(state="disabled")
+        reset_button.configure(state="disabled")
+        if remote_task and not remote_task.done():
+            remote_task.cancel()
+        else:
+            detail.set("正在检查 Tailscale 私人网络…")
+            remote_task = asyncio.create_task(run_remote())
+
+    remote_button.configure(command=switch_remote)
 
     async def start():
         try:
@@ -104,9 +243,19 @@ async def main():
                 model = "gpt-6.3-astra" if "gpt-6.3-astra" in models else next(iter(models))
                 await rpc.start(model)
                 plan = rpc.plan
+                levels.extend(dict.fromkeys(e for choices in rpc.efforts.values() for e in choices))
+                labels = [f"跟随默认（{rpc.thread_effort or '自动'}）"]
+                labels.extend(f"{LABELS.get(e, '模型档位')}（{e}）" for e in levels[1:])
+                level.configure(values=labels, state="readonly")
+                level.current(levels.index(saved.effort) if saved.effort in levels else 0)
+                toggle.configure(state="normal")
+                if saved.effort not in levels:
+                    detail.set("上次选择的强度已不可用，当前跟随默认。")
             await runner.setup()
             await web.TCPSite(runner, "127.0.0.1", 8765).start()
             state.set(f"本机服务已启动 · {plan} · {model}")
+            remote_button.configure(state="normal")
+            reset_button.configure(state="normal")
             lan_button.configure(state="normal")
             for button in buttons:
                 button.configure(state="normal")
@@ -125,6 +274,9 @@ async def main():
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+        if remote_task and not remote_task.done():
+            remote_task.cancel()
+            await asyncio.gather(remote_task, return_exceptions=True)
         if lan_task:
             await asyncio.gather(lan_task, return_exceptions=True)
         if lan_runner:

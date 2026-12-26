@@ -9,7 +9,7 @@ import tempfile
 
 from aiohttp.test_utils import TestClient, TestServer
 from bridge import application, adapt, ORIGIN
-from codex_session import Session, Failure, failure, desktop_codex
+from codex_session import Session, Failure, failure, desktop_codex, ChatOptions, Summary
 
 
 class Tests(unittest.IsolatedAsyncioTestCase):
@@ -18,14 +18,18 @@ class Tests(unittest.IsolatedAsyncioTestCase):
         async def session():
             yield self
         self.finished = asyncio.Event()
-        self.client = TestClient(TestServer(application("test", lambda s: None, session),
+        self.options = ChatOptions()
+        self.client = TestClient(TestServer(application("test", lambda s: None, session,
+                                                         options=lambda: self.options),
                                             handler_cancellation=True))
         await self.client.start_server()
         self.addAsyncCleanup(self.client.close)
         self.headers = {"Authorization": "Bearer test", "Origin": ORIGIN}
 
-    async def generate(self, model, inputs, schema):
+    async def generate(self, model, inputs, schema, *, options):
         try:
+            if model == "summary":
+                yield Summary("测试摘要")
             if model == "limited":
                 raise failure("usageLimitExceeded")
             if model == "timeout":
@@ -63,6 +67,46 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(desktop_codex(), str(exe))
             self.assertEqual(run.call_count, 3)
             self.assertEqual(run.call_args.kwargs["creationflags"], subprocess.CREATE_NO_WINDOW)
+
+    async def test_settings_and_output(self):
+        for enabled in (False, True, False):
+            self.options = ChatOptions("high", enabled)
+            response = await self.client.post("/v1/chat/completions", headers=self.headers,
+                json=dict(model="summary", messages=[dict(role="user", content="hi")]))
+            msg = (await response.json())["choices"][0]["message"]
+            self.assertEqual(msg["content"], "半句")
+            self.assertEqual(msg.get("reasoning_content"), "测试摘要" if enabled else None)
+
+    async def test_summary_protocol(self):
+        def event(method, **params):
+            return dict(method=method, params=params)
+        for enabled in (True, False):
+            rpc = Session(None)
+            rpc.call = AsyncMock(side_effect=[
+                {"data": [{"model": "test", "supportedReasoningEfforts": [{"reasoningEffort": "high"}]}]},
+                {"turn": {"id": "t"}}])
+            rpc.start = AsyncMock(return_value="thread")
+            rpc.read = AsyncMock(side_effect=[
+                event("item/reasoning/textDelta", delta="ignored"),
+                event("item/reasoning/summaryTextDelta", itemId="r", summaryIndex=0, delta="第一"),
+                event("item/completed", item={"id":"r", "type":"reasoning",
+                                             "summary":["第一段","第二段"], "content":["ignored"]}),
+                event("item/agentMessage/delta", delta="正文"),
+                event("turn/completed", turn={"id":"t","status":"completed"})])
+            options = ChatOptions("high" if enabled else None, enabled)
+            events = [v async for v in rpc.generate("test", [], options=options)]
+            self.assertEqual("".join(v.text for v in events if isinstance(v, Summary)),
+                             "第一段\n\n第二段" if enabled else "")
+            self.assertEqual([v for v in events if isinstance(v, str)], ["正文"])
+            params = rpc.call.call_args.kwargs
+            self.assertEqual(params["summary"], "detailed" if enabled else "none")
+            self.assertEqual(params.get("effort"), options.effort)
+
+    async def test_unsupported_effort(self):
+        rpc = Session(None)
+        rpc.call = AsyncMock(return_value={"data":[{"model":"test"}]})
+        with self.assertRaisesRegex(Failure, "不支持此思考强度"):
+            await anext(rpc.generate("test", [], options=ChatOptions("ultra")))
 
     async def test_auth(self):
         for path in ["/v1/models", "/v1/chat/completions"]:

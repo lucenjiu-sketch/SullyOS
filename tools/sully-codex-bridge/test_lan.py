@@ -4,6 +4,7 @@ import sys
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import aiohttp
 from aiohttp.test_utils import TestServer
@@ -23,6 +24,35 @@ class LanTests(unittest.IsolatedAsyncioTestCase):
         self.url = self.server.make_url("/v1/models")
         self.client = aiohttp.ClientSession()
         self.addAsyncCleanup(self.client.close)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows DPAPI")
+    async def test_persistent_pairing(self):
+        from pairing import pairing_key, PairingError
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test.dpapi"
+            first = pairing_key(path=path)
+            self.assertNotIn(first.encode(), path.read_bytes())
+            current = pairing_key(path=path)
+            self.assertTrue(current == first)
+            with patch.object(Path, "replace", side_effect=PermissionError):
+                with self.assertRaises(PairingError):
+                    pairing_key(path=path, reset=True)
+            self.assertTrue(pairing_key(path=path) == first)
+            async with TestServer(application(lambda: current)) as srv:
+                async def check(token, status):
+                    async with self.client.get(srv.make_url("/missing"),
+                            headers={"Authorization": "Bearer " + token}) as r:
+                        self.assertEqual(r.status, status)
+                await check(first, 404)
+                current = pairing_key(path=path, reset=True)
+                await check(first, 401)
+                await check(current, 404)
+                self.assertTrue(pairing_key(path=path) == current)
+            path.write_bytes(b"corrupt")
+            with self.assertRaises(PairingError):
+                pairing_key(path=path)
+            self.assertEqual(path.read_bytes(), b"corrupt")
+            self.assertTrue(pairing_key(path=path, reset=True) != current)
 
     async def test_cert(self):
         with self.assertRaises(aiohttp.ClientConnectorCertificateError):

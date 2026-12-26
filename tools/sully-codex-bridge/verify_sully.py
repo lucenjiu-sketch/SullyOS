@@ -4,16 +4,38 @@ import os
 import secrets
 import sys
 import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from aiohttp.test_utils import TestServer
 from bridge import application, ORIGIN
+from codex_session import ChatOptions, Summary
+
+
+class Fixture:
+    async def models(self):
+        return {"gpt-6.3-astra": ["text"]}
+
+    async def generate(self, model, inputs, schema, *, options):
+        assert options == ChatOptions("high", True)
+        yield Summary("测试摘要")
+        yield Summary("第二段")
+        yield "独立正文"
+
+
+@asynccontextmanager
+async def fixture():
+    yield Fixture()
 
 
 async def main():
     key = secrets.token_urlsafe(32)
     root = Path(os.environ.get("SULLY_TEST_ROOT", Path(__file__).resolve().parents[2]))
     env = os.environ.copy()
+    mode = "fixture" if "--fixture" in sys.argv else "live" if "--live" in sys.argv else "dry"
+    kwargs = {"options": lambda: ChatOptions("high", True)}
+    if mode == "fixture":
+        kwargs["session"] = fixture
     with tempfile.TemporaryDirectory() as tmp:
         if "--lan" in sys.argv:
             from lan import detect, paired_certificate
@@ -23,20 +45,20 @@ async def main():
             cert.write_bytes(pem)
             env["NODE_EXTRA_CA_CERTS"] = str(cert)
             env.pop("NODE_TLS_REJECT_UNAUTHORIZED", None)
-            server = TestServer(application(key, interface=interface), host=str(interface.ip),
+            server = TestServer(application(key, interface=interface, **kwargs), host=str(interface.ip),
                                 handler_cancellation=True)
             await server.start_server(ssl=ctx)
         else:
-            server = TestServer(application(key), handler_cancellation=True)
+            server = TestServer(application(key, **kwargs), handler_cancellation=True)
         async with server:
-            await verify(server, key, root, env)
+            await verify(server, key, root, env, mode)
 
 
-async def verify(server, key, root, env):
+async def verify(server, key, root, env, mode):
     print("Testing", server.make_url("/v1"), flush=True)
     proc = await asyncio.create_subprocess_exec(
         "node", "--input-type=module", "-e", JS, str(server.make_url("/v1")), ORIGIN,
-        "live" if "--live" in sys.argv else "dry", cwd=root, env=env, stdin=asyncio.subprocess.PIPE)
+        mode, cwd=root, env=env, stdin=asyncio.subprocess.PIPE)
     await proc.communicate(key.encode())
     if proc.returncode:
         raise SystemExit(proc.returncode)
@@ -64,9 +86,11 @@ try {
   assert.equal(r.status,200);
   assert((await r.json()).data.some(m=>m.id===api.model));
   console.log('SullyOS routing and models OK');
-  if(mode==='live'){
+  const {readAssistantThinking} = await vite.ssrLoadModule('/utils/assistantThinking.ts');
+  if(mode==='fixture'||mode==='live'){
     for(const stream of [true,false]){
       let deltas=0;
+      let streamedSummary='';
       const messages=stream ? [
         {role:'system', content:'你是小猫墨墨，暗号是松果。回复一句简短的中文早安，带上暗号，末尾原样加上 [[SEND_EMOJI: 猫爪]]。'},
         {role:'user',content:'墨墨，早呀！'}
@@ -75,9 +99,17 @@ try {
         {role:'user',content:'你叫什么？暗号是什么？'}
       ];
       const data=await safeFetchJson(baseUrl+'/chat/completions',{method:'POST',headers,
-        body:JSON.stringify({model:api.model,stream,messages,...(!stream?{response_format:{type:'json_object'}}:{})})},
-        0,90000,undefined,stream?{onDelta(){deltas++}}:undefined);
+        body:JSON.stringify({model:api.model,stream,messages,...(!stream&&mode==='live'?{response_format:{type:'json_object'}}:{})})},
+        0,90000,undefined,stream?{onDelta(){deltas++},onReasoningDelta(s){streamedSummary+=s}}:undefined);
       const text=extractContent(data);
+      const summary=readAssistantThinking(data.choices[0].message);
+      console.log({stream, summaryLength:summary.length});
+      if(mode==='fixture'){
+        assert.equal(summary,'测试摘要第二段');
+        assert.equal(text,'独立正文');
+        if(stream) assert.equal(streamedSummary,summary);
+        continue;
+      }
       console.log(JSON.stringify({stream,deltas,text,usage:data.usage}));
       assert(data.usage.prompt_tokens>0);
       if(stream){

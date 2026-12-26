@@ -7,7 +7,7 @@ import time
 from contextlib import aclosing
 
 from aiohttp import web
-from codex_session import connect, Failure
+from codex_session import ChatOptions, Summary, connect, Failure
 
 ORIGIN = "https://sully-os-psi-virid.vercel.app"
 
@@ -67,7 +67,8 @@ def adapt(body):
     return [dict(type="text", text=prompt), *images], schema
 
 
-def application(key, status=print, session=connect, *, interface=None):
+def application(key, status=print, session=connect, *, interface=None, options=ChatOptions,
+                remote_login=None):
     slots = asyncio.Semaphore(2)
     headers = {"Access-Control-Allow-Origin": ORIGIN, "Vary": "Origin",
                "Access-Control-Allow-Headers": "Authorization, Content-Type",
@@ -76,6 +77,11 @@ def application(key, status=print, session=connect, *, interface=None):
 
     @web.middleware
     async def protect(request, handler):
+        if remote_login is not None:
+            # Only the dedicated loopback listener behind Tailscale Serve uses this mode.
+            if (request.remote != "127.0.0.1" or not remote_login or
+                    request.headers.getall("Tailscale-User-Login", []) != [remote_login]):
+                raise web.HTTPForbidden()
         if interface is not None:
             from lan import allowed
             if not request.secure or not allowed(request.remote, interface):
@@ -84,11 +90,13 @@ def application(key, status=print, session=connect, *, interface=None):
             raise web.HTTPForbidden()
         if request.method == "OPTIONS":
             extra = {}
-            if interface is not None and request.headers.get("Origin") == ORIGIN:
+            if (interface is not None or remote_login is not None) and request.headers.get("Origin") == ORIGIN:
                 extra["Access-Control-Allow-Private-Network"] = "true"
             return web.Response(status=204, headers={**headers, **extra})
-        if not secrets.compare_digest(request.headers.get("Authorization", "").encode(),
-                                      ("Bearer " + key).encode()):
+        # A confirmed LAN reset also revokes the old key on existing keep-alive connections.
+        expected = key() if callable(key) else key
+        if not expected or not secrets.compare_digest(request.headers.get("Authorization", "").encode(),
+                                                      ("Bearer " + expected).encode()):
             return error(Failure("连接密钥无效", 401))
         if slots.locked():
             return error(Failure("连接器忙，请稍后重试", 429))
@@ -121,34 +129,51 @@ def application(key, status=print, session=connect, *, interface=None):
                 model = body["model"]
                 meta = dict(id="chatcmpl-" + secrets.token_hex(10), created=int(time.time()), model=model)
                 output = []
+                reasoning = []
+                settings = options()
                 usage = {}
                 started = time.monotonic()
                 first = None
-                async with session() as rpc, aclosing(rpc.generate(model, inputs, schema)) as events:
+                async with session() as rpc, aclosing(
+                        rpc.generate(model, inputs, schema, options=settings)) as events:
                     async for event in events:
                         if isinstance(event, dict):
                             usage = event
                             continue
-                        if first is None:
-                            first = time.monotonic() - started
+                        if isinstance(event, Summary):
+                            if not settings.summary:
+                                continue
+                            reasoning.append(event.text)
+                            delta = {"reasoning_content": event.text}
+                        else:
+                            if first is None:
+                                first = time.monotonic() - started
+                            delta = {"content": event}
                         if body.get("stream") is True:
                             if stream is None:
                                 stream = web.StreamResponse(headers={**headers, "Content-Type": "text/event-stream"})
                                 await stream.prepare(request)
                             await emit(dict(meta, object="chat.completion.chunk", choices=[
-                                dict(index=0, delta={"content": event}, finish_reason=None)]))
-                        else:
+                                dict(index=0, delta=delta, finish_reason=None)]))
+                        elif "content" in delta:
                             output.append(event)
+                summary = "".join(reasoning).strip()
+                label = "摘要已发送" if summary else ("本轮未返回摘要" if settings.summary else "摘要已关")
+                effort = settings.effort or getattr(rpc, "thread_effort", None) or "默认"
                 status(f"{model}   首字 {first:.1f}s   总计 {time.monotonic()-started:.1f}s\n"
                        f"输入 {usage.get('prompt_tokens','—')}   缓存 {usage.get('prompt_tokens_details',{}).get('cached_tokens','—')}"
-                       f"   输出 {usage.get('completion_tokens','—')}")
+                       f"   输出 {usage.get('completion_tokens','—')}\n"
+                       f"思考 {effort}   推理用量 {usage.get('completion_tokens_details',{}).get('reasoning_tokens','—')}   {label}")
                 if stream is None:
                     content = "".join(output)
                     if (body.get("response_format") or {}).get("type") == "json_object":
                         if not isinstance(json.loads(content), dict):
                             raise Failure("回复不是有效的 JSON 对象")
+                    message = dict(role="assistant", content=content)
+                    if summary:
+                        message["reasoning_content"] = summary
                     return web.json_response(dict(meta, object="chat.completion", usage=usage, choices=[
-                        dict(index=0, message=dict(role="assistant", content=content), finish_reason="stop")]),
+                        dict(index=0, message=message, finish_reason="stop")]),
                         headers=headers)
                 await emit(dict(meta, object="chat.completion.chunk", usage=usage, choices=[
                     dict(index=0, delta={}, finish_reason="stop")]))
