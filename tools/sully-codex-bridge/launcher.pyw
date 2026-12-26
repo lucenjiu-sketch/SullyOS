@@ -44,7 +44,7 @@ async def main():
     ttk.Label(panel, textvariable=detail, width=54, wraplength=380).grid(
         row=3, columnspan=2, sticky="w", pady=6)
     ttk.Label(panel, textvariable=identity, wraplength=380).grid(row=4, columnspan=2, sticky="w")
-    ttk.Label(panel, text="仅在可信 Wi-Fi 下开启，使用配对的糯米机测试包。").grid(row=5, columnspan=2, pady=6)
+    ttk.Label(panel, text="仅在可信 Wi-Fi 下开启，使用已配对的糯米机。").grid(row=5, columnspan=2, pady=6)
     lan_button = ttk.Button(panel, text="开启局域网", state="disabled")
     lan_button.grid(row=6, column=0, sticky="ew")
     ttk.Button(panel, text="停止并退出", command=closing.set).grid(row=6, column=1, sticky="ew")
@@ -76,7 +76,7 @@ async def main():
             address.set(f"https://{interface.ip}:8765/v1")
             identity.set("配对证书 SHA-256\n" + fingerprint.hex().upper()[:32] + "\n" + fingerprint.hex().upper()[32:])
             lan_button.configure(text="关闭局域网")
-            detail.set("局域网已开启，请在糯米机测试包里刷新模型列表。")
+            detail.set("局域网已开启，请在糯米机里刷新模型列表。")
         except ValueError as exc:
             detail.set(str(exc))
         except FileNotFoundError:
