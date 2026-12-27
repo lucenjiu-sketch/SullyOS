@@ -2,6 +2,8 @@ import type { Message } from '../types';
 import { plainChatText } from './chatPlainText';
 import { getVoiceTranscript, normalizeMessageContent } from './messageFormat';
 import { cleanBubbleText } from './sanitize';
+import { stripColoredTextTags } from './coloredText';
+import { stripSvgBlocks } from './svgPrompt';
 import { matchesFuzzy, normalizeSearchText, searchTerms } from './textSearch';
 
 export type SearchableChatMessage = Pick<Message, 'type' | 'content'> & Partial<Message>;
@@ -90,7 +92,7 @@ export const searchableChatMessageText = (message?: SearchableChatMessage | null
     // 模块改写过的话，气泡默认显示的是改写后的那句
     const shown = typeof meta.sarModuleSurface?.surface === 'string' && meta.sarModuleSurface.surface.trim() || content;
     if (MEDIA_CONTENT_PATTERN.test(shown)) return '';
-    const plain = stripEmojiDirectivesFromSearchText(shown);
+    const plain = stripSvgBlocks(stripColoredTextTags(stripEmojiDirectivesFromSearchText(shown)), '[SVG 矢量图]');
     const spoken = /<[语語]音/.test(plain) ? plainChatText(plain).replace(/(^|\n)\[语音\] ?/, '$1') : plain;
     return cleanBubbleText(spoken, { keepVoiceCues: message.role === 'user' });
 };

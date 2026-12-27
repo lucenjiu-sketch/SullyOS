@@ -111,6 +111,15 @@ describe('能搜到的文字', () => {
     it('附加数据残缺的卡片当没有文字，不抛错', () => {
         expect(searchableChatMessageText(card('trpg_card', '冒险', { trpg: { partyNames: 5 } }))).toBe('');
     });
+
+    it('剥除彩色字标记与 SVG 源码，保留可见正文供搜索', () => {
+        const colored = card('text', '今天[color=#e11d48]好开心[/color]呀');
+        expect(searchableChatMessageText(colored)).toBe('今天好开心呀');
+        expect(hits(colored, '天好开心')).toBe(true);
+        const withSvg = card('text', '看图\n```svg\n<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>\n```');
+        expect(searchableChatMessageText(withSvg)).toContain('[SVG 矢量图]');
+        expect(searchableChatMessageText(withSvg)).not.toContain('<rect');
+    });
 });
 
 it('楼层：# 可省，全角也认，其余不算', () => {

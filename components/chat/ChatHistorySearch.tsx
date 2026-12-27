@@ -30,13 +30,16 @@ interface Props {
     onJump: (messageId: number) => Promise<boolean>;
 }
 
+type HistoryRoleFilter = 'all' | 'user' | 'assistant';
+
 /** 查找聊天记录，私聊和群聊共用。只搜聊天消息；点一条跳到原处，不碰 AI 的原文读取起点。 */
 export default function ChatHistorySearch({ scene, charId, groupId, userName, nameOf, accept, hidden, onClose, onJump }: Props) {
     const { addToast } = useOS();
     const [query, setQuery] = useState('');
     const [fuzzy, setFuzzy] = useState(() => loadChatInputPreferences().fuzzyHistorySearch === true);
-    // 结果属于哪个关键词、哪种匹配：新结果回来前旧结果还在屏幕上，高亮要按它自己的条件画
-    const [found, setFound] = useState<{ query: string; fuzzy: boolean; rows: Message[]; hasMore: boolean }>({ query: '', fuzzy: false, rows: [], hasMore: false });
+    const [roleFilter, setRoleFilter] = useState<HistoryRoleFilter>('all');
+    // 结果属于哪个关键词、哪种匹配与发送方：新结果回来前旧结果还在屏幕上，高亮要按它自己的条件画
+    const [found, setFound] = useState<{ query: string; fuzzy: boolean; roleFilter: HistoryRoleFilter; rows: Message[]; hasMore: boolean }>({ query: '', fuzzy: false, roleFilter: 'all', rows: [], hasMore: false });
     const [status, setStatus] = useState<'ready' | 'loading' | 'failed'>('ready');
     const listRef = useRef<HTMLDivElement>(null);
     const request = useRef<AbortController | null>(null);
@@ -58,12 +61,12 @@ export default function ChatHistorySearch({ scene, charId, groupId, userName, na
         try {
             const page = await loadRangeMessagePage(charId, {
                 query, fuzzy, beforeId, groupId, signal: controller.signal, searchableOnly: true,
-                accept: message => source.current.accept(message),
+                accept: message => source.current.accept(message) && (roleFilter === 'all' || message.role === roleFilter),
                 namesOf: message => ({ char: source.current.nameOf(message), user: source.current.userName }),
             });
             if (controller.signal.aborted) return;
             const rows = page.messages.reverse(); // 新的在前
-            setFound(previous => ({ query, fuzzy, rows: beforeId === undefined ? rows : [...previous.rows, ...rows], hasMore: page.hasMore }));
+            setFound(previous => ({ query, fuzzy, roleFilter, rows: beforeId === undefined ? rows : [...previous.rows, ...rows], hasMore: page.hasMore }));
             if (beforeId === undefined && listRef.current) listRef.current.scrollTop = 0;
             setStatus('ready');
         } catch (error) {
@@ -71,14 +74,14 @@ export default function ChatHistorySearch({ scene, charId, groupId, userName, na
             console.warn('[查找聊天记录] 读取失败', { 场景: scene }, error);
             setStatus('failed');
         }
-    }, [charId, fuzzy, groupId, query, scene]);
+    }, [charId, fuzzy, groupId, query, roleFilter, scene]);
 
     useEffect(() => {
-        if (!active) { setFound({ query: '', fuzzy: false, rows: [], hasMore: false }); setStatus('ready'); return; }
+        if (!active) { setFound({ query: '', fuzzy: false, roleFilter, rows: [], hasMore: false }); setStatus('ready'); return; }
         setStatus('loading');
         const timer = window.setTimeout(() => { void load(); }, 250);
         return () => { window.clearTimeout(timer); request.current?.abort(); };
-    }, [active, load]);
+    }, [active, load, roleFilter]);
 
     const jump = async (messageId: number) => {
         if (jumping.current) return;
@@ -98,7 +101,12 @@ export default function ChatHistorySearch({ scene, charId, groupId, userName, na
 
     const { rows } = found;
     const loadMore = () => { void load(rows[rows.length - 1].id); };
-    const stale = found.query !== query || found.fuzzy !== fuzzy;
+    const stale = found.query !== query || found.fuzzy !== fuzzy || found.roleFilter !== roleFilter;
+    const roleFilterOptions: ReadonlyArray<{ id: HistoryRoleFilter; label: string }> = [
+        { id: 'all', label: '全部' },
+        { id: 'user', label: '只看我' },
+        { id: 'assistant', label: groupId ? '只看成员' : '只看角色' },
+    ];
     return (
         <section role="dialog" aria-label="查找聊天记录" data-chat-dialog="history-search" className="sully-side-inset absolute inset-0 z-[110] flex flex-col bg-slate-50 text-slate-800 [color-scheme:light] sully-chat-dialog" style={hidden ? { visibility: 'hidden' } : undefined}>
             <header data-statusbar-tone={hidden ? undefined : 'dark'} className="sully-side-bleed shrink-0 border-b border-slate-200 bg-white px-4 pb-1 sully-chat-dialog-header" style={{ paddingTop: 'var(--chrome-top)' }}>
@@ -107,6 +115,22 @@ export default function ChatHistorySearch({ scene, charId, groupId, userName, na
                     <h1 className="text-lg font-medium text-slate-700 sully-chat-dialog-title">查找聊天记录</h1>
                 </div>
                 <SearchField inputClassName={`${FIELD_CLASS} sully-chat-dialog-input`} autoFocus value={query} onChange={setQuery} aria-label="搜索聊天内容或日期" placeholder="搜索聊天内容或日期" />
+                <div role="group" aria-label="按发送方筛选" className="mt-2 flex items-center gap-1.5">
+                    {roleFilterOptions.map(option => (
+                        <button
+                            key={option.id}
+                            type="button"
+                            aria-pressed={roleFilter === option.id}
+                            data-selected={roleFilter === option.id || undefined}
+                            onClick={() => setRoleFilter(option.id)}
+                            className={`rounded-full px-3 py-1 text-xs font-bold transition-colors sully-chat-dialog-choice ${
+                                roleFilter === option.id ? 'bg-primary-fill text-on-primary' : 'bg-slate-100 text-slate-500'
+                            }`}
+                        >
+                            {option.label}
+                        </button>
+                    ))}
+                </div>
                 <label className="mt-1 flex min-h-[44px] items-center justify-between text-sm text-slate-600 sully-chat-dialog-item">模糊匹配
                     <Switch className="sully-chat-dialog-switch" checked={fuzzy} onChange={next => { setFuzzy(next); saveChatInputPreferences({ ...loadChatInputPreferences(), fuzzyHistorySearch: next }); }} aria-label="模糊匹配" />
                 </label>

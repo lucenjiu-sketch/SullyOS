@@ -1,5 +1,4 @@
 import ChatRecordManager from '../components/chat/ChatRecordManager';
-import ChatSearchModal from '../components/chat/ChatSearchModal';
 import { MagnifyingGlass } from '@phosphor-icons/react';
 import { buildChatRerollPrompt } from '../utils/chatRerollPrompt';
 import { findAppLock, readAppLocks } from '../utils/appLock';
@@ -2309,7 +2308,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     const [recordManagerOpen, setRecordManagerOpen] = useState(false);
     const [deviceActionsOpen, setDeviceActionsOpen] = useState(false);
-    const [searchModalOpen, setSearchModalOpen] = useState(false);
     const handlePanelAction = (type: string, payload?: any) => {
         // 只统计「打开某个面板 / 开关某个能力」这几个固定入口，名单写死在这里；
         // 选表情、选分类之类的动作不上报。
@@ -4446,7 +4444,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 extraAction={{
                     label: '搜索聊天记录',
                     icon: <MagnifyingGlass className="w-5 h-5" weight="bold" />,
-                    onClick: () => setSearchModalOpen(true),
+                    onClick: () => { setShowPanel('none'); setSearchPage('open'); },
                 }}
                 triggerIcon={isReplyingAny ? 'stop' : 'lightning'}
                 hideTrigger={inputPreferences.sendButtonGenerates}
@@ -4893,7 +4891,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             <Modal isOpen={deviceActionsOpen} chatDialog="settings" title="手机现实动作" onClose={() => setDeviceActionsOpen(false)}>
                 <DeviceActionsPanel onToast={addToast} />
             </Modal>
-            {searchModalOpen && char && <ChatSearchModal charId={char.id} charName={chatCharacterDisplayName(char)} onClose={() => setSearchModalOpen(false)} />}
             {confirmDialog}
             {IS_IOS_PACKAGE && <SelfHarmNoticeCard view={selfHarmNotice.view} listRef={scrollRef} onExpand={selfHarmNotice.expand} onClose={selfHarmNotice.close} />}
             <TouchSpaceOverlay

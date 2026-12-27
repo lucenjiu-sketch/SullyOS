@@ -37,14 +37,14 @@
 
 ---
 
-## 二、自定义改动权威定位表（2026-12-24 源码校准）
+## 二、自定义改动权威定位表（2026-12-28 源码校准）
 
-> 说明：以下清单经 2026-12-24 上游同步后源码校准，覆盖全部 **18 组现存自定义功能**（最近一次上游同步至 `864e5173`，2026-12-24）。
+> 说明：以下清单经 2026-12-28 上游同步后源码校准，覆盖全部 **18 组现存自定义功能**（最近一次上游同步至 `978d8a12`，v3.25，2026-12-28）。
 
 ### 组合定位关键词（Bash / Git Bash 示例）
 
 ```bash
-git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePatch|isSelfTranslationStyle|isExternalTranslationStyle|isSubtitleTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|NONE_STYLE_OPTION|companionshipAnchor|touchSpaceTranslate|TouchSpaceOverlay|pendingTouchStrokes|imageGenEnabled|GeneratedImageBubble|kaomojiStore|KaomojiPanel|xhsCardImages|XhsCardMedia|musicDiscoverHelpers|comment_share|NeteaseDiscoverPage|FloatingPetChatView|AndroidPetShellSection|buildFloatingPetOverlayUrl|exportBlobViaPetShell|floatingPetReplySync|stripColoredTextTags|parseColoredTextSegments|ChatSearchModal|ReadingRoom|reading_room|reading_card|buildApiResponseCapture|CaptureResponseView|WORKERS_CI_BRANCH|roomPlateInjectionVisibility|resolveRoomPlateVisibility|SvgCard|extractSvgBlocks|htmlModePromptStyle|svgModeEnabled|CharacterCover|character_cover|cover_share|coverWorkId|HAIMIAN_COVER_WORKER_SOURCE|androidRealityBridge|PhoneStateAwarenessPanel|DeviceActionsPanel|DEVICE_ACTION' -- '*.ts' '*.tsx'
+git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePatch|isSelfTranslationStyle|isExternalTranslationStyle|isSubtitleTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|NONE_STYLE_OPTION|companionshipAnchor|touchSpaceTranslate|TouchSpaceOverlay|pendingTouchStrokes|imageGenEnabled|GeneratedImageBubble|kaomojiStore|KaomojiPanel|xhsCardImages|XhsCardMedia|musicDiscoverHelpers|comment_share|NeteaseDiscoverPage|FloatingPetChatView|AndroidPetShellSection|buildFloatingPetOverlayUrl|exportBlobViaPetShell|floatingPetReplySync|stripColoredTextTags|parseColoredTextSegments|HistoryRoleFilter|ReadingRoom|reading_room|reading_card|buildApiResponseCapture|CaptureResponseView|WORKERS_CI_BRANCH|roomPlateInjectionVisibility|resolveRoomPlateVisibility|SvgCard|extractSvgBlocks|htmlModePromptStyle|svgModeEnabled|CharacterCover|character_cover|cover_share|coverWorkId|HAIMIAN_COVER_WORKER_SOURCE|androidRealityBridge|PhoneStateAwarenessPanel|DeviceActionsPanel|DEVICE_ACTION' -- '*.ts' '*.tsx'
 ```
 
 *(PowerShell 可用 `Select-String -Pattern` 对同一正则检索，详见 [ENVIRONMENT.md](./ENVIRONMENT.md)。)*
@@ -56,31 +56,31 @@ git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePat
 | 1 | **角色扮演规范 7 开关 + 6 项一键总开关** | `utils/rpPromptToggles.ts`, `utils/rpPromptToggles.test.ts`, `utils/promptToggleBackupCompat.test.ts` | `types.ts`, `utils/characterCard.ts`, `utils/characterResponsePrinciples.ts`, `utils/chatPrompts.ts`, `utils/context.ts`, `utils/realtimeWorldCore.ts`, `utils/realtimeContext.ts`, `utils/awayMessage.ts`, `apps/Chat.tsx`, `components/chat/ChatModals.tsx` | [rp-prompts-and-date.md](./modules/rp-prompts-and-date.md#一角色扮演规范-7-开关与-6-项一键总开关) |
 | 2 | **见面模式「无」文风与陪伴空间开关** | —（复用上游测试 `utils/datePrompts.test.ts`） | `types.ts`, `utils/datePrompts.ts`, `components/date/DateStylePicker.tsx`, `components/date/DateSettings.tsx` | [rp-prompts-and-date.md](./modules/rp-prompts-and-date.md#二见面模式无默认文风与陪伴空间开关) |
 | 3 | **外部 API 整轮翻译（3 种显示样式）** | `utils/chatTurnTranslation.ts`, `utils/chatTurnTranslation.test.ts` | `utils/chatTranslationStyle.ts`, `utils/chatOutputStylePrompt.ts`, `components/chat/TranslationStylePicker.tsx`, `components/chat/ChatModals.tsx`, `components/chat/MessageItem.tsx`, `apps/Chat.tsx` | [chat-enhancements.md](./modules/chat-enhancements.md#一外部-api-整轮翻译三种显示样式) |
-| 4 | **私聊行内彩色字渲染** | `utils/coloredText.ts`, `utils/coloredText.test.ts` | `components/chat/renderChatText.tsx`, `utils/sanitize.ts`, `utils/chatParser.ts`, `utils/chatTurnTranslation.ts`, `utils/ttsRouter.ts`, `components/chat/MessageItem.tsx`, `apps/Chat.tsx`, `utils/chatSearch.ts` | [chat-enhancements.md](./modules/chat-enhancements.md#二私聊行内彩色字渲染) |
-| 5 | **顶栏聊天记录搜索与前后文查看** | `utils/chatSearch.ts`, `utils/chatSearch.test.ts`, `components/chat/ChatSearchModal.tsx` | `apps/Chat.tsx`（复用 `ChatHeaderShell` 的 `extraAction`，零改 `ChatHeaderShell.tsx`） | [chat-enhancements.md](./modules/chat-enhancements.md#三顶栏聊天记录搜索与完整前后文查看) |
+| 4 | **私聊行内彩色字渲染** | `utils/coloredText.ts`, `utils/coloredText.test.ts` | `components/chat/renderChatText.tsx`, `utils/sanitize.ts`, `utils/chatParser.ts`, `utils/chatTurnTranslation.ts`, `utils/ttsRouter.ts`, `components/chat/MessageItem.tsx`, `apps/Chat.tsx`, `utils/chatMessageSearch.ts` | [chat-enhancements.md](./modules/chat-enhancements.md#二私聊行内彩色字渲染) |
+| 5 | **顶栏聊天搜索快捷入口 + 官方搜索发送方筛选** | —（复用上游 `utils/chatMessageSearch.test.ts`） | `apps/Chat.tsx`（复用 `ChatHeaderShell` 的 `extraAction` 直达官方 `ChatHistorySearch`）、`components/chat/ChatHistorySearch.tsx`（`HistoryRoleFilter` 全部/只看我/只看角色或成员）、`utils/chatMessageSearch.ts`（剥除彩色字与 SVG 源码） | [chat-enhancements.md](./modules/chat-enhancements.md#三顶栏聊天搜索快捷入口与发送方筛选) |
 | 6 | **聊天表情包栏「颜文字」专区** | `utils/kaomojiStore.ts`, `utils/kaomojiStore.test.ts`, `components/chat/KaomojiPanel.tsx` | `components/chat/ChatInputArea.tsx` | [chat-enhancements.md](./modules/chat-enhancements.md#四聊天表情包栏颜文字专区) |
 | 7 | **私聊「触感空间」** | `utils/touchSpaceTranslate.ts`, `utils/touchSpaceTranslate.test.ts`, `components/chat/TouchSpaceOverlay.tsx` | `components/chat/ChatInputArea.tsx`, `apps/Chat.tsx`, `components/chat/MessageItem.tsx` | [chat-enhancements.md](./modules/chat-enhancements.md#五私聊触感空间) |
 | 8 | **私聊小红书卡片读图与清理** | `utils/xhsCardImages.ts`, `utils/xhsCardImages.test.ts`, `components/chat/XhsCardMedia.tsx`（复用 `api/imagegen/proxy.ts`、`netlify/functions/imagegen-proxy.ts`） | `utils/xhsMcpClient.ts`, `apps/Chat.tsx`, `components/chat/MessageItem.tsx`, `utils/chatPrompts.ts`, `utils/messageFormat.ts`, `utils/visionApi.ts`, `context/OSContext.tsx` | [chat-enhancements.md](./modules/chat-enhancements.md#六私聊小红书卡片读图与自动清理) |
 | 9 | **AI 生图（OpenAI 兼容 + NovelAI）** | `api/novelai/generate.ts`, `api/imagegen/proxy.ts`, `netlify/functions/novelai-generate.ts`, `netlify/functions/imagegen-proxy.ts`, `utils/imageGenTypes.ts`, `utils/imageGen.ts`, `utils/imageGen.test.ts`, `components/settings/ImageGenSettingsSection.tsx`, `components/chat/GeneratedImageBubble.tsx`, `components/chat/GeneratedImageModal.tsx` | `types.ts`, `utils/characterCard.ts`, `context/OSContext.tsx`, `utils/chatPrompts.ts`, `utils/applyAssistantPostProcessing.ts`, `components/chat/MessageItem.tsx`, `components/chat/ChatMessageRows.tsx`, `components/chat/ChatModals.tsx`, `apps/Chat.tsx`, `apps/Settings.tsx` | [image-generation.md](./modules/image-generation.md) |
 | 10 | **音乐「发现」页 + 评论区 + 乐评转发** | `apps/music/musicDiscoverHelpers.ts`, `apps/music/NeteaseDiscoverPage.tsx`, `apps/music/SongCommentsModal.tsx`, `utils/musicDiscoverHelpers.test.ts` | `context/MusicContext.tsx`, `apps/music/MusicUI.tsx`, `apps/music/NeteaseProfilePage.tsx`, `apps/MusicApp.tsx`, `components/chat/MessageItem.tsx`, `utils/messageFormat.ts` | [music-and-diagnostics.md](./modules/music-and-diagnostics.md#一音乐发现页歌曲评论区与乐评转发) |
-| 11 | **共读室（含多条记忆 / 纪念卡 / 视觉重构）** | `apps/ReadingRoomApp.tsx`, `features/readingRoom/*`, `utils/readingRoom*`, `components/chat/ReadingRoomCard.tsx`, `components/chat/ReadingRoomCard.css` | `types.ts`, `constants.tsx`, `components/PhoneShell.tsx`, `components/os/acnhIcons.tsx`, `components/os/appPreload.ts`, `utils/safeAreaApps.ts`, `utils/safeAreaApps.test.ts`, `utils/blurPolicy.ts`, `utils/chatMessageVisibility.ts`, `utils/memoryPalace/pipeline.ts`, `utils/memoryPalace/trace.ts`, `context/OSContext.tsx`, `components/chat/MessageItem.tsx` | [reading-room.md](./modules/reading-room.md) |
+| 11 | **共读室（含多条记忆 / 纪念卡 / 视觉重构）** | `apps/ReadingRoomApp.tsx`, `features/readingRoom/*`, `utils/readingRoom*`, `components/chat/ReadingRoomCard.tsx`, `components/chat/ReadingRoomCard.css` | `types.ts`, `constants.tsx`, `components/PhoneShell.tsx`, `components/os/acnhIcons.tsx`, `components/os/appPreload.ts`, `utils/safeAreaApps.ts`, `utils/safeAreaApps.test.ts`, `utils/blurPolicy.ts`, `utils/chatMessageVisibility.ts`, `utils/chatPreviewText.ts`, `utils/memoryPalace/pipeline.ts`, `utils/memoryPalace/trace.ts`, `utils/userSpaceBackup.ts`, `context/OSContext.tsx`, `components/chat/MessageItem.tsx` | [reading-room.md](./modules/reading-room.md) |
 | 12 | **悬浮桌宠快捷聊天 & 安卓外壳接入** | `utils/floatingPetChat.ts`, `utils/floatingPetChat.test.ts`, `utils/floatingPetReplySync.ts`, `utils/floatingPetReplySync.test.ts`, `components/desktopPet/FloatingPetChatView.tsx`, `components/desktopPet/floatingPetChat.css`, `components/settings/AndroidPetShellSection.tsx` | `App.tsx`, `apps/DesktopPetApp.tsx`, `apps/Settings.tsx`, `utils/shareExport.ts`, `apps/Chat.tsx` | [floating-pet-android.md](./modules/floating-pet-android.md) |
 | 13 | **「本次发送统计」响应原文抓包** | `utils/apiResponseCapture.test.ts` | `utils/apiCallLog.ts`, `context/OSContext.tsx`, `components/settings/ApiCallLogModal.tsx` | [music-and-diagnostics.md](./modules/music-and-diagnostics.md#二本次发送统计响应原文抓包) |
 | 14 | **Cloudflare Workers 构建水印识别** | — | `vite.config.ts`（`readBranch` 读 `WORKERS_CI_BRANCH`、`readCommit` 读 `WORKERS_CI_COMMIT_SHA`） | [music-and-diagnostics.md](./modules/music-and-diagnostics.md#三cloudflare-workers-构建水印识别) |
 | 15 | **底色认知（房间门牌）分模块发送开关** | `utils/memoryPalace/roomPlateVisibility.ts`, `utils/memoryPalace/roomPlateVisibility.test.ts` | `types.ts`, `utils/characterCard.ts`, `utils/sullyHelpSettings.ts`, `utils/memoryPalace/{roomPlates,pipeline,smartContext,index}.ts`, `utils/vrWorld/sarSimulation.ts`, `utils/homeCompanionPolicy.ts`, `components/character/{RoomPlatePanel,CharacterStatsPanel}.tsx`, `apps/Character.tsx` | [memory-palace-enhancements.md](./modules/memory-palace-enhancements.md) |
-| 16 | **聊天与协同工作 SVG 渲染 + HTML 双套提示词** | `utils/svgPrompt.ts`, `utils/svgPrompt.test.ts`, `components/chat/SvgCard.tsx` | `types.ts`, `utils/characterCard.ts`, `utils/htmlPrompt.ts`, `utils/chatOutputStylePrompt.ts`, `utils/chatRequestPayload.ts`, `hooks/useChatAI.ts`, `utils/activeMsgClient.ts`, `utils/sullyHelpSettings.ts`, `utils/applyAssistantPostProcessing.ts`, `utils/groupChat/dispatch.ts`, `utils/chatTurnGeneration.ts`, `utils/chatRerollPrompt.ts`, `components/chat/{MessageItem,TurnRevisionPanel,renderChatText,ChatModals}.tsx`, `apps/Chat.tsx`, `utils/{chatPrompts,messageFormat,sanitize,chatSearch,chatTurnTranslation,ttsRouter}.ts`, `features/collaboration/{types,files,context,markdown}.ts`, `features/collaboration/CollaborationWindow.tsx` | [chat-enhancements.md](./modules/chat-enhancements.md#七聊天与协同工作-svg-矢量图渲染--html-双套提示词) |
+| 16 | **聊天与协同工作 SVG 渲染 + HTML 双套提示词** | `utils/svgPrompt.ts`, `utils/svgPrompt.test.ts`, `components/chat/SvgCard.tsx` | `types.ts`, `utils/characterCard.ts`, `utils/htmlPrompt.ts`, `utils/chatOutputStylePrompt.ts`, `utils/chatRequestPayload.ts`, `hooks/useChatAI.ts`, `utils/activeMsgClient.ts`, `utils/sullyHelpSettings.ts`, `utils/applyAssistantPostProcessing.ts`, `utils/groupChat/dispatch.ts`, `utils/chatTurnGeneration.ts`, `utils/chatRerollPrompt.ts`, `components/chat/{MessageItem,TurnRevisionPanel,renderChatText,ChatModals}.tsx`, `apps/Chat.tsx`, `utils/{chatPrompts,messageFormat,sanitize,chatMessageSearch,chatTurnTranslation,ttsRouter}.ts`, `features/collaboration/{types,files,context,markdown}.ts`, `features/collaboration/CollaborationWindow.tsx` | [chat-enhancements.md](./modules/chat-enhancements.md#七聊天与协同工作-svg-矢量图渲染--html-双套提示词) |
 | 17 | **翻唱室（海绵音乐角色翻唱与原创演唱）** | `apps/CharacterCoverApp.tsx`, `features/characterCover/*`, `worker/haimian-cover-worker.js`, `utils/characterCover.test.ts` | `types.ts`, `constants.tsx`, `components/PhoneShell.tsx`, `components/os/acnhIcons.tsx`, `components/os/appPreload.ts`, `utils/safeAreaApps.ts`, `utils/safeAreaApps.test.ts`, `utils/blurPolicy.ts`, `utils/storageStats.ts`, `context/MusicContext.tsx`, `utils/messageFormat.ts`, `components/chat/MessageItem.tsx` | [character-cover.md](./modules/character-cover.md) |
 | 18 | **安卓现实桥第一档（电量网络感知 + 手电筒/音量/闹钟倒计时）** | `utils/androidRealityBridge.ts`, `utils/androidRealityBridge.test.ts`, `components/realityBridge/*` | `components/settings/UserLocationSettings.tsx`, `apps/Settings.tsx`, `components/chat/ChatInputArea.tsx`, `components/chat/ChatModals.tsx`, `apps/Chat.tsx`, `utils/chatPrompts.ts`, `utils/applyAssistantPostProcessing.ts`, `utils/sanitize.ts`, `utils/ttsRouter.ts` | [floating-pet-android.md](./modules/floating-pet-android.md) |
 
 ### 容易被单次搜索漏掉的隐蔽接线点（合并后必逐一核对）
 
 1. **`components/chat/MessageItem.tsx` 的 `React.memo` 比较函数**：必须保留 `turnTranslation?.source`/`text`、`generatedImage`（含 `activeIndex`、`images?.length`、`prompt`）、`readingCard`、`xhsNote?.imageRefs?.length`、`cardKind`、`svgSource`，漏任一项都会静默不刷新。
-2. **`context/OSContext.tsx`**：四处共存——全局 fetch 拦截器传 `rawResponseText`/`status`/`durationMs`、启动后 5 天清理 AI 生图与小红书卡片图、`setActiveImageGenConfig`、共读室独立库备份/恢复。
+2. **`context/OSContext.tsx` & `utils/userSpaceBackup.ts`**：`OSContext.tsx` 保留四处——全局 fetch 拦截器传 `rawResponseText`/`status`/`durationMs`、启动后 5 天清理 AI 生图与小红书卡片图、`setActiveImageGenConfig`、旧版备份 `data.readingRoom` 恢复；自 v3.25 起所有新版统一备份导出与恢复均在 `utils/userSpaceBackup.ts` 中处理，共读室独立库以 ZIP 内 `reading-room.json`（`manifest.readingRoom`）导出与恢复，媒体包不带且原版包无此字段时不清空本机书架。
 3. **`vite.config.ts`**：仅两行环境变量读取，不与其他功能共享关键词。
 4. **`utils/realtimeContext.ts` & `utils/realtimeWorldCore.ts`**：传参名为 `includeUsageTips`（而非 `rpWorldUsageEnabled`）。
 5. **`context/MusicContext.tsx` / `apps/music/MusicUI.tsx` / `apps/music/NeteaseProfilePage.tsx`**：`recommendResource` / `toplistDetail` / `comment/music`、`onComments`、`onOpenDiscover`。
-6. **`apps/DesktopPetApp.tsx`**：`buildFloatingPetOverlayUrl` 与「悬浮桌宠主题色」设置项；同时核对 `components/desktopPet/desktopPet.css` 变更未破坏 `.pet-at.peek` 贴边样式，且上游官方安卓桌宠（`hasAndroidPet()`）在网页与糯米机内自动隐藏、不与 `window.__SullyPetShellBridge` 冲突。
-7. **注意区分同名上游文件**：`utils/chatMessageSearch.ts` 与 `components/chat/VoiceFavoritesPortal.tsx` 是上游收藏搜索文件，**不是**自定义顶栏聊天搜索（自定义为 `utils/chatSearch.ts` + `components/chat/ChatSearchModal.tsx`）。
+6. **`apps/DesktopPetApp.tsx`**：保留 `buildFloatingPetOverlayUrl` 与「悬浮快捷聊天」入口（紧邻 `<PetThemeControl theme={theme}/>`）；同时核对 `components/desktopPet/desktopPet.css` 变更未破坏 `.pet-at.peek` 贴边样式，且上游官方安卓桌宠（`hasAndroidPet()`）在网页与糯米机内自动隐藏、不与 `window.__SullyPetShellBridge` 冲突。
+7. **聊天搜索已并入官方组件（2026-12-28）**：原独立 `ChatSearchModal` / `utils/chatSearch.ts` 已移除；现改为在 `apps/Chat.tsx` 顶栏 `extraAction` 直开官方 `ChatHistorySearch`，并在 `components/chat/ChatHistorySearch.tsx` 增加发送方筛选（`HistoryRoleFilter`）以及在 `utils/chatMessageSearch.ts` 剥除彩色字/SVG 源码。
 8. **`apps/Chat.tsx` 与 `components/chat/ChatMessageRows.tsx`（2026-12-20 上游拆出）**：`ChatMessageRows` 需保留 `generatingImageMsgIds` / `onOpenGeneratedImage`（AI 生图弹窗与生成中状态），`apps/Chat.tsx` 的 `handleSendCallback` 需经 `draft.read()` 保留触感空间随文字发送，并保留跨窗口停止同步 `isReplyingAny`。
 9. **`utils/chatPreviewFixtures.ts`（2026-12-24 上游穷举校验）**：上游 `CHAT_TYPE_SAMPLES` 对 `MessageType` 做穷举约束，自定义消息类型 `'generated_image' | 'reading_card'` 需保留在 `Exclude<MessageType, ...>` 名单内，否则 `pnpm run typecheck` 会报错。
 10. **非冲突自定义文件与上游共享钩子联动**：`apps/CharacterCoverApp.tsx` 播放进度需走 `useMusicProgress()`（上游已把 `progress` 从 `useMusic()` 拆出）；`components/desktopPet/FloatingPetChatView.tsx` 藏边状态 `peek` 挂在单个 `Pet` 记录上（不再挂 `PetState` 顶层）；`components/realityBridge/PhoneStateAwarenessPanel.tsx` 使用通用 `components/os/Switch`（原 `AwarenessSwitch` 已由上游移除）。
@@ -90,15 +90,16 @@ git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePat
 - **`thinkingChainPromptEnabled` 心象开关**（2026-11-24 删除，由上游「追加/替换」取代）：`utils/thinkingChainPrompt.ts`、`utils/chatRequestPayload.ts`、`components/chat/ThinkingChainSettingsModal.tsx`、`apps/CallApp.tsx`、`features/collaboration/context.ts`、`utils/activeMsgClient.ts` 的旧开关改动均已清除。
 - **见面模式 `buildCharacterResponsePrinciples` 4 行传参**（2026-12-08 上游已从 `utils/datePrompts.ts` 移除该函数调用）。
 - **`components/os/OverflowRow.tsx` React #185 本地热修**（2026-12-18 上游官方已修复并采纳上游原版）。
+- **独立顶栏聊天搜索页 `components/chat/ChatSearchModal.tsx` / `utils/chatSearch.ts` / `utils/chatSearch.test.ts`**（2026-12-28 经久同意撤除，改在官方 `ChatHistorySearch.tsx` 上加发送方筛选并保留顶栏放大镜快捷入口）。
 
 ---
 
 ## 三、平台约束、兼容性与回归验证清单
 
 ### 1. 平台与数据兼容核对
-- **Vercel Serverless Functions 上限（状态项，核实于 2026-12-24）**：`api/` 目录下实查为 **12 个 `.ts` 文件**（含自定义的 `api/imagegen/proxy.ts` 与 `api/novelai/generate.ts`），达到 Vercel Hobby 免费版 12 个函数上限。若上游在 `api/` 新增函数或后续要加接口，须先核实当前套餐额度与文件数，必要时复用现有端点。
+- **Vercel Serverless Functions 上限（状态项，核实于 2026-12-28）**：`api/` 目录下实查为 **12 个 `.ts` 文件**（含自定义的 `api/imagegen/proxy.ts` 与 `api/novelai/generate.ts`），达到 Vercel Hobby 免费版 12 个函数上限。若上游在 `api/` 新增函数或后续要加接口，须先核实当前套餐额度与文件数，必要时复用现有端点。
 - **角色卡剥离字段（`utils/characterCard.ts` → `CARD_STRIPPED_FIELDS`）**：7 个 `rp*` 开关字段 + `imageGenEnabled` + `roomPlateInjectionVisibility` + `htmlModePromptStyle` + `svgModeEnabled` + `svgModeCustomPrompt` 必须保留在剥离名单内。
-- **备份兼容性**：确认 `BACKUP_FORMAT_VERSION` 与共读室独立库 `SullyOS_ReadingRoom` 读写钩子未被冲掉；自定义本机偏好（颜文字 `sullyos_kaomoji_v1`、触感偏好 `sullyos_touch_space_prefs`、悬浮桌宠偏好 `sullyos_floating_pet_*`、翻唱室配置 `sullyos_character_cover_*`、安卓现实桥配置 `sullyos_android_reality_bridge_v1`）与独立曲库 `sully-character-cover` 保持不污染上游主备份清单。
+- **备份兼容性**：确认 `SUPPORTED_IMPORT_FORMAT_VERSIONS`、`utils/userSpaceBackup.ts` 中的共读室独立库 `reading-room.json` 导出/恢复钩子及 `OSContext.tsx` 旧版 `data.readingRoom` 恢复未被冲掉；自定义本机偏好（颜文字 `sullyos_kaomoji_v1`、触感偏好 `sullyos_touch_space_prefs`、悬浮桌宠偏好 `sullyos_floating_pet_*`、翻唱室配置 `sullyos_character_cover_*`、安卓现实桥配置 `sullyos_android_reality_bridge_v1`）与独立曲库 `sully-character-cover` 保持不污染上游主备份清单。
 
 ### 2. 核心回归测试推荐范围
 ```bash
@@ -107,7 +108,7 @@ pnpm vitest run \
   utils/datePrompts.test.ts \
   utils/chatTurnTranslation.test.ts \
   utils/coloredText.test.ts \
-  utils/chatSearch.test.ts \
+  utils/chatMessageSearch.test.ts \
   utils/kaomojiStore.test.ts \
   utils/touchSpaceTranslate.test.ts \
   utils/xhsCardImages.test.ts \
@@ -118,6 +119,8 @@ pnpm vitest run \
   utils/apiResponseCapture.test.ts \
   utils/readingRoomArchive.test.ts \
   utils/readingRoomRequest.test.ts \
+  utils/readingRoomBackup.test.ts \
+  utils/readingRoomBackupStore.test.ts \
   utils/safeAreaApps.test.ts \
   utils/memoryPalace/roomPlateVisibility.test.ts \
   utils/svgPrompt.test.ts \

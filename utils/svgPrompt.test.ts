@@ -15,7 +15,7 @@ import { buildHtmlPrompt, MINIMAL_HTML_PROMPT } from './htmlPrompt';
 import { buildChatOutputStylePrompt } from './chatOutputStylePrompt';
 import { stripSensitiveCardFields } from './characterCard';
 import { sanitizeForNotification, sanitizeIntoSegments } from './sanitize';
-import { normalizeSearchDisplayText } from './chatSearch';
+import { searchableChatMessageText } from './chatMessageSearch';
 import { stripTranslatableText } from './chatTurnTranslation';
 import { parseCollaborationMarkdown } from '../features/collaboration/markdown';
 import { materializeArtifact, parseArtifactBlocks } from '../features/collaboration/files';
@@ -121,7 +121,7 @@ describe('非气泡路径剥除 SVG 源码', () => {
     expect(segs.some(s => s.sanitized === '[SVG 矢量图]')).toBe(true);
     expect(segs.some(s => s.raw.includes('<svg'))).toBe(true);
 
-    const searchDisplay = normalizeSearchDisplayText({ type: 'text', content: msg });
+    const searchDisplay = searchableChatMessageText({ type: 'text', content: msg });
     expect(searchDisplay).toContain('[SVG 矢量图]');
     expect(searchDisplay).not.toContain('<rect');
 

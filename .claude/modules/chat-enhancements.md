@@ -60,21 +60,21 @@ pnpm vitest run utils/coloredText.test.ts utils/sanitize.test.ts utils/chatTurnT
 
 ---
 
-## 三、顶栏聊天记录搜索与完整前后文查看
+## 三、顶栏聊天搜索快捷入口与发送方筛选
 
 ### 当前有效行为与用户要求
-- **入口**：复用 `ChatHeaderShell` 既有的 `extraAction` 插槽在私聊顶栏右侧放放大镜按钮，**零改动 `ChatHeaderShell.tsx`**，兼容居中/左对齐顶栏与白框美化。
-- **检索与完整上下文**：只读搜索当前角色完整私聊历史，支持关键词、空格多词、日期筛选及「全部 / 我 / 角色」过滤，剥除彩色字标记并将 SVG 源码折成 `[SVG 矢量图]`、高亮命中词。点击任意结果进入**完整前后文视图**（全文绝不截断，默认前后各 10 条并高亮定位，顶部/底部可继续「加载更早 / 更晚 15 条」）。
-- **样式隔离**：弹窗通过 `createPortal` 挂到 `document.body` 并带 `[color-scheme:light]`，避免被 `.sully-chat-root` 美化覆盖。
+- **背景与演进（2026-12-28）**：上游 v3.25 新增了官方「查找聊天记录」（支持日期/时刻、模糊匹配、跳转原气泡与返回搜索结果、复制楼层 `#id`）。经久同意，撤除原有的独立自定义搜索页（`ChatSearchModal` / `utils/chatSearch.ts`），改为在官方搜索页上补充发送方筛选并保留顶栏放大镜快捷入口。
+- **顶栏快捷入口**：`apps/Chat.tsx` 复用 `ChatHeaderShell` 既有的 `extraAction` 插槽在私聊顶栏右侧放放大镜按钮，点击直接打开官方 `ChatHistorySearch`（并收起底部输入面板），**零改动 `ChatHeaderShell.tsx`**，兼容居中/左对齐顶栏与白框美化。
+- **发送方筛选**：在 `components/chat/ChatHistorySearch.tsx` 搜索框下方提供「全部 / 只看我 / 只看角色（群聊：只看成员）」三态筛选（`HistoryRoleFilter`），直接接入 `loadRangeMessagePage` 的 `accept` 游标过滤，保证分页数量、「加载更多」与跳回原消息完全准确，同时使用 `sully-chat-dialog-choice` 兼容白框样式。
+- **彩色字与 SVG 兼容**：`utils/chatMessageSearch.ts` 的 `searchableChatMessageText` 先剥除 `[color=...]` 标记并将 SVG 源码折成 `[SVG 矢量图]`，避免跨色词搜不到或预览漏出源码。
 
 ### 关键文件与定位关键词
-- **关键词**：`ChatSearchModal`、`chatSearch`（注意区分上游收藏搜索 `utils/chatMessageSearch.ts` 与 `VoiceFavoritesPortal.tsx`）
-- **新建文件**：`utils/chatSearch.ts`、`utils/chatSearch.test.ts`、`components/chat/ChatSearchModal.tsx`
-- **既有接线点**：`apps/Chat.tsx`
+- **关键词**：`HistoryRoleFilter`、`searchableChatMessageText`、`extraAction`
+- **既有接线点**：`apps/Chat.tsx`、`components/chat/ChatHistorySearch.tsx`、`utils/chatMessageSearch.ts`、`utils/chatMessageSearch.test.ts`
 
 ### 验证方法
 ```bash
-pnpm vitest run utils/chatSearch.test.ts
+pnpm vitest run utils/chatMessageSearch.test.ts utils/svgPrompt.test.ts
 ```
 
 ---
