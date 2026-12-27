@@ -15,7 +15,8 @@ import {
   readingArchiveFragmentId,
   wrapArchiveSummaryWithDate,
 } from '../features/readingRoom/archive';
-import { chatPreviewText, isVisibleChatMessage } from './chatMessageVisibility';
+import { isVisibleChatMessage } from './chatMessageVisibility';
+import { chatPreviewText } from './chatPreviewText';
 import {
   hasNewMessagesSinceMemoryArchive,
   markWindowMemoryArchived,

@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { ReadingRoomStore } from '../features/readingRoom/store';
 import { buildReadingRoomBackup, parseReadingRoomBackup } from './readingRoomBackup';
+import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
+import { openBackupZip } from './backupZipReader';
+import { saveUserSpaces } from './userSpaces';
 import type { ReadingBook } from '../features/readingRoom/types';
 
 /**
@@ -125,5 +128,45 @@ describe('共读室备份 · 落库往返', () => {
     const selection = await ReadingRoomStore.getSelection();
     expect(selection?.id).toBe('current');
     expect(selection?.charId).toBe(charId);
+  });
+
+  it('统一备份导出（userSpaceBackup）带走共读室，清空后恢复回来，且不含共读室的原版包不清空现有书架', async () => {
+    localStorage.clear();
+    saveUserSpaces([{ id: 'default', name: '甲' }]);
+    const bookId = uniqueId('b');
+    const charId = uniqueId('c');
+    const windowId = uniqueId('rw');
+    await ReadingRoomStore.importAll({
+      books: [book(bookId, '百年孤独')],
+      contents: [{ bookId, content: '许多年以后，面对行刑队。' }],
+      windows: [{ id: windowId, charId, name: '共读百年孤独', createdAt: 10, updatedAt: 20 }],
+      messages: [{ id: uniqueId('rm'), windowId, role: 'user', content: '开头太经典了', createdAt: 21 }],
+      selection: { id: 'current', charId, windowId, updatedAt: 22 },
+    });
+
+    const blob = await exportUserSpaces('full', 'current');
+    // 确认 ZIP 里写出了 reading-room.json 且 manifest 指向它
+    const zip = await openBackupZip(blob);
+    const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+    expect(manifest.readingRoom).toBe('reading-room.json');
+    expect(zip.file('reading-room.json')).toBeTruthy();
+
+    // 清空共读室，用实际导出的包恢复一次
+    await ReadingRoomStore.importAll({});
+    expect(await ReadingRoomStore.listBooks()).toEqual([]);
+
+    await importUserSpaces(zip);
+    const restored = await ReadingRoomStore.exportAll();
+    expect(restored.books?.map(item => item.title)).toEqual(['百年孤独']);
+    expect(restored.contents?.[0].content).toBe('许多年以后，面对行刑队。');
+    expect(restored.messages?.[0].content).toBe('开头太经典了');
+
+    // media_only 备份不带 readingRoom，恢复时不应清空本机共读室
+    const mediaBlob = await exportUserSpaces('media_only', 'current');
+    const mediaZip = await openBackupZip(mediaBlob);
+    const mediaManifest = JSON.parse(await mediaZip.file('user-spaces.json')!.async('string'));
+    expect(mediaManifest.readingRoom).toBeUndefined();
+    await importUserSpaces(mediaZip);
+    expect((await ReadingRoomStore.listBooks()).map(item => item.title)).toEqual(['百年孤独']);
   });
 });

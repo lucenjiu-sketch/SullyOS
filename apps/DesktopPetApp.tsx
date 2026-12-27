@@ -7,6 +7,7 @@ import {isSelfPet,withSelfPet} from '../utils/desktopPet/self';
 import {rememberLetter} from '../utils/desktopPet/travelLetter';
 import {PetRaising, TideSnackSvg} from '../components/desktopPet/PetRaising';
 import {PetCompanionPicker} from '../components/desktopPet/PetCompanionPicker';
+import {PetThemeControl} from '../components/desktopPet/PetThemeControl';
 import {PetTripNotice} from '../components/desktopPet/PetTripNotice';
 import {PaperSkiff} from '../components/desktopPet/PetSailing';
 import {cardKey,type Card} from '../utils/desktopPet/raising';
@@ -41,7 +42,6 @@ import {
     touchRecentPet,
     type Motion,
     type PetState,
-    type PetTheme,
 } from '../utils/desktopPet/state';
 import {petEvent} from '../utils/desktopPet/actions';
 import {buildFloatingPetOverlayUrl} from '../utils/floatingPetChat';
@@ -151,12 +151,6 @@ function PetSizeControl({px, save}: {px:number; save:(value:number)=>void}) {
     </section>;
 }
 
-
-const THEMES: ReadonlyArray<{id: PetTheme; label: string}> = [
-    {id: 'sakura', label: '樱花牛奶'},
-    {id: 'mint', label: '薄荷苏打'},
-    {id: 'peach', label: '奶油蜜桃'},
-];
 
 export default function DesktopPetApp() {
     const os = useOS();
@@ -423,7 +417,7 @@ export default function DesktopPetApp() {
                 if(entry.lines[0].text!==text)entry.lines.push({charId:c.id,charName:c.name,text});
             });
         } catch {
-            os.addToast('这段见闻没能保存，原手记已保留', 'info');
+            os.addToast('见闻保存失败，原手记已保留', 'info');
         } finally {
             setBusy(false);
         }
@@ -435,8 +429,8 @@ export default function DesktopPetApp() {
         if(!targets.size)return;
         const shared=entries.some(e=>targets.has(e.id)&&!personalEntry(e,e.lines[0]?.charId));
         if(!await requestConfirm({
-            title:id?'删除这条手记？':'清空所有伙伴的手记？',
-            message:shared?'这会同时移除相关伙伴的共同记录，删除后无法恢复。':'删除后无法恢复。',
+            title:id?'删除此手记？':'清空所有伙伴的手记？',
+            message:shared?'相关伙伴的共同记录将同时移除，删除后无法恢复。':'删除后无法恢复。',
             confirmText:'删除',
         }))return;
         change(s=>{
@@ -750,7 +744,7 @@ export default function DesktopPetApp() {
                         <StickerWorkshop key={char.id} char={char} paper standalone openStudio={()=>{closeMore();setStudio(char.id);}}/>
                     </Suspense>
                     : <div className="pet-sticker-start">
-                        <p>先为{char.name}保存造型就能导出透明立绘。制作动态表情请选择分片素体 01 或 02。</p>
+                        <p>请先为{char.name}保存造型，之后可导出透明立绘。制作动态表情请选择分片素体 01 或 02。</p>
                         <button type="button" onClick={()=>{closeMore();setStudio(char.id);}}>去造型室</button>
                     </div>}
             </TideSheet>}
@@ -772,7 +766,7 @@ export default function DesktopPetApp() {
                             <button type="button" data-on={!still} aria-pressed={!still} disabled={switchingLook}
                                 onClick={()=>void switchLook(char.id,false)}>动态造型</button>
                         </div>
-                        <p className="pet-look-hint">只切换桌宠显示。造型室和表情工坊仍使用动态造型。</p>
+                        <p className="pet-look-hint">仅切换桌宠显示，造型室和表情工坊仍使用动态造型。</p>
                     </>}
                     <div className="pet-tide-segments" role="group" aria-label="星汐舞台">
                         {(['day','night'] as const).map(t=><button type="button" key={t} data-on={(state.tide||'day')===t}
@@ -788,12 +782,7 @@ export default function DesktopPetApp() {
                     <button className="pet-tide-row" type="button" onClick={()=>{window.location.href=buildFloatingPetOverlayUrl(window.location.href, char?.id);}}>
                         悬浮快捷聊天<span>预览<CaretRight/></span>
                     </button>
-                    <div className="pet-tide-row">悬浮桌宠主题色
-                        <div className="pet-theme-dots" role="group" aria-label="悬浮桌宠主题色">
-                            {THEMES.map(t=><button key={t.id} type="button" className={'pet-theme-dot '+t.id} aria-label={t.label}
-                                title={t.label} aria-pressed={theme===t.id} onClick={()=>change(s=>{s.theme=t.id})}/>)}
-                        </div>
-                    </div>
+                    <PetThemeControl theme={theme}/>
                     <button className="pet-roster-btn pet-tide-row" type="button" onClick={()=>openPickerForSlot(null)}>
                         选择伙伴<span>{active.length} / 3 <CaretRight/></span>
                     </button>

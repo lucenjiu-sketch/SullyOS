@@ -10,6 +10,8 @@ import {
     BUILTIN_NIGHT_SCREENING_PRESET,
     buildStoryMiniTheaterReminder,
     buildStoryActorMemoryEnvelope,
+    frameStoryBackground,
+    storyActorContextLimit,
     buildStoryArchiveMemoryEnvelope,
     buildStoryAffinityAwarenessReminder,
     buildStoryBackstageAftermathReminder,
@@ -25,7 +27,6 @@ import {
     hasStoryTheaterParticipant,
     dedupeTheaterWorldbooks,
     describeEmptyStoryCompletion,
-    describeStoryApiError,
     getStoryPresetPromptGroups,
     getActiveStoryMiniTheaterPrompt,
     getPendingStoryRetryInput,
@@ -49,26 +50,19 @@ import {
 } from './storyTheater';
 
 describe('剧情接口报错诊断', () => {
-    it('保留上游 400 的具体原因', () => {
-        expect(describeStoryApiError(400, { error: { message: 'context_length_exceeded: maximum 32768' } }))
-            .toBe('API Error 400：context_length_exceeded: maximum 32768');
-        expect(describeStoryApiError(400, { error: '最后一条消息必须是 user' }))
-            .toBe('API Error 400：最后一条消息必须是 user');
-    });
-
     it('只在上游明确拒绝末条角色时建议 400 兼容模式', () => {
         expect(isStoryUserLastCompatibilityError('API Error 400: final message role must be user')).toBe(true);
         expect(isStoryUserLastCompatibilityError('API Error 400：最后一条消息必须是 user')).toBe(true);
         expect(isStoryUserLastCompatibilityError('API Error 400: context_length_exceeded')).toBe(false);
     });
 
-    it('空正文会暴露 finish_reason，而不是统一叫用户盲目重试', () => {
+    it('空正文按原因分别说明，不把 finish_reason 字段给用户看', () => {
         expect(describeEmptyStoryCompletion({ choices: [{ finish_reason: 'length', message: { content: '' } }] }))
             .toContain('已用完输出额度');
         expect(describeEmptyStoryCompletion({ choices: [{ finish_reason: 'content_filter', message: { content: '' } }] }))
             .toContain('内容过滤');
         expect(describeEmptyStoryCompletion({ choices: [{ finish_reason: 'stop', message: { content: '' } }] }))
-            .toContain('finish_reason=stop');
+            .toBe('未生成正文：接口返回了空内容，请重试');
     });
 });
 
@@ -94,6 +88,13 @@ describe('剧情原文导出', () => {
 });
 
 describe('多人剧情记忆的人称与归属', () => {
+    it('按角色限定外部原文，并标明剧情时间和知情范围优先', () => {
+        expect([undefined, 0, -1, 2.8, 501].map(storyActorContextLimit)).toEqual([100, 0, 0, 2, 500]);
+        const prompt = frameStoryBackground('阿云', '昨天的暗号是青梅伞');
+        expect(prompt).toContain('阿云 · 日常背景开始');
+        expect(prompt).toContain('本分支各人物的知情范围');
+        expect(prompt).toContain('昨天的暗号是青梅伞\n【阿云 · 日常背景结束');
+    });
     it('把每位角色的召回包进具名专属信封，并阻止把“你”重绑定到面具', () => {
         const result = buildStoryActorMemoryEnvelope('林星', '我记得你那天留下了伞。', '条条', 'Noir');
 
@@ -199,8 +200,8 @@ describe('糯米机原生剧情预设边界', () => {
     });
 
     it('拒绝其它应用的 prompt/completion JSON', () => {
-        expect(() => parseStoryTheaterPreset(JSON.stringify({ prompts: [], prompt_order: [] }), 'foreign.json')).toThrow('只接受糯米机剧情预设');
-        expect(() => parseStoryTheaterPreset(JSON.stringify({ model: 'x', messages: [] }), 'completion.json')).toThrow('只接受糯米机剧情预设');
+        expect(() => parseStoryTheaterPreset(JSON.stringify({ prompts: [], prompt_order: [] }), 'foreign.json')).toThrow('仅支持糯米机剧情预设');
+        expect(() => parseStoryTheaterPreset(JSON.stringify({ model: 'x', messages: [] }), 'completion.json')).toThrow('仅支持糯米机剧情预设');
     });
 
     it('内置小剧场对外只使用“你”和“角色”的称呼', () => {

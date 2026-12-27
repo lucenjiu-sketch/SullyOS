@@ -24,27 +24,27 @@ export default function TranslationStylePicker({ value, onChange }: {
     const { external, display } = splitChatTranslationMode(value);
     return <div className="space-y-3">
         <fieldset className="m-0 min-w-0 border-0 p-0">
-            <legend className="mb-1 text-[11px] font-semibold text-slate-500">翻译方式</legend>
+            <legend className="mb-1 text-[11px] font-semibold text-slate-500 sully-chat-dialog-label">翻译方式</legend>
             <div className="divide-y divide-slate-100">
                 {SOURCES.map(([isExternal, label, detail]) => (
-                    <label key={isExternal ? 'external' : 'self'} className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-[11px]">
+                    <label key={isExternal ? 'external' : 'self'} data-selected={external === isExternal || undefined} className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-xs sully-chat-dialog-choice">
                         <input type="radio" name="chat-translation-source" value={isExternal ? 'external' : 'self'} checked={external === isExternal}
-                            onChange={() => onChange?.(composeChatTranslationMode(isExternal, display))} aria-label={label} className="h-3.5 w-3.5 shrink-0 accent-primary" />
-                        <span className="min-w-0"><span className={external === isExternal ? 'font-semibold text-primary' : 'text-slate-700'}>{label}</span>
-                            <span className="mt-0.5 block text-[10px] leading-normal text-slate-400">{detail}</span></span>
+                            onChange={() => onChange?.(composeChatTranslationMode(isExternal, display))} aria-label={label} className="h-3.5 w-3.5 shrink-0 accent-primary sully-chat-dialog-check" />
+                        <span className="min-w-0"><span className={`${external === isExternal ? 'font-semibold text-primary-text' : 'text-slate-700'} sully-chat-dialog-item-title`}>{label}</span>
+                            <span className="mt-0.5 block text-xs leading-normal text-slate-500 sully-chat-dialog-item-desc">{detail}</span></span>
                     </label>
                 ))}
             </div>
         </fieldset>
         <fieldset className="m-0 min-w-0 border-0 p-0">
-            <legend className="mb-1 text-[11px] font-semibold text-slate-500">译文显示</legend>
+            <legend className="mb-1 text-[11px] font-semibold text-slate-500 sully-chat-dialog-label">译文显示</legend>
             <div className="divide-y divide-slate-100">
                 {DISPLAYS.map(([id, label, detail]) => (
-                    <label key={id} className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-[11px]">
+                    <label key={id} data-selected={display === id || undefined} className="flex min-h-11 cursor-pointer items-center gap-2 py-2 text-xs sully-chat-dialog-choice">
                         <input type="radio" name="chat-translation-style" value={id} checked={display === id}
-                            onChange={() => onChange?.(composeChatTranslationMode(external, id))} aria-label={label} className="h-3.5 w-3.5 shrink-0 accent-primary" />
-                        <span className="min-w-0"><span className={display === id ? 'font-semibold text-primary' : 'text-slate-700'}>{label}</span>
-                            <span className="mt-0.5 block text-[10px] leading-normal text-slate-400">{detail}</span></span>
+                            onChange={() => onChange?.(composeChatTranslationMode(external, id))} aria-label={label} className="h-3.5 w-3.5 shrink-0 accent-primary sully-chat-dialog-check" />
+                        <span className="min-w-0"><span className={`${display === id ? 'font-semibold text-primary-text' : 'text-slate-700'} sully-chat-dialog-item-title`}>{label}</span>
+                            <span className="mt-0.5 block text-xs leading-normal text-slate-500 sully-chat-dialog-item-desc">{detail}</span></span>
                     </label>
                 ))}
             </div>

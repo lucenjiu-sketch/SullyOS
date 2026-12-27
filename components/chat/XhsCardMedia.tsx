@@ -183,7 +183,7 @@ const XhsCardMedia: React.FC<XhsCardMediaProps> = ({ note, selectionMode = false
         <img
           src={note.coverUrl}
           alt=""
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover sully-chat-card-cover"
           loading="lazy"
           referrerPolicy="no-referrer"
           crossOrigin="anonymous"
@@ -200,7 +200,7 @@ const XhsCardMedia: React.FC<XhsCardMediaProps> = ({ note, selectionMode = false
           }}
         />
         {note.type === 'video' && (
-          <div className="absolute top-2 right-2 flex items-center gap-0.5 rounded-full bg-black/50 px-1.5 py-0.5">
+          <div className="absolute top-2 right-2 flex items-center gap-0.5 rounded-full bg-black/50 px-1.5 py-0.5 sully-chat-card-badge">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-3 w-3 text-white">
               <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
             </svg>
@@ -213,7 +213,7 @@ const XhsCardMedia: React.FC<XhsCardMediaProps> = ({ note, selectionMode = false
 
   return (
     <div className="sully-chat-card-banner flex h-14 items-center justify-center bg-gradient-to-r from-red-400 to-pink-500">
-      <span className="text-xs font-medium tracking-wide text-white/80">小红书笔记</span>
+      <span className="text-xs font-medium tracking-wide text-white/80 sully-chat-card-label">小红书笔记</span>
     </div>
   );
 };

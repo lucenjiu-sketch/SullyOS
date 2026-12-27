@@ -3,11 +3,12 @@ import { DB, openDB } from './db';
 import { crc32 } from './crc32';
 import { makeStoryTheaterId, selectStoryArchiveBatch, storyTheaterThreadId } from './storyTheater';
 import { acquireArchiveLock, generateStoryArchiveSummary, resolveTheaterEntryCharMeta } from './storyTheaterArchive';
-import { runMemoryTransaction, txRequest, vecForStorage } from './memoryPalace/db';
+import { runMemoryTransaction, txRequest, vecForStorage, withAddedAt } from './memoryPalace/db';
 import type { EmbeddingConfig, MemoryNode, MemoryVector, RemoteVectorConfig } from './memoryPalace/types';
 import { vectorizeAndStore } from './memoryPalace/vectorStore';
 import { notifyStoryVectorsSaved, storyVectorReviewContent } from './storyTheaterVectorMemory';
 import { datedStoryEvent } from './storySummaryBoxes';
+import { checkStoryRecording, sameStoryRecording, storyEventSections } from './storyMemorySettings';
 import { storyArchiveTimeContext } from './storyChronology';
 import { hasRunnableMemoryPalaceLlm } from './memoryPalace/pipeline';
 
@@ -94,7 +95,7 @@ async function withReviewLock<T>(entryId: string, work: () => Promise<T>): Promi
 }
 
 /** Extract once. Until confirmation only the editable draft exists, and original floors remain visible. */
-export function prepareStoryArchiveReview(entryId: string, api: ReviewApi, trigger: 'auto' | 'manual'): Promise<StoryTheaterEntry | null> {
+export function prepareStoryArchiveReview(entryId: string, api: ReviewApi, trigger: 'auto' | 'manual', signal?: AbortSignal): Promise<StoryTheaterEntry | null> {
     return withReviewLock(entryId, async () => {
         const entry = await freshEntry(entryId);
         if (entry.pendingArchiveReview) return entry;
@@ -111,14 +112,16 @@ export function prepareStoryArchiveReview(entryId: string, api: ReviewApi, trigg
         const time = storyArchiveTimeContext(entry, history, batch);
         const draft: StoryArchiveReviewDraft = {
             id: makeStoryTheaterId(), revision: 0, strategy: trigger === 'manual' ? 'summary' : entry.archiveStrategy,
-            items: parseItems(await generateStoryArchiveSummary(entry.title, batch, api, resolveTheaterEntryCharMeta(entry), true, time.fork, time.previous)),
+            items: parseItems(await generateStoryArchiveSummary(entry.title, batch, api, resolveTheaterEntryCharMeta(entry), true, time.fork, time.previous, entry.storyMemory, signal)),
             fromMessageId: batch[0].id, toMessageId: batch[batch.length - 1].id,
             messageCount: batch.length, sourceDigest: sourceDigest(batch, time),
         };
+        for (const item of draft.items) checkStoryRecording(item.content, entry.storyMemory);
         return changeEntry(entryId, ['messages'], async (fresh, tx) => {
             if (fresh.pendingArchiveReview) return fresh;
             if (!fresh.archiveReviewEnabled || (fresh.archiveMode ?? 'auto') !== trigger || fresh.archiveStrategy !== entry.archiveStrategy
-                || fresh.title !== entry.title || fresh.archiveAfter !== entry.archiveAfter || fresh.archiveKeepRecent !== entry.archiveKeepRecent) {
+                || fresh.title !== entry.title || fresh.archiveAfter !== entry.archiveAfter || fresh.archiveKeepRecent !== entry.archiveKeepRecent
+                || !sameStoryRecording(fresh.storyMemory, entry.storyMemory)) {
                 throw new Error('剧情归档设置已变更，草稿未保存');
             }
             verifySource(fresh, await readHistory(tx, entryId), draft);
@@ -169,7 +172,7 @@ export function confirmStoryArchiveReview(entryId: string, draftId: string, revi
             throw new Error('这份草稿已归档，已存内容与本页不同。本页修改未写入，请重新读取本机记录');
         }
         const draft = requireDraft(entry, draftId, revision);
-        if (!items.length || items.some(item => !item.id || !item.content) || new Set(items.map(item => item.id)).size !== items.length) {
+        if (!items.length || items.some(item => !item.id || !storyEventSections(item.content).length) || new Set(items.map(item => item.id)).size !== items.length) {
             throw new Error('请保留至少一条事件，并填写每一条的正文');
         }
         verifySource(entry, storyRows(await DB.getMessagesByCharId(threadId, true), entryId), draft);
@@ -181,7 +184,7 @@ export function confirmStoryArchiveReview(entryId: string, draftId: string, revi
                 tx.objectStore('messages').put({ ...row, metadata: { ...row.metadata, theaterArchived: true, theaterArchiveStrategy: draft.strategy } });
             }
             for (const { node, vector } of vectors) {
-                tx.objectStore('memory_nodes').add(node);
+                tx.objectStore('memory_nodes').add(withAddedAt(node));
                 tx.objectStore('memory_vectors').add({ ...vector, vector: vecForStorage(vector.vector) });
             }
             return { ...fresh, pendingArchiveReview: undefined, archives: [...fresh.archives, {

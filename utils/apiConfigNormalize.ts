@@ -1,5 +1,6 @@
 import type { APIConfig, ApiPreset, CompanionVideoApiConfig, DecisionApiConfig, DecisionUse, DialogueApiConfig, VisionApiConfig } from '../types';
 import { normalizeLlmBaseUrl } from './llmEndpoint';
+import { normalizeReasoningEffort } from './reasoningEffort';
 
 // Clipboard contents can carry zero-width characters that String.trim() does not
 // remove. They are never valid at the edges of an API URL, token, or model id.
@@ -40,6 +41,8 @@ export function normalizeDialogueSlot(slot: DialogueApiConfig): DialogueApiConfi
     ...(typeof slot.stream === 'boolean' ? { stream: slot.stream } : {}),
     ...(typeof slot.temperature === 'number' && Number.isFinite(slot.temperature) ? { temperature: slot.temperature } : {}),
     ...(maxTokens !== undefined ? { maxTokens } : {}),
+    // 键一直在：整套配置常被展开合并到全局配置上，缺了键会留下上一家的强度
+    reasoningEffort: normalizeReasoningEffort(slot.reasoningEffort),
     ...normalizePresetMeta(slot),
   };
 }
@@ -65,6 +68,7 @@ function normalizeVisionSlot(visionApi: VisionApiConfig): VisionApiConfig {
     ...(typeof visionApi.stream === 'boolean' ? { stream: visionApi.stream } : {}),
     ...(typeof visionApi.temperature === 'number' && Number.isFinite(visionApi.temperature) ? { temperature: visionApi.temperature } : {}),
     ...(maxTokens !== undefined ? { maxTokens } : {}),
+    reasoningEffort: normalizeReasoningEffort(visionApi.reasoningEffort),
     ...normalizePresetMeta(visionApi),
   };
 }
@@ -101,7 +105,7 @@ const normalizeDecision = (decision: DecisionApiConfig): DecisionApiConfig => {
     ...(uses ? { uses } : {}),
   };
 };
-// 鱼声 12-02 起用 s3-pro-free 顶替 s2.1-pro-free；不认识的模型名会被按付费的 s2.1-pro 生成，
+// 鱼声用 s3-pro-free 顶替 s2.1-pro-free，未知模型名可能会按付费默认模型生成，
 // 所以旧的免费名字在读配置和发请求时都要换成新名字，免得免费用户被悄悄扣费。
 export const migrateFishModel = (model?: string): string | undefined =>
   model?.trim().toLowerCase() === 's2.1-pro-free' ? 's3-pro-free' : model;
@@ -118,6 +122,7 @@ export function normalizeApiConfig(config: APIConfig): APIConfig {
     baseUrl: normalizeLlmBaseUrl(normalizeApiBaseUrl(config.baseUrl), config.apiType),
     apiKey: normalizeApiCredential(config.apiKey),
     model: normalizeApiModel(config.model),
+    reasoningEffort: normalizeReasoningEffort(config.reasoningEffort),
     ...(stt ? { companionStt: {
       provider: stt.provider === 'doubao' ? 'doubao' as const : 'browser' as const,
       apiKey: normalizeApiCredential(stt.apiKey),

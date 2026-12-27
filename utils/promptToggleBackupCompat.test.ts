@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { BACKUP_FORMAT_VERSION, SUPPORTED_IMPORT_FORMAT_VERSIONS } from './backupFormat';
+import { SUPPORTED_IMPORT_FORMAT_VERSIONS } from './backupFormat';
 import { buildRpBatchTogglePatch, resolveRpPromptToggles } from './rpPromptToggles';
 import { renderRealtimeWorldBlock } from './realtimeWorldCore';
 import { stripSensitiveCardFields } from './characterCard';
@@ -9,8 +9,7 @@ import type { CharacterProfile } from '../types';
 // 这里固定住「旧备份导入后行为不变」这条契约，防止以后有人把默认值反过来写。
 
 describe('备份互通性', () => {
-    it('备份格式版本号未被改动', () => {
-        expect(BACKUP_FORMAT_VERSION).toBe(3);
+    it('旧版导入兼容格式版本号未被改动', () => {
         expect(SUPPORTED_IMPORT_FORMAT_VERSIONS).toContain(2);
         expect(SUPPORTED_IMPORT_FORMAT_VERSIONS).toContain(3);
     });

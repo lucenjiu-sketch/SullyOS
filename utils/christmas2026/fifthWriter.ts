@@ -83,22 +83,17 @@ async function marketContext({char,user}:WriterInput,live:()=>boolean) {
 
 type Reply={fields?:Record<string,unknown>; issue?:FifthIssue};
 
-export async function nightRequest({char,user,globalApi}:WriterInput,slot:number,task:string,data:unknown,signal:AbortSignal,schedule=scheduleFor(),context?:Awaited<ReturnType<typeof marketContext>>):Promise<Reply> {
+export async function nightRequest({char,user,globalApi}:WriterInput,slot:number,task:string,data:unknown,signal:AbortSignal,
+    schedule=scheduleFor(),context?:Awaited<ReturnType<typeof marketContext>>,onStreamProgress?:()=>void):Promise<Reply> {
     // 没有新标记的旧票继续沿用开票时的精简范围。
     const actor:CharacterProfile=context?.actor??{id:char.id===BUILTIN_SULLY_ID?char.id:'fifth-actor',name:char.name,avatar:'',description:char.description||'',
         systemPrompt:char.systemPrompt?.trim()||'按你们实际的相处方式和关系说话。',
         worldview:char.worldview,mountedWorldbooks:char.mountedWorldbooks,memories:[],
         memoryPalaceInjection: '',roomPlatesInjection: ''};
     const api=resolveDialogueApi(globalApi,char);
-    const budget=task===casting?2400:schedule.budgets[slot];
     const configured=normalizeDialogueMaxTokens(api.maxTokens);
-    // 回信独用一次请求，按用户实际设置留足输出空间。其他节目仍保留各自的开销上限。
-    const limit=budget==='letter' ? configured??16384 : Math.min(configured??budget,budget);
     const part=task===casting?'casting':slot===schedule.letter?'letter':slot===schedule.window?'window':
         slot===schedule.first?'opening':'shops';
-    const shopBatch=part==='opening'||part==='shops';
-    const brief=shopBatch&&limit<(schedule.first===1?5200:3600)?
-        '\n本轮输出较短，覆盖以上字数建议。请把所有店合计压到 '+Math.max(160,Math.floor(limit*.36))+' 字内。按指定顺序写齐外层字段，各店优先写齐主体及同行对话。先省略附加节目，再精简篇幅。接话即使只有几句，也要让人听出你在回应哪一句，各自说出一个新细节。':'';
     const recent=(part==='opening'||part==='letter')&&context?.recent.length
         ?(part==='letter'?'最近的私聊节选（过往对话）':'最近的私聊节选，仅供辨认平时的相处和语气，不是待回复的消息。')+'\n'+JSON.stringify(context.recent)+'\n\n':'';
     const body=typeof data==='string'?data:JSON.stringify(data);
@@ -106,20 +101,21 @@ export async function nightRequest({char,user,globalApi}:WriterInput,slot:number
         char:actor,user:context?user:{name:user.name,bio:'',avatar:''},scene:'apps.christmas',includeDetailedMemories:!!context,
         groupOptions:part==='letter'?{headerOverride:'【写信人与收信人】'}:undefined,
         layout:{deferVolatile:!context,skipAntiFiller:true,omitEmptyMemoryBank:true},timeOptions:{skipTimeAwareness:true,skipUserHoliday:true},
-        instructions:(part==='letter'?'':rules+'\n')+task+brief+facePrompt(faceKeys(dateCast(char)),part),
+        instructions:(part==='letter'?'':rules+'\n')+task+facePrompt(faceKeys(dateCast(char)),part),
     },[{role:'user',content:recent+body}]);
     if(signal.aborted || isApiRequestCaptureArmed())return {issue:{code:'capture'}};
+    const payloadBody:Record<string,unknown>={model:api.model,messages,stream:true,temperature:part==='casting'?.35:.85};
+    if(configured!==undefined)payloadBody.max_tokens=configured;
     const options={
         method:'POST',signal,__sullyHandlesFailure:true,
         __sullyMeta:{appId:'special-moments',appName:'特别时光',charId:char.id,charName:char.name,purpose:'第五分钟·'+schedule.purposes[slot]},
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+api.apiKey},
-        body:JSON.stringify({model:api.model,messages,stream:true,temperature:part==='casting'?.35:.85,
-            max_tokens:limit}),
+        body:JSON.stringify(payloadBody),
     };
     let response:Response|undefined;
     try{
         response=await fetchLlm(api.baseUrl.replace(/\/+$/,'')+'/chat/completions',options);
-        const body=await safeResponseJson(response);
+        const body=await safeResponseJson(response,undefined,{onStreamProgress});
         const payload=Array.isArray(body)&&body[0]?.error?body[0]:body;
         const choice=payload?.choices?.[0];
         if(!response.ok||(!choice?.message?.content && (payload?.error||choice?.error))){
@@ -333,10 +329,17 @@ export class NightWriter {
             this.halt('storage');
             return {};
         }finally{clearTimeout(deadline);}
-        // 两三家店合写的长回复与信同样预留五分钟。短请求维持原上限。
-        const budget=scheduleFor(t).budgets[slot];
-        const longRequest=budget==='letter'||(budget>=9000&&task!==casting);
-        const timer=setTimeout(()=>ac.abort(),longRequest?300_000:120_000);
+        // 各路独立计算无输出时长。每次增量只更新时刻，避免每个 token 都重建定时器。
+        const schedule=scheduleFor(t);
+        const idleMs=schedule.longSlots.includes(slot)&&task!==casting?300_000:120_000;
+        let lastOutput=performance.now();
+        const progress=()=>{lastOutput=performance.now();};
+        const checkIdle=()=>{
+            const remaining=idleMs-(performance.now()-lastOutput);
+            if(remaining>0)timer=setTimeout(checkIdle,Math.ceil(remaining));
+            else ac.abort();
+        };
+        let timer=setTimeout(checkIdle,idleMs);
         try{
             const aborted=new Promise<never>((_,reject)=>ac.signal.addEventListener('abort',()=>reject(Error('stopped')),{once:true}));
             const send=async():Promise<Reply>=>{
@@ -345,7 +348,7 @@ export class NightWriter {
                 if(ac.signal.aborted||!this.live||isApiRequestCaptureArmed())return {issue:{code:'capture'}};
                 const body=typeof data==='function'?await data(ac.signal):data;
                 if(ac.signal.aborted||!this.live||isApiRequestCaptureArmed())return {issue:{code:'capture'}};
-                return nightRequest(this.input,slot,task,body,ac.signal,scheduleFor(t),context);
+                return nightRequest(this.input,slot,task,body,ac.signal,schedule,context,progress);
             };
             return await Promise.race([send(),aborted]);
         }catch{
@@ -423,9 +426,9 @@ export class NightWriter {
             }
         }
         const invite=opening?{
-            opening:now.opening||spoken(voice(result?.opening,'opening'),380)||undefined,
+            opening:now.opening||spoken(voice(result?.opening,'opening'))||undefined,
             lamp:now.lamp||this.dialogue(result?.lamp,'lamp',voice),
-            greeting:now.greeting||spoken(voice(result?.greeting,'greeting'),110)||undefined,
+            greeting:now.greeting||spoken(voice(result?.greeting,'greeting'))||undefined,
         }:{};
         if(plan?.ideas){
             // 只为缺稿的店保存待用的场面，刷新后仍可按原先的点子续写。
@@ -483,12 +486,12 @@ export class NightWriter {
         const banter:string[]=[];
         if(!this.live.banter?.length&&Array.isArray(raw?.banter))for(const x of raw.banter.slice(0,5)){
             const key=('banter'+banter.length) as FaceLine;
-            const line=spoken(voice(x,key),90);
+            const line=spoken(voice(x,key));
             if(line)banter.push(line);
             else delete faces[key];
         }
         const current=this.live;
-        const giftReply=current.giftReply||spoken(voice(raw?.giftReply,'giftReply'),260)||undefined;
+        const giftReply=current.giftReply||spoken(voice(raw?.giftReply,'giftReply'))||undefined;
         this.host.update({giftReply,banter:current.banter?.length?current.banter:banter,faces,midnight});
         if(!midnight)this.fail(slot,issue??{code:'window'});
     }

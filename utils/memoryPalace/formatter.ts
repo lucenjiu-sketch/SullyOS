@@ -61,14 +61,17 @@ export async function expandAndFormat(
     userName?: string,
     /** 注入上限。rerank 启用时传 15 + topN，让 rerank 额外召回的不被切。 */
     maxOutputItems: number = DEFAULT_MAX_OUTPUT_ITEMS,
-    options?: { omitDates?: boolean; onRecallReceipt?: (ids: string[]) => void },
+    options?: { fictionalInput?: boolean; omitDates?: boolean; onRecallReceipt?: (ids: string[]) => void },
 ): Promise<string> {
     const MAX_OUTPUT_ITEMS = maxOutputItems;
-    const omitDates = options?.omitDates === true;
+    const fictionalInput = options?.fictionalInput === true;
+    const omitDates = fictionalInput || options?.omitDates === true;
     // 0. 加载便利贴置顶记忆（pinnedUntil > now，不占 15 条名额）
     const now = Date.now();
     const allCharNodes = await MemoryNodeDB.getByCharId(charId);
-    const pinnedNodes = allCharNodes.filter(n => n.pinnedUntil && n.pinnedUntil > now && !n.archived);
+    // 创作纪念记的是保存作品的动作，不能经角色召回把另一条线的结局带回剧场。
+    const visible = (node: MemoryNode) => node.charId === charId && !(fictionalInput && node.storyOrigin);
+    const pinnedNodes = fictionalInput ? [] : allCharNodes.filter(n => n.pinnedUntil && n.pinnedUntil > now && !n.archived);
     const pinnedIds = new Set(pinnedNodes.map(n => n.id));
 
     if (results.length === 0 && anticipations.length === 0 && pinnedNodes.length === 0) return '';
@@ -79,6 +82,7 @@ export async function expandAndFormat(
     const standaloneItems: ScoredMemory[] = [];
 
     for (const r of results) {
+        if (!visible(r.node)) continue;
         if (pinnedIds.has(r.node.id)) continue; // 已置顶不再下沉到列表里
         if (r.node.archived) continue;          // 防御：理论上 archived 不会到这里
 
@@ -108,12 +112,12 @@ export async function expandAndFormat(
 
     for (const [boxId, hit] of boxHits) {
         const box = await EventBoxDB.getById(boxId);
-        if (!box) {
+        if (!box || box.charId !== charId) {
             // box 丢失 → 退化为单条命中
             renderItems.push(buildStandaloneItem(hit.sample, localNodeMap, now, omitDates));
             continue;
         }
-        const item = await buildBoxItem(box, hit.topScore, localNodeMap, now, hit.guaranteed, omitDates);
+        const item = await buildBoxItem(box, hit.topScore, localNodeMap, now, visible, hit.guaranteed, omitDates);
         if (item) renderItems.push(item);
     }
 
@@ -129,6 +133,7 @@ export async function expandAndFormat(
     });
     const finalItems = renderItems.slice(0, MAX_OUTPUT_ITEMS);
     const cutItems = renderItems.slice(MAX_OUTPUT_ITEMS);
+    if (!finalItems.length && !anticipations.length && !pinnedNodes.length) return '';
 
     // ── 召回回执：把这次实际注入 prompt 的 memoryId 落到 localStorage ──
     // 用途见 ./recallReceipts.ts。便利贴也算注入（用户对某条便利贴可能纠正）。
@@ -137,8 +142,10 @@ export async function expandAndFormat(
         const injectedIds: string[] = [];
         for (const it of finalItems) injectedIds.push(...it.sourceIds);
         for (const id of pinnedIds) injectedIds.push(id);
-        if (options?.onRecallReceipt) options.onRecallReceipt(injectedIds);
-        else recordRecallReceipt(charId, injectedIds);
+        if (!fictionalInput) {
+            if (options?.onRecallReceipt) options.onRecallReceipt(injectedIds);
+            else recordRecallReceipt(charId, injectedIds);
+        }
     } catch (e) {
         // 回执只是 extraction 阶段的辅助，写失败不影响本次召回输出
         console.warn('🏰 [MemoryPalace] recordRecallReceipt failed:', e);
@@ -147,9 +154,8 @@ export async function expandAndFormat(
     // ─── 调试：打印最终注入 prompt 的完整列表 ─────────────
     //
     // 打开控制台展开这个 group，能看到：
-    //  - 每条的 rank / score / 所属房间 / 完整文字 / 字数
-    //  - 是独立记忆还是事件盒（盒子会打印 summary + 所有活节点完整内容，
-    //    验证盒内成员有没有真的一起出来）
+    //  - 每条的 rank / score / 编号 / 所属房间 / 字数（不打正文）
+    //  - 是独立记忆还是事件盒（盒子会标出 summary 和活节点的条数）
     //  - 被截断的 item 也会列出来（标 ✂️），方便判断是不是应该注入的事件盒被挤掉了
     const finalTotalChars = finalItems.reduce((s, it) => s + it.body.length, 0);
     const pinnedTotalChars = pinnedNodes.reduce((s, n) => s + n.content.length, 0);
@@ -163,7 +169,7 @@ export async function expandAndFormat(
         for (const p of pinnedNodes) {
             const daysLeft = Math.ceil((p.pinnedUntil! - now) / (24 * 60 * 60 * 1000));
             console.log(
-                `📌 [${p.room}] 剩余 ${daysLeft} 天 · ${p.content.length} 字\n${p.content}`
+                `📌 ${p.id} [${p.room}] 剩余 ${daysLeft} 天 · ${p.content.length} 字`
             );
         }
         console.groupEnd();
@@ -180,13 +186,13 @@ export async function expandAndFormat(
             const meta = it.debugLabel.slice(4 + boxId.length + 1); // "(N live + summary)"
             console.log(
                 `#${i + 1} [${it.room}] score=${scoreStr}`
-                + ` 📦 ${boxId} ${meta} · 命中 ${hitCount} 条 · ${chars} 字\n${it.body}`
+                + ` 📦 ${boxId} ${meta} · 命中 ${hitCount} 条 · ${chars} 字`
             );
         } else {
             const nodeId = it.debugLabel.slice(4); // "mem xxx" → "xxx"
             console.log(
                 `#${i + 1} [${it.room}] score=${scoreStr}`
-                + ` 🔹 独立 ${nodeId} · ${chars} 字\n${it.body}`
+                + ` 🔹 独立 ${nodeId} · ${chars} 字`
             );
         }
     });
@@ -305,6 +311,7 @@ async function buildBoxItem(
     topScore: number,
     localNodeMap: Map<string, MemoryNode>,
     now: number,
+    visible: (node: MemoryNode) => boolean,
     guaranteed: boolean = false,
     omitDates: boolean = false,
 ): Promise<RenderItem | null> {
@@ -312,13 +319,13 @@ async function buildBoxItem(
     let summary: MemoryNode | null = null;
     if (box.summaryNodeId) {
         const s = localNodeMap.get(box.summaryNodeId) || (await MemoryNodeDB.getById(box.summaryNodeId)) || null;
-        if (s) summary = s;
+        if (s && visible(s)) summary = s;
     }
     // 加载活节点（按时间升序）
     const liveNodes: MemoryNode[] = [];
     for (const id of box.liveMemoryIds) {
         const n = localNodeMap.get(id) || (await MemoryNodeDB.getById(id));
-        if (n && !n.archived) liveNodes.push(n);
+        if (n && visible(n) && !n.archived) liveNodes.push(n);
     }
     liveNodes.sort((a, b) => effectiveNodeEventTime(a) - effectiveNodeEventTime(b));
 
