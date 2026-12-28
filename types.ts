@@ -3497,6 +3497,10 @@ export interface CharacterProfile {
   monthlyRecallEnabled?: boolean;
   /** 默认隐藏 ChatApp 的按月 RECALL 指令提示；false 恢复提示，不禁用指令解析。 */
   hideMonthlyRecallPrompt?: boolean;
+  /** 允许角色在私聊中主动翻找本机历史原文（私聊 + 见面 + 共读讨论），默认关闭。 */
+  sourceTextSearchEnabled?: boolean;
+  /** 角色单轮回复最多触发搜原文的次数上限（1~3，默认 2）。 */
+  sourceTextSearchMaxCalls?: 1 | 2 | 3;
   
   writerPersona?: string;
   writerPersonaGeneratedAt?: number;

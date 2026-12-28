@@ -79,6 +79,8 @@ import { setLuckinSessionLocation } from '../utils/luckinLocation';
 import { isLuckinActivatedInMessages, LUCKIN_ACTIVATE_TRIGGER, LUCKIN_DEACTIVATE_TRIGGER } from '../utils/luckinToolBridge';
 import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
 import GeneratedImageModal from '../components/chat/GeneratedImageModal';
+import SourceTextSearchModal from '../components/chat/SourceTextSearchModal';
+import type { SourceTextSearchTraceEntry } from '../utils/sourceTextSearch';
 import { generateAndStoreImage, selectAutoGenerateCandidateIds, type AutoGenTrackerState } from '../utils/imageGen';
 import { deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import type { GeneratedImageMeta } from '../utils/imageGenTypes';
@@ -1051,6 +1053,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // --- AI 生图：点击生图 / 重 roll（保留旧图）/ 改词 / 切封面 / 删单张 / 可选自动生图 ---
     const [activeGenImageMsgId, setActiveGenImageMsgId] = useState<number | null>(null);
+    const [activeSourceSearchTrace, setActiveSourceSearchTrace] = useState<SourceTextSearchTraceEntry[] | null>(null);
+    useEffect(() => { setActiveSourceSearchTrace(null); }, [char?.id]);
     const [generatingImageMsgIds, setGeneratingImageMsgIds] = useState<Record<number, boolean>>({});
     const autoGenTrackerRef = useRef<AutoGenTrackerState>({ initializedForCharId: null, seenIds: new Set() });
 
@@ -4181,6 +4185,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // Memoize ChatInputArea callbacks
     const handleOpenGeneratedImage = useCallback((msg: Message) => setActiveGenImageMsgId(msg.id), []);
+    const handleOpenSourceSearchTrace = useCallback((trace: SourceTextSearchTraceEntry[]) => setActiveSourceSearchTrace(trace), []);
     const handleSendCallback = () => {
         if (pendingTouch) {
             const combined = buildTouchMessage(draft.read(), pendingTouch);
@@ -4536,6 +4541,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     onOpenCollaborationFile={handleOpenCollaborationFile}
                     onRestoreLibraryCard={restoreLibraryCard}
                     onOpenGeneratedImage={handleOpenGeneratedImage}
+                    onOpenSourceSearchTrace={handleOpenSourceSearchTrace}
                     thinkingChainOptions={thinkingChainOptions}
                 />
                 {browsingHistory && <ChatHistoryEdge direction="newer" hasMore={hasNewerHistoryWindow} onExtend={historyWindow.extend} />}
@@ -4758,6 +4764,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             </div>
             </div>
             {/* .sully-chat-root 仅包裹聊天舞台；系统弹窗、迷你应用与底部面板挂载在舞台外，避免白框顶层颜色/字体规则向表单和对话框继承。 */}
+            <SourceTextSearchModal
+                entries={activeSourceSearchTrace}
+                onClose={() => setActiveSourceSearchTrace(null)}
+            />
 
             {/* 记忆整理结果 — 弹窗（高级感） */}
             {memoryPalaceResult && (

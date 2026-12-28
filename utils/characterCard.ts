@@ -95,6 +95,8 @@ export const CARD_STRIPPED_FIELDS = [
   'roomPlateInjectionVisibility', // 底色认知门牌发给模型的模块开关由接收方自己决定
   'hideMonthlyRecallPrompt', // ChatApp 的旧版记忆调阅提示偏好由接收方自己决定
   'monthlyRecallEnabled', // 自主月度查阅与 API 消耗偏好由接收方决定
+  'sourceTextSearchEnabled', // 角色主动翻找本地原文开关与 API 消耗偏好由接收方决定
+  'sourceTextSearchMaxCalls', // 单轮搜原文次数上限由接收方决定
 
   // 4) 运行时状态残留
   'activeBuffs',

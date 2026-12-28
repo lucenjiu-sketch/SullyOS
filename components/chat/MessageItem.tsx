@@ -43,6 +43,7 @@ import { isReducedBlurActive } from '../../utils/blurPolicy';
 import { isImageValue } from '../../utils/blobRef';
 import { ChatTokenImg, useChatMediaUrl } from './chatMedia';
 import { buildReplySnapshotContent } from '../../utils/applyAssistantPostProcessing';
+import { formatSourceSearchPillSummary, type SourceTextSearchTraceEntry } from '../../utils/sourceTextSearch';
 import { cleanBubbleText, hasVisibleBubbleText, hasVisibleCharacter } from '../../utils/sanitize';
 import TokenImg from '../os/TokenImg';
 import EmojiImage from './EmojiImage';
@@ -1251,6 +1252,9 @@ interface MessageItemProps {
     sendPhase?: ChatSendPhase;
     /** 云端即时对话这一轮跑过的工具（已译成人话），只挂在该轮最后一条气泡上；空则不画。 */
     toolTrace?: string;
+    /** 角色本机翻找历史原文的轨迹，挂在该轮最后一条助手气泡下方，点击可展开查看。 */
+    sourceSearchTrace?: SourceTextSearchTraceEntry[];
+    onOpenSourceSearchTrace?: (trace: SourceTextSearchTraceEntry[]) => void;
     /** HTML / 心象 / 音乐卡片的出现位置（聊天细节微调 chatModuleAlign 合并后的生效值）。缺省 = 居中 */
     moduleAlign?: 'anchor' | 'center';
     /** 流式预览无缝接棒时，正式消息首帧已经可见，不应再次从透明态淡入。 */
@@ -1335,6 +1339,8 @@ const MessageItem = React.memo(({
     timestampNow,
     sendPhase,
     toolTrace,
+    sourceSearchTrace,
+    onOpenSourceSearchTrace,
     moduleAlign = 'center',
     suppressEntranceAnimation = false,
     onMcdSendCart,
@@ -1962,6 +1968,23 @@ const MessageItem = React.memo(({
                             </svg>
                             <span className="min-w-0 break-words">调用了工具：{toolTrace}</span>
                         </div>
+                    )}
+                    {sourceSearchTrace && sourceSearchTrace.length > 0 && !selectionMode && (
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenSourceSearchTrace?.(sourceSearchTrace);
+                            }}
+                            className="sully-chat-tool-trace mt-1 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/85 px-2.5 py-0.5 text-[10.5px] font-medium leading-snug text-slate-600 shadow-sm hover:bg-white active:scale-[0.98] transition-all select-none text-left"
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true">
+                                <circle cx="11" cy="11" r="7" />
+                                <path d="m20 20-3.5-3.5" />
+                            </svg>
+                            <span className="min-w-0 truncate">{formatSourceSearchPillSummary(sourceSearchTrace)}</span>
+                            <span className="shrink-0 text-[10px] text-primary-text font-semibold">查看</span>
+                        </button>
                     )}
                     {/* 这一轮最后那次输出被输出上限截断（见 utils/outputLimit.ts）。多选时同工具胶囊一样让位。 */}
                     {!isUser && m.type === 'text' && onPlayVoice && !selectionMode && <VoiceTranslationStatus messageId={m.id} onRetry={voiceData?.url ? undefined : () => onPlayVoice(m.id)} />}
@@ -4107,6 +4130,8 @@ const MessageItem = React.memo(({
            prev.timestampNow?.getTime() === next.timestampNow?.getTime() &&
            prev.sendPhase === next.sendPhase &&
            prev.toolTrace === next.toolTrace &&
+           prev.sourceSearchTrace === next.sourceSearchTrace &&
+           prev.onOpenSourceSearchTrace === next.onOpenSourceSearchTrace &&
            prev.moduleAlign === next.moduleAlign &&
            prev.previewExpanded === next.previewExpanded &&
            prev.previewTransferOpen === next.previewTransferOpen &&

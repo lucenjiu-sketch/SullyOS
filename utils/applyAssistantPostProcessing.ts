@@ -1,6 +1,17 @@
 import { withReplyCancellation, type ReplyRun } from './chatReplyCancellation';
 import { appendInstantTraceEntry } from './instantTraceLog';
 import { stripDisabledMonthlyRecall } from './monthlyRecall';
+import {
+    extractSourceTextSearchCalls,
+    formatSourceTextSearchFeedback,
+    isSourceTextSearchEnabled,
+    resolveSourceTextSearchMaxCalls,
+    runSourceTextSearch,
+    stripDisabledSourceTextSearch,
+    stripSourceTextSearchTags,
+    type SourceTextSearchResult,
+    type SourceTextSearchTraceEntry,
+} from './sourceTextSearch';
 import { dialogueMaxTokens } from './characterApi';
 import { extractGeneratedImageSegments, hasGeneratedImageTag } from './imageGen';
 import { getActiveImageGenConfig, getActivePromptStyle } from './imageGenTypes';
@@ -663,6 +674,7 @@ export interface PostProcessCtx {
 const SECOND_PASS_TAGS: ReadonlyArray<[kind: string, re: RegExp]> = [
     ['RECALL', /\[\[RECALL:\s*\d{4}[-/年]\d{1,2}\]\]/g],
     ['SEARCH', /\[\[SEARCH:\s*.+?\]\]/g],
+    ['SEARCH_HISTORY', /\[\[SEARCH_HISTORY[:：]\s*[^\]]+?\]\]/gi],
     ['READ_DIARY', /\[\[READ_DIARY:\s*.+?\]\]/g],
     ['FS_READ_DIARY', /\[\[FS_READ_DIARY:\s*.+?\]\]/g],
     ['READ_NOTE', /\[\[READ_NOTE:\s*.+?\]\]/g],
@@ -744,9 +756,11 @@ export async function applyAssistantPostProcessing(
     // 全函数落库一律走这里，别直接调 DB.saveMessage——漏一处就会出现气泡时间戳互相打架。
     // 顺带记下当前这一轮最后落库的正文气泡，回复被截断时标在它上面（见 markOutputLimitTruncation）。
     let roundLastTextId: number | undefined;
+    let turnLastAssistantId: number | undefined;
     const persistMessage: typeof DB.saveMessage = async (msg) => {
         const id = await (ctx.replyRun?.saveMessage ?? DB.saveMessage)(messageTimestamp != null ? { ...msg, timestamp: messageTimestamp } : msg);
         if (msg.role === 'assistant' && msg.type === 'text') roundLastTextId = id;
+        if (msg.role === 'assistant') turnLastAssistantId = id;
         return id;
     };
     const {
@@ -906,7 +920,7 @@ export async function applyAssistantPostProcessing(
         (directives || []).flatMap(d => d.type === 'friend_feed_reply' ? [d.action] : [])));
     let aiContent = rawAiContent;
     aiContent = detachShortcuts(normalizeAiContent(aiContent));
-    aiContent = stripDisabledMonthlyRecall(aiContent, char);
+    aiContent = stripDisabledSourceTextSearch(stripDisabledMonthlyRecall(aiContent, char), char);
     // 先于 lead-in / 二轮渲染消费：否则控制标签会作为普通气泡短暂闪给用户看。
     aiContent = await replyStep(async () => consumeScheduleChanges(aiContent, utteranceAt));
     // 在任何 lead-in/二轮渲染之前先剥掉仿卡片文本，防止它被 chunkText 拆成灰色普通气泡。
@@ -1188,11 +1202,17 @@ export async function applyAssistantPostProcessing(
     let spokeAny = ctx.leadInShown === true;
     /** 真正执行过工具、回连过模型的轮数。 */
     let toolRounds = 0;
+    /** 本轮翻找本机历史原文的执行次数（受角色上限硬约束）与气泡可点击轨迹。 */
+    const sourceSearchEnabled = !skipSecondPassLLM && isSourceTextSearchEnabled(char);
+    const sourceSearchMaxCalls = resolveSourceTextSearchMaxCalls(char);
+    let sourceSearchExecutedCount = 0;
+    const sourceSearchTrace: SourceTextSearchTraceEntry[] = [];
 
     // 同一渠道共用一个状态栏，小红书还共用同一个浏览器会话、同一份笔记缓冲（序号要对得上），
     // 所以渠道内串行、渠道之间并行。
     const TOOL_CHANNEL: Record<string, string> = {
         recall: 'recall',
+        source_text_search: 'recall',
         web_search: 'search',
         notion_read_diary: 'diary',
         feishu_read_diary: 'diary',
@@ -1204,6 +1224,7 @@ export async function applyAssistantPostProcessing(
     };
     const TOOL_PURPOSE: Record<string, string> = {
         recall: '调阅记忆',
+        source_text_search: '翻找历史原文',
         web_search: '联网搜索',
         notion_read_diary: '翻阅日记',
         feishu_read_diary: '翻阅日记',
@@ -1264,6 +1285,34 @@ export async function applyAssistantPostProcessing(
                 const r = await runRecall(args, agenticCtx);
                 if (r.ok && r.logsText) addToast(`已调用 ${r.yearMonth} 详细记忆`, 'info');
                 return r;
+            }
+            case 'source_text_search': {
+                const queryText = typeof args.query === 'string' ? args.query.trim() : '';
+                setRecallStatus(`正在翻找历史原文: ${queryText || '...'}...`);
+                sourceSearchExecutedCount += 1;
+                const r = await runSourceTextSearch(
+                    { query: queryText, scope: args.scope },
+                    {
+                        charId: char.id,
+                        charName: char.name,
+                        userName: userProfile.name,
+                        enabled: sourceSearchEnabled,
+                    },
+                );
+                sourceSearchTrace.push({
+                    query: r.query || queryText,
+                    scope: r.scope,
+                    hitCount: r.hitCount,
+                    snippets: r.snippets,
+                    status: r.ok ? 'found' : (r.reason === 'error' ? 'error' : 'not_found'),
+                    ...(r.message ? { errorMessage: r.message } : {}),
+                });
+                const remainingCalls = Math.max(0, sourceSearchMaxCalls - sourceSearchExecutedCount);
+                return {
+                    result: r,
+                    remainingCalls,
+                    maxCalls: sourceSearchMaxCalls,
+                };
             }
             case 'web_search': {
                 console.log('🔍 [Search] AI触发搜索:', args.query);
@@ -1388,6 +1437,11 @@ export async function applyAssistantPostProcessing(
                 return JSON.stringify({ ok: false, reason: 'tool_error', message: outcome.message });
             }
             duplicateToolCalls = 0;
+            if (name === 'source_text_search') {
+                const payload = outcome.result as { result: SourceTextSearchResult; remainingCalls: number; maxCalls: number };
+                callHistory.push({ name, fingerprint, ran: payload.result.reason !== 'disabled' && payload.result.reason !== 'error' });
+                return formatSourceTextSearchFeedback(payload);
+            }
             callHistory.push({ name, fingerprint, ran: !neverRan(outcome.result) });
             return buildToolResultMessage({ name, result: outcome.result, history: [...callHistory], canCallMoreTools });
         });
@@ -1409,7 +1463,7 @@ export async function applyAssistantPostProcessing(
         // 只给云端回放的空回复兜底用（见 Step 6）。
         const recallMatch = aiContent.match(/\[\[RECALL:\s*(\d{4})[-/年](\d{1,2})\]\]/);
         const searchMatch = aiContent.match(/\[\[SEARCH:\s*(.+?)\]\]/);
-        aiContent = aiContent.replace(/\[\[SEARCH:.*?\]\]/g, '').trim();
+        aiContent = stripSourceTextSearchTags(aiContent.replace(/\[\[SEARCH:.*?\]\]/g, '')).trim();
 
         // 5.6 Handle Diary Writing (写日记到 Notion)
         const diaryStartMatch = aiContent.match(/\[\[DIARY_START:\s*(.+?)\]\]\n?([\s\S]*?)\[\[DIARY_END\]\]/);
@@ -2077,7 +2131,32 @@ export async function applyAssistantPostProcessing(
     /** 最后展示的那一轮来自哪次模型输出；回连请求失败时那一轮没展示新内容，置空不标。 */
     let finalOutputData: any = initialData;
     for (let round = 0; ; round++) {
-        const scan = skipSecondPassLLM ? null : classifyLLMOutput(aiContent);
+        const rawSourceCalls = sourceSearchEnabled ? extractSourceTextSearchCalls(aiContent) : [];
+        const remainingSourceCalls = Math.max(0, sourceSearchMaxCalls - sourceSearchExecutedCount);
+        const allowedSourceCalls = rawSourceCalls.slice(0, remainingSourceCalls);
+        if (rawSourceCalls.length > allowedSourceCalls.length) {
+            console.warn('[SourceTextSearch] 本轮翻找原文次数已达上限，超出标签已拦截剥离', {
+                charId: char.id,
+                requested: rawSourceCalls.length,
+                allowed: allowedSourceCalls.length,
+                maxCalls: sourceSearchMaxCalls,
+            });
+        }
+        const sourceToolCalls: ToolCall[] = allowedSourceCalls.map((req, idx) => ({
+            id: `source_search_${round}_${idx}`,
+            type: 'function',
+            function: {
+                name: 'source_text_search',
+                arguments: JSON.stringify({ query: req.query, scope: req.scope }),
+            },
+        }));
+        const strippedSourceContent = stripSourceTextSearchTags(aiContent);
+        const baseScan = skipSecondPassLLM ? null : classifyLLMOutput(strippedSourceContent);
+        const scan = (!skipSecondPassLLM && sourceToolCalls.length > 0)
+            ? (baseScan && baseScan.kind === 'tool-request'
+                ? { ...baseScan, toolCalls: [...baseScan.toolCalls, ...sourceToolCalls] }
+                : { kind: 'tool-request' as const, prefix: strippedSourceContent, toolCalls: sourceToolCalls })
+            : baseScan;
         if (!scan || scan.kind !== 'tool-request') {
             if (scan) aiContent = dropRepeatedSideEffects(aiContent);
             await replyStep(async () => processRoundText(roundThinkingChain, true));
@@ -2151,13 +2230,21 @@ export async function applyAssistantPostProcessing(
         const roundContent = roundData.choices?.[0]?.message?.content || '';
         aiContent = detachShortcuts(normalizeAiContent(await replyStep(async () => consumeHomeVisitReply(char.id, await consumeFriendFeedMainReply(char.id, detachContracts(roundContent))))));
         // 首轮在 Step 1 剥过的，后面几轮同样要剥；历史里的占位符偶尔会被模型照抄进正文。
-        aiContent = stripDisabledMonthlyRecall(aiContent, char).split(TOOL_ROUND_PLACEHOLDER).join('').trim();
+        aiContent = stripDisabledSourceTextSearch(stripDisabledMonthlyRecall(aiContent, char), char).split(TOOL_ROUND_PLACEHOLDER).join('').trim();
         if (diaryCarry) {
             aiContent = `${diaryCarry}\n${aiContent}`;
             diaryCarry = '';
         }
         roundThinkingChain = extractThinkingChain(roundData);
         finalOutputData = roundData;
+    }
+
+    // 本轮执行过翻找历史原文：把可查看的轨迹挂在这一轮最后一条助手气泡的 metadata 上。
+    if (sourceSearchTrace.length > 0 && turnLastAssistantId !== undefined) {
+        const traceMsgId = turnLastAssistantId;
+        await replyStep(async () => DB.updateMessageMetadata(traceMsgId, previous => ({ ...(previous || {}), sourceSearchTrace }))
+            .catch(error => console.warn('[SourceTextSearch] 翻找原文轨迹写入失败', { messageId: traceMsgId, error })));
+        setMessages(await replyStep(readRefreshTail));
     }
 
     // 话说到一半被输出上限截断：内容照常保留，只在这一轮最后一条正文气泡上记一笔，界面标一行小字。

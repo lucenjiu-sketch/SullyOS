@@ -14,6 +14,11 @@ import { AppID, CharacterProfile, CharacterExportData, UserImpression, MemoryFra
 import { SlidersHorizontal, SpeakerHigh, Books, BookOpen } from '@phosphor-icons/react';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../components/os/Modal';
 import Switch from '../components/os/Switch';
+import {
+    resolveSourceTextSearchMaxCalls,
+    SOURCE_TEXT_SEARCH_MAX_CALL_OPTIONS,
+    type SourceTextSearchMaxCalls,
+} from '../utils/sourceTextSearch';
 import SegmentedControl from '../components/os/SegmentedControl';
 import { FIELD_CLASS, FIELD_LABEL_CLASS, FIELD_HELP_CLASS } from '../components/os/fieldStyles';
 import BackButton from '../components/os/BackButton';
@@ -1945,6 +1950,34 @@ ${isInitialGeneration ? `
                        <div className="space-y-4 animate-fade-in">
                            <CharacterSettingsSection title="记忆设置">
                                <MonthlyRecallSetting enabled={formData.monthlyRecallEnabled} onChange={enabled => handleChange('monthlyRecallEnabled', enabled)} />
+                               <div className="flex items-center justify-between gap-4 px-4 py-3">
+                               <span className="min-w-0">
+                                   <span className="block text-sm font-semibold text-slate-700">允许角色主动搜原文</span>
+                                   <span className="mt-1 block text-xs leading-relaxed text-slate-500">私聊中记忆未召回时，允许角色翻找本机私聊、见面与共读讨论原文，并附带前后各 5 条上下文。仅本机私聊生效。</span>
+                               </span>
+                               <Switch
+                                   aria-label="允许角色主动搜原文"
+                                   checked={formData.sourceTextSearchEnabled === true}
+                                   onChange={next => handleChange('sourceTextSearchEnabled', next)}
+                               />
+                               </div>
+                               {formData.sourceTextSearchEnabled === true && (
+                                   <div className="px-4 pb-3 pt-1 space-y-2">
+                                       <div className="flex items-center justify-between gap-2">
+                                           <span className="text-xs font-semibold text-slate-600">每轮最多搜索次数</span>
+                                           <span className="text-[11px] text-slate-400">到达上限后前端自动拦截，防多扣 token</span>
+                                       </div>
+                                       <SegmentedControl<SourceTextSearchMaxCalls>
+                                           aria-label="每轮最多搜索次数"
+                                           value={resolveSourceTextSearchMaxCalls(formData)}
+                                           onChange={next => handleChange('sourceTextSearchMaxCalls', next)}
+                                           options={SOURCE_TEXT_SEARCH_MAX_CALL_OPTIONS.map(count => ({
+                                               value: count,
+                                               label: `${count} 次`,
+                                           }))}
+                                       />
+                                   </div>
+                               )}
                                <div className="flex items-center justify-between gap-4 px-4 py-3">
                                <span className="min-w-0">
                                    <span className="block text-sm font-semibold text-slate-700">隐藏 RECALL 指令提示</span>

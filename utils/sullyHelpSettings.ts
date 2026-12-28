@@ -281,7 +281,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             因无法连接后台而暂停自动整理: !memoryPalaceConfig.manualMaintenance && isBackgroundCloudGenStalled(char.id),
             原文范围: mode === 'adaptive' ? '自适应' : '手动', 手动条数: mode === 'manual' ? clampManualContextLimit(char.contextLimit) : undefined,
             整理节奏: resolveMemoryPalaceWaterline(char.memoryPalaceWaterline), 小眼睛开启月份数: char.activeMemoryMonths?.length ?? 0,
-            允许按月查阅: char.monthlyRecallEnabled !== false, 挂载世界书数: char.mountedWorldbooks?.length ?? 0,
+            允许按月查阅: char.monthlyRecallEnabled !== false, 允许角色搜原文: char.sourceTextSearchEnabled === true,
+            搜原文次数上限: char.sourceTextSearchMaxCalls ?? 2, 挂载世界书数: char.mountedWorldbooks?.length ?? 0,
             通话翻译: char.callVoiceLang ? VOICE_LANGUAGE_OPTIONS.find(item => item.value === char.callVoiceLang)?.label || '自定义' : '关闭',
             角色构图: { 同行: normalizePlacement(char.companionAvatar?.callPlacements?.companion), 视频通话: normalizePlacement(char.companionAvatar?.callPlacements?.video) },
             ...(char.videoAvatar?.format === 'live2d' ? {

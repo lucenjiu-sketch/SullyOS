@@ -3,6 +3,7 @@ import type { Message } from '../../types';
 import type { ChatSendProgress } from '../../utils/chatSendProgress';
 import { computeTimeSegmentStarts, startsNewMessageGroup } from '../../utils/chatMessageGrouping';
 import { formatAmsgToolTrace } from '../../utils/amsgToolTrace';
+import type { SourceTextSearchTraceEntry } from '../../utils/sourceTextSearch';
 import { ChatImageGroup } from './ChatImage';
 import MessageItem from './MessageItem';
 
@@ -10,7 +11,7 @@ type ItemProps = React.ComponentProps<typeof MessageItem>;
 type Props = Omit<ItemProps,
     'msg' | 'locationPinCharId' | 'isFirstInGroup' | 'isLastInGroup' | 'isLatestMessage'
     | 'isSelected' | 'isThinkingSelected' | 'isShowingTarget' | 'voiceData' | 'voiceLoading'
-    | 'isVoicePlaying' | 'startsTimeSegment' | 'startsDay' | 'toolTrace' | 'suppressEntranceAnimation' | 'sendPhase'
+    | 'isVoicePlaying' | 'startsTimeSegment' | 'startsDay' | 'toolTrace' | 'sourceSearchTrace' | 'suppressEntranceAnimation' | 'sendPhase'
     | 'isGeneratingImage'
 > & {
     messages: Message[];
@@ -58,6 +59,11 @@ export default memo(function ChatMessageRows({
         const pushMessageId = (m.metadata as any)?.activeMsg2?.messageId;
         const showToolTrace = !!toolTraceText
             && !(pushMessageId && (nextMessage?.metadata as any)?.activeMsg2?.messageId === pushMessageId);
+        const sourceSearchTrace = !shared.selectionMode
+            && Array.isArray((m.metadata as any)?.sourceSearchTrace)
+            && (m.metadata as any).sourceSearchTrace.length > 0
+            ? ((m.metadata as any).sourceSearchTrace as SourceTextSearchTraceEntry[])
+            : undefined;
         return (
             <div
                 key={m.id || i}
@@ -89,6 +95,7 @@ export default memo(function ChatMessageRows({
                     startsTimeSegment={timeSegmentStarts[i]}
                     startsDay={dayStarts[i]}
                     toolTrace={showToolTrace ? toolTraceText : undefined}
+                    sourceSearchTrace={sourceSearchTrace}
                     suppressEntranceAnimation={suppressEntranceAnimation}
                     sendPhase={m.role === 'user' && sendProgress?.messageId === m.id ? sendProgress.phase : undefined}
                     isGeneratingImage={Boolean(generatingImageMsgIds?.[m.id])}
