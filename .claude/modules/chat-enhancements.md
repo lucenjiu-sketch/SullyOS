@@ -1,6 +1,6 @@
 # 私聊体验增强模块（Chat Enhancements）
 
-本文件汇集私聊与协同体验方向的 **7 项独立定制功能**，各功能使用稳定的二级标题（`##`），后续修改某一项时按章节定位读取即可，无需全文加载。
+本文件汇集私聊与协同体验方向的 **8 项独立定制功能**，各功能使用稳定的二级标题（`##`），后续修改某一项时按章节定位读取即可，无需全文加载。
 
 ---
 
@@ -180,4 +180,36 @@ pnpm vitest run utils/xhsCardImages.test.ts
 ### 验证方法
 ```bash
 pnpm vitest run utils/svgPrompt.test.ts utils/sanitize.test.ts utils/chatSearch.test.ts utils/chatTurnTranslation.test.ts utils/collaborationMarkdown.test.ts utils/collaborationFiles.test.ts
+```
+
+---
+
+## 八、角色主动翻找历史原文（私聊触发 + 多来源检索 + 可点击查看）
+
+### 当前有效行为与用户要求（2026-12-28 真机验收通过）
+- **按角色开关（默认关闭）**：位于「神经链接 → 角色详情 → 记忆 → 记忆设置」（紧邻「允许按月查阅」，不放聊天页快捷入口）。开启后下方展开「每轮最多搜索次数」（`1 次` / `2 次` 默认 / `3 次`）。关闭时不注入提示词，模型误输出标签直接剥除不执行。
+- **私聊触发、三来源联合检索**：私聊中记忆未召回时，角色可输出 `[[SEARCH_HISTORY: 关键词]]`（可选指定 `私聊 | ...`、`见面 | ...`、`共读 | ...`，可搭日期词），由前端在本地回连检索并回喂：
+  - **私聊**：从 `messages` 表倒序分批扫可见私聊记录（复用 `isVisibleChatMessage` + `searchableChatMessageText`），每处命中自动带出**前 5 条 + 后 5 条**上下文，重叠/相邻窗口自动合并；
+  - **见面**：走 `charId_source` 复合索引检索见面记录（复用 `dateHistoryText`），按 `dateEncounterId` 隔离场次边界取前后各 5 条；
+  - **共读室**：按角色窗口（`by_char` / `by_window`）只搜讨论对话与引用元信息（书名/章节/划线句），**绝不碰整本小说正文 `contents`，也不读心象**；读取异常时降级跳过并 `console.warn`。
+- **排除当前上下文与水位线内记录（防重复命中）**：私聊与见面检索仅扫严格早于当前 `contextMsgs` 最小消息编号（`resolveSourceSearchExcludeFromId`）的旧消息——水位线内记录、当前用户刚发的消息与本轮开场白既不会命中也不会被拼进前后 5 条；共读室讨论不在私聊上下文内，保持全量可搜。
+- **前端硬次数上限（防刷 token）**：单轮回复严格受 `sourceTextSearchMaxCalls` 硬拦截。用完上限那一次回喂时明示禁再搜；若模型仍输出标签，前端直接剥离、不执行也不发额外请求；同轮一次连写多个标签亦按剩余额度截断。
+- **气泡可点击胶囊 + 独立查看弹窗**：
+  - 搜索期间顶栏复用 `recallStatus` 显示「正在翻找历史原文: xxx...」；
+  - 轨迹以纯文本数组 `metadata.sourceSearchTrace` 挂在本轮**最后一条助手气泡**上（随备份保留、不重复塞进后续模型上下文）；
+  - 气泡下方展示可点击胶囊（复用 `sully-chat-tool-trace` 兼容白框美化，多选时让位），点击打开挂在 `.sully-chat-root` 外的 `SourceTextSearchModal` 查看每次搜索词、来源标签、高亮命中句及前后 5 条上下文。
+
+### 已知脆点与边界（已向久告知）
+- 每次触发搜索多花 1 轮模型请求与等待时间；字面/模糊关键词搜不到完全不同的同义词（靠上限内换词缓解）；
+- 仅本机私聊（含本机离开后消息）生效，云端主动消息 2.0 / 云端即时对话不注入该指令（不改动云端 Worker 编译包）；
+- 角色全部历史都在当前水位线/上下文内时，搜索更早历史会返回未找到（并提示近期内容已在眼前对话中）。
+
+### 关键文件与定位关键词
+- **关键词**：`sourceTextSearchEnabled`、`sourceTextSearchMaxCalls`、`sourceSearchTrace`、`SourceTextSearchModal`、`runSourceTextSearch`、`resolveSourceSearchExcludeFromId`、`SEARCH_HISTORY`
+- **新建文件（上游零冲突）**：`utils/sourceTextSearch.ts`、`utils/sourceTextSearch.test.ts`、`components/chat/SourceTextSearchModal.tsx`
+- **既有接线点**：`types.ts`、`apps/Character.tsx`、`utils/chatPrompts.ts`、`utils/applyAssistantPostProcessing.ts`、`utils/sanitize.ts`、`components/chat/MessageItem.tsx`（含 `React.memo` 比对 `sourceSearchTrace` / `onOpenSourceSearchTrace`）、`components/chat/ChatMessageRows.tsx`、`apps/Chat.tsx`、`utils/characterCard.ts`（`CARD_STRIPPED_FIELDS` 含 `sourceTextSearchEnabled` / `sourceTextSearchMaxCalls`）、`tools/card-inspector.html`、`utils/sullyHelpSettings.ts`
+
+### 验证方法
+```bash
+pnpm vitest run utils/sourceTextSearch.test.ts utils/applyAssistantPostProcessing.test.ts utils/applyAssistantPostProcessing.toolRounds.test.ts utils/chatRequestPayload.test.ts utils/awayMessage.test.ts utils/sanitize.test.ts
 ```
