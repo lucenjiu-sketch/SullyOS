@@ -151,7 +151,24 @@ export const stripDisabledSourceTextSearch = (
 ): string => (isSourceTextSearchEnabled(char) ? text : stripSourceTextSearchTags(text));
 
 export const buildSourceTextSearchPromptInstruction = (maxCalls: SourceTextSearchMaxCalls): string =>
-    `   - **翻找历史原文**: \`[[SEARCH_HISTORY: 关键词]]\`（默认同时搜私聊、见面和共读室讨论；也可指定范围，如 \`[[SEARCH_HISTORY: 私聊 | 关键词]]\`、\`[[SEARCH_HISTORY: 见面 | 关键词]]\`、\`[[SEARCH_HISTORY: 共读 | 关键词]]\`，可搭配日期如 \`2026-10\`、\`12月5日\`）。**克制使用**：只有当对方提到一件具体旧事、而当前上下文和记忆都未召回时才使用；平时不要无故搜索。每次命中会自动带出前后各 5 条上下文，本轮回复最多可搜索 ${maxCalls} 次，搜完或次数用完请直接回复。\n`;
+    `   - **翻找历史原文**: \`[[SEARCH_HISTORY: 关键词]]\`（只搜当前上下文之外的更早历史，默认同时搜私聊、见面和共读室讨论；也可指定范围，如 \`[[SEARCH_HISTORY: 私聊 | 关键词]]\`、\`[[SEARCH_HISTORY: 见面 | 关键词]]\`、\`[[SEARCH_HISTORY: 共读 | 关键词]]\`，可搭配日期如 \`2026-10\`、\`12月5日\`）。**克制使用**：只有当对方提到一件具体旧事、而当前上下文和记忆都未召回时才使用；当前对话里已经看得到的内容无需搜索。每次命中会自动带出前后各 5 条上下文，本轮回复最多可搜索 ${maxCalls} 次，搜完或次数用完请直接回复。\n`;
+
+/**
+ * 找出当前已发给模型的上下文窗口最早一条消息的编号。
+ * 私聊与见面搜索只扫严格早于该编号的旧消息，彻底避开水位线内记录、当前用户刚发的消息与本轮开场白。
+ */
+export const resolveSourceSearchExcludeFromId = (
+    contextMsgs?: ReadonlyArray<Pick<Message, 'id'>> | null,
+): number | undefined => {
+    if (!Array.isArray(contextMsgs) || contextMsgs.length === 0) return undefined;
+    let minId = Number.POSITIVE_INFINITY;
+    for (const msg of contextMsgs) {
+        if (typeof msg?.id === 'number' && Number.isFinite(msg.id) && msg.id > 0 && msg.id < minId) {
+            minId = msg.id;
+        }
+    }
+    return Number.isFinite(minId) ? minId : undefined;
+};
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 
@@ -266,12 +283,16 @@ async function searchPrivateChatSource(
     names: ChatMessageNames,
     radius: number,
     maxSnippets: number,
+    excludeFromMessageId: number | undefined,
     deps: SourceTextSearchDeps,
 ): Promise<{ snippets: SourceTextSearchSnippet[]; hitCount: number }> {
     const getIds = deps.getMessageIdsByCharId ?? ((id: string) => DB.getMessageIdsByCharId(id));
     const getByIds = deps.getMessagesByIds ?? ((ids: number[]) => DB.getMessagesByIds(ids));
 
-    const allIds = await getIds(charId);
+    const rawIds = await getIds(charId);
+    const allIds = typeof excludeFromMessageId === 'number' && Number.isFinite(excludeFromMessageId)
+        ? rawIds.filter(id => id < excludeFromMessageId)
+        : rawIds;
     if (allIds.length === 0) return { snippets: [], hitCount: 0 };
 
     const strictMatcher = createChatMessageMatcher(query, false);
@@ -388,18 +409,23 @@ async function searchDateSource(
     names: ChatMessageNames,
     radius: number,
     maxSnippets: number,
+    excludeFromMessageId: number | undefined,
     deps: SourceTextSearchDeps,
 ): Promise<{ snippets: SourceTextSearchSnippet[]; hitCount: number }> {
     const getRecentDate = deps.getRecentDateMessages
         ?? ((id: string, limit: number, beforeId?: number) => DB.getRecentMessagesByCharIdAndSource(id, 'date', limit, beforeId));
 
+    const hasCutoff = typeof excludeFromMessageId === 'number' && Number.isFinite(excludeFromMessageId);
     const allDateMsgs: Message[] = [];
-    let beforeId: number | undefined;
+    let beforeId: number | undefined = hasCutoff ? excludeFromMessageId : undefined;
     const maxPages = 15; // 最多扫 6000 条见面记录
     for (let page = 0; page < maxPages; page++) {
         const batch = await getRecentDate(charId, DATE_BATCH_SIZE, beforeId);
         if (batch.length === 0) break;
-        allDateMsgs.push(...batch);
+        const filtered = hasCutoff
+            ? batch.filter(m => typeof m.id !== 'number' || m.id < excludeFromMessageId!)
+            : batch;
+        allDateMsgs.push(...filtered);
         if (batch.length < DATE_BATCH_SIZE) break;
         const minId = batch.reduce((min, m) => (typeof m.id === 'number' && m.id < min ? m.id : min), Number.MAX_SAFE_INTEGER);
         if (!Number.isFinite(minId) || minId === Number.MAX_SAFE_INTEGER) break;
@@ -534,6 +560,8 @@ export async function runSourceTextSearch(
         charName: string;
         userName: string;
         enabled: boolean;
+        /** 排除此编号及之后的消息（当前上下文/水位线内的私聊与见面记录，避免重复命中）。 */
+        excludeFromMessageId?: number;
         radius?: number;
         maxSnippets?: number;
         maxChars?: number;
@@ -561,8 +589,8 @@ export async function runSourceTextSearch(
 
     try {
         const tasks: Array<Promise<{ snippets: SourceTextSearchSnippet[]; hitCount: number }>> = [];
-        if (includeChat) tasks.push(searchPrivateChatSource(ctx.charId, query, names, radius, maxSnippets, deps));
-        if (includeDate) tasks.push(searchDateSource(ctx.charId, query, names, radius, maxSnippets, deps));
+        if (includeChat) tasks.push(searchPrivateChatSource(ctx.charId, query, names, radius, maxSnippets, ctx.excludeFromMessageId, deps));
+        if (includeDate) tasks.push(searchDateSource(ctx.charId, query, names, radius, maxSnippets, ctx.excludeFromMessageId, deps));
         if (includeReading) tasks.push(searchReadingRoomSource(ctx.charId, query, names, radius, maxSnippets, deps));
 
         const parts = await Promise.all(tasks);
@@ -625,7 +653,7 @@ export function formatSourceTextSearchFeedback(input: {
         return `[系统: 读取本机历史原文时出现故障，未能完成本次翻找。不要谎称自己翻过了，请直接回应用户。${quotaGuide}]`;
     }
 
-    return `[系统: 你在${scopeLabel}中搜索了「${result.query}」，没有找到匹配的原文记录。不要凭空编造没找到的旧事。${quotaGuide}]`;
+    return `[系统: 你在${scopeLabel}（当前上下文之外的历史记录）中搜索了「${result.query}」，没有找到匹配的更早原文记录（近期对话已在当前上下文中，请直接查看或自然回应，不要凭空编造没找到的旧事）。${quotaGuide}]`;
 }
 
 export function formatSourceSearchPillSummary(entries?: SourceTextSearchTraceEntry[] | null): string {

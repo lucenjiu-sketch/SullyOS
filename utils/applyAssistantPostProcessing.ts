@@ -5,6 +5,7 @@ import {
     extractSourceTextSearchCalls,
     formatSourceTextSearchFeedback,
     isSourceTextSearchEnabled,
+    resolveSourceSearchExcludeFromId,
     resolveSourceTextSearchMaxCalls,
     runSourceTextSearch,
     stripDisabledSourceTextSearch,
@@ -1205,6 +1206,7 @@ export async function applyAssistantPostProcessing(
     /** 本轮翻找本机历史原文的执行次数（受角色上限硬约束）与气泡可点击轨迹。 */
     const sourceSearchEnabled = !skipSecondPassLLM && isSourceTextSearchEnabled(char);
     const sourceSearchMaxCalls = resolveSourceTextSearchMaxCalls(char);
+    const sourceSearchExcludeFromId = resolveSourceSearchExcludeFromId(contextMsgs);
     let sourceSearchExecutedCount = 0;
     const sourceSearchTrace: SourceTextSearchTraceEntry[] = [];
 
@@ -1297,6 +1299,7 @@ export async function applyAssistantPostProcessing(
                         charName: char.name,
                         userName: userProfile.name,
                         enabled: sourceSearchEnabled,
+                        excludeFromMessageId: sourceSearchExcludeFromId,
                     },
                 );
                 sourceSearchTrace.push({

@@ -9,6 +9,7 @@ import {
     hasSourceTextSearchTag,
     isSourceTextSearchEnabled,
     parseSourceTextSearchArg,
+    resolveSourceSearchExcludeFromId,
     resolveSourceTextSearchMaxCalls,
     runSourceTextSearch,
     stripDisabledSourceTextSearch,
@@ -116,6 +117,62 @@ describe('runSourceTextSearch multi-source retrieval', () => {
         expect(snippet.lines[5].isMatch).toBe(true);
         expect(snippet.lines[5].text).toContain('肥橘猫');
         expect(snippet.lines[10].text).toBe('普通对话第 13 条');
+    });
+
+    it('excludes messages at or after excludeFromMessageId (waterline/current context) from both hits and trailing context', async () => {
+        const baseTs = new Date('2026-10-05T10:00:00Z').getTime();
+        const messages: Message[] = [
+            makeMsg(1, 'user', '更早的闲聊 1', baseTs + 1000),
+            makeMsg(2, 'user', '很久以前说想养一只蓝猫', baseTs + 2000),
+            makeMsg(3, 'assistant', '好呀我也喜欢', baseTs + 3000),
+            // id >= 4 已在当前上下文/水位线内，哪怕正文包含蓝猫也绝不能命中或出现在后文里
+            makeMsg(4, 'user', '水位线内提到的蓝猫', baseTs + 4000),
+            makeMsg(5, 'user', '刚刚问你的：还记得蓝猫吗？', baseTs + 5000),
+        ];
+
+        expect(resolveSourceSearchExcludeFromId([messages[3], messages[4]])).toBe(4);
+
+        const result = await runSourceTextSearch(
+            { query: '蓝猫', scope: 'chat' },
+            {
+                charId: 'c1',
+                charName: '阿九',
+                userName: '久',
+                enabled: true,
+                excludeFromMessageId: 4,
+                deps: {
+                    getMessageIdsByCharId: async () => messages.map(m => m.id),
+                    getMessagesByIds: async (ids) => messages.filter(m => ids.includes(m.id)),
+                },
+            },
+        );
+
+        expect(result.ok).toBe(true);
+        expect(result.hitCount).toBe(1);
+        expect(result.snippets).toHaveLength(1);
+        expect(result.snippets[0].lines.map(l => l.text)).toEqual([
+            '更早的闲聊 1',
+            '很久以前说想养一只蓝猫',
+            '好呀我也喜欢',
+        ]);
+
+        // 若搜索词只出现在当前上下文/水位线内，则更早历史返回 no_results
+        const onlyInCurrent = await runSourceTextSearch(
+            { query: '刚刚问你的', scope: 'chat' },
+            {
+                charId: 'c1',
+                charName: '阿九',
+                userName: '久',
+                enabled: true,
+                excludeFromMessageId: 4,
+                deps: {
+                    getMessageIdsByCharId: async () => messages.map(m => m.id),
+                    getMessagesByIds: async (ids) => messages.filter(m => ids.includes(m.id)),
+                },
+            },
+        );
+        expect(onlyInCurrent.ok).toBe(false);
+        expect(onlyInCurrent.reason).toBe('no_results');
     });
 
     it('merges overlapping ±5 windows when two hits are close together', async () => {
@@ -242,7 +299,7 @@ describe('runSourceTextSearch multi-source retrieval', () => {
             remainingCalls: 0,
             maxCalls: 2,
         });
-        expect(feedbackZero).toContain('没有找到匹配的原文记录');
+        expect(feedbackZero).toContain('没有找到匹配的更早原文记录');
         expect(feedbackZero).toContain('严禁再输出 [[SEARCH_HISTORY:...]]');
 
         const feedbackLeft = formatSourceTextSearchFeedback({
@@ -318,12 +375,27 @@ describe('applyAssistantPostProcessing & MessageItem integration', () => {
                 timestamp: baseTs + i * 1000,
             });
         }
+        const currentUserMsgId = await DB.saveMessage({
+            charId,
+            role: 'user',
+            type: 'text',
+            content: '你还记得我之前提过的焦糖布丁吗？',
+            timestamp: Date.now(),
+        });
 
         const ctx = makePostCtx(charId, {
             sourceTextSearchEnabled: true,
             sourceTextSearchMaxCalls: 1,
             hideBeforeMessageId: 999_999, // 即使已被归档水位线盖过，仍应搜得到
         });
+        ctx.contextMsgs = [{
+            id: currentUserMsgId,
+            charId,
+            role: 'user',
+            type: 'text',
+            content: '你还记得我之前提过的焦糖布丁吗？',
+            timestamp: Date.now(),
+        }];
 
         let capturedRound2Body: any = null;
         const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
@@ -349,6 +421,7 @@ describe('applyAssistantPostProcessing & MessageItem integration', () => {
             expect(lastFeedbackMsg).toContain('巷口那家焦糖布丁');
             expect(lastFeedbackMsg).toContain('早先闲聊第 1 条');
             expect(lastFeedbackMsg).toContain('早先闲聊第 7 条');
+            expect(lastFeedbackMsg).not.toContain('你还记得我之前提过的焦糖布丁吗');
             expect(lastFeedbackMsg).toContain('严禁再输出 [[SEARCH_HISTORY:...]]');
 
             const msgs = await DB.getRecentMessagesByCharId(charId, 30, true);
