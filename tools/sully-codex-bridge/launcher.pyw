@@ -30,11 +30,12 @@ def load_options():
     return ChatOptions()
 
 URL = "http://127.0.0.1:8765/v1"
+PHONE_HINT = "IB 网页用远程。糯米机同一 Wi-Fi 下也可用局域网。"
 
 
 async def main():
     root = tk.Tk()
-    root.title("Sully · Codex 聊天连接器")
+    root.title("Sully / IB · Codex 聊天连接器")
     root.resizable(False, False)
     panel = ttk.Frame(root, padding=22)
     panel.grid()
@@ -70,7 +71,7 @@ async def main():
     ttk.Label(metrics, textvariable=detail, width=54, wraplength=380).pack(anchor="w")
     ttk.Label(metrics, textvariable=totals, wraplength=380).pack(anchor="w", pady=(4, 0))
     ttk.Label(panel, textvariable=identity, wraplength=380).grid(row=4, columnspan=2, sticky="w")
-    hint = tk.StringVar(value="同一 Wi-Fi 用局域网，外出用 Tailscale。")
+    hint = tk.StringVar(value=PHONE_HINT)
     ttk.Label(panel, textvariable=hint, wraplength=380).grid(row=5, columnspan=2, pady=6)
     lan_button = ttk.Button(panel, text="开启局域网", state="disabled")
     lan_button.grid(row=6, column=0, sticky="ew")
@@ -127,22 +128,77 @@ async def main():
     toggle = ttk.Checkbutton(settings, text="请求思考摘要", variable=summary,
                              command=save_options, state="disabled")
     toggle.grid(row=1, columnspan=2, sticky="w", pady=(10, 4))
-    ttk.Label(settings, text="模型返回摘要后，可在角色的「显示心象」中查看。",
+    ttk.Label(settings, text="摘要由模型提供。糯米机可开启「显示心象」查看。",
               wraplength=340).grid(row=2, columnspan=2, sticky="w")
     measuring = tk.BooleanVar(value=False)
     comparison = tk.StringVar()
-    probe = ContextProbe(comparison.set)
-    report = ttk.Label(settings, textvariable=comparison, wraplength=360)
+    window = None
+    viewer = None
+
+    def refresh_report(text):
+        comparison.set("\n".join(text.splitlines()[:3]))
+        if viewer is not None:
+            viewer.configure(state="normal")
+            viewer.delete("1.0", "end")
+            viewer.insert("1.0", probe.report())
+            viewer.configure(state="disabled")
+
+    probe = ContextProbe(refresh_report)
+    report = ttk.Label(settings, textvariable=comparison, wraplength=350)
+
+    def close_report():
+        nonlocal window, viewer
+        if window is not None:
+            window.destroy()
+            window = viewer = None
+
+    def open_report():
+        nonlocal window, viewer
+        if window is not None:
+            window.deiconify()
+            window.lift()
+            return
+        window = tk.Toplevel(root)
+        window.title("上下文重复度与窗口复用")
+        window.protocol("WM_DELETE_WINDOW", close_report)
+        frame = ttk.Frame(window, padding=14)
+        frame.pack(fill="both", expand=True)
+        header = ttk.Frame(frame)
+        header.pack(fill="x")
+        note = ttk.Label(header, text="仅本次检测 · 关闭检测后清空")
+        note.pack(side="left")
+
+        def copy_report():
+            root.clipboard_clear()
+            root.clipboard_append(probe.report())
+            note.configure(text="已复制统计，不含聊天原文")
+
+        ttk.Button(header, text="复制报告", command=copy_report).pack(side="right")
+        viewer = tk.Text(frame, width=66, height=23, font=("Microsoft YaHei UI", 10),
+                         wrap="char", padx=10, pady=8, relief="flat")
+        scrollbar = ttk.Scrollbar(frame, command=viewer.yview)
+        scrollbar.pack(side="right", fill="y", pady=(8, 0))
+        viewer.pack(fill="both", expand=True, pady=(8, 0))
+        viewer.configure(yscrollcommand=scrollbar.set)
+        refresh_report(comparison.get())
+
+    detector = ttk.Frame(settings)
+    detector.grid(row=3, columnspan=2, sticky="ew", pady=(6, 0))
+    details = ttk.Button(detector, text="查看明细", command=open_report)
 
     def toggle_probe():
+        if not measuring.get():
+            close_report()
         probe.enable(measuring.get())
         if measuring.get():
+            details.pack(side="right")
             report.grid(row=4, columnspan=2, sticky="w", pady=(4, 0))
         else:
+            details.pack_forget()
             report.grid_remove()
 
-    ttk.Checkbutton(settings, text="检测上下文重复度（仅本次启动）", variable=measuring,
-                    command=toggle_probe).grid(row=3, columnspan=2, sticky="w", pady=(6, 0))
+    ttk.Checkbutton(detector, text="检测上下文重复度（关闭清空）", variable=measuring,
+                    command=toggle_probe).pack(side="left")
 
     runner = web.AppRunner(application(key, detail.set, stats=stats, probe=probe, options=options), access_log=None,
                            handler_cancellation=True, shutdown_timeout=1)
@@ -196,7 +252,7 @@ async def main():
         def ready(_):
             reset_button.configure(state="normal")
             remote_button.configure(state="disabled" if lan_runner else "normal")
-            hint.set("切换到远程前，请先关闭局域网。" if lan_runner else "同一 Wi-Fi 用局域网，外出用 Tailscale。")
+            hint.set("切换到远程前，请先关闭局域网。" if lan_runner else PHONE_HINT)
         lan_task.add_done_callback(ready)
 
     lan_button.configure(command=switch)
@@ -219,7 +275,7 @@ async def main():
             remote_button.configure(text="关闭远程", state="normal")
             reset_button.configure(state="normal")
             hint.set("远程已开启 · 手机和电脑都需连接 Tailscale")
-            detail.set("手机可沿用配对密钥。请用上方远程地址刷新模型列表。")
+            detail.set("手机可沿用配对密钥。IB 选「自定义」，填上方远程地址后刷新模型列表。")
             await proc.wait()
             detail.set("远程转发已停止，请检查 Tailscale 后重新开启。")
         except asyncio.CancelledError:
@@ -235,7 +291,7 @@ async def main():
             if relay:
                 await relay.cleanup()
             address.set(URL)
-            hint.set("同一 Wi-Fi 用局域网，外出用 Tailscale。")
+            hint.set(PHONE_HINT)
             buttons[1].configure(text="复制本机密钥")
             remote_button.configure(text="开启远程", state="normal")
             lan_button.configure(state="normal")

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
-from bridge import application, ORIGIN
+from bridge import application, ORIGIN, IB_ORIGIN
 import remote
 
 
@@ -31,6 +31,14 @@ class RemoteTests(unittest.IsolatedAsyncioTestCase):
             req = {"Origin": ORIGIN, "Tailscale-User-Login": owner}
             self.assertEqual((await client.options("/v1/models", headers=req)).status, 204)
             self.assertEqual((await client.get("/v1/models", headers=req)).status, 401)
+            req["Origin"] = IB_ORIGIN
+            response = await client.options("/v1/chat/completions", headers=req)
+            self.assertEqual(response.status, 204)
+            self.assertEqual(response.headers["Access-Control-Allow-Origin"], IB_ORIGIN)
+            self.assertEqual(response.headers["Access-Control-Allow-Private-Network"], "true")
+            self.assertEqual((await client.get("/v1/models", headers=req)).status, 401)
+            req["Tailscale-User-Login"] = "other@example.test"
+            self.assertEqual((await client.options("/v1/models", headers=req)).status, 403)
 
     async def test_conflict(self):
         for config in [{"TCP":{"8765":{}}}, {"AllowFunnel":{"other.ts.net:8765":True}},

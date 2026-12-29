@@ -1,4 +1,4 @@
-"""Small OpenAI-compatible adapter for SullyOS foreground chat."""
+"""OpenAI-compatible adapter for SullyOS and InternalBeyond Mobile."""
 import asyncio
 import base64
 import json
@@ -10,6 +10,7 @@ from aiohttp import web
 from codex_session import ChatOptions, Summary, connect, Failure
 
 ORIGIN = "https://sully-os-psi-virid.vercel.app"
+IB_ORIGIN = "https://lucenjiu-sketch.github.io"
 
 
 def adapt(body):
@@ -112,10 +113,18 @@ def application(key, status=print, session=connect, *, interface=None, options=C
     source = object()
     stats = stats if stats is not None else UsageStats()
     slots = asyncio.Semaphore(2)
-    headers = {"Access-Control-Allow-Origin": ORIGIN, "Vary": "Origin",
-               "Access-Control-Allow-Headers": "Authorization, Content-Type",
-               "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-               "Cache-Control": "no-store"}
+
+    def response_headers(request):
+        headers = {"Vary": "Origin", "Cache-Control": "no-store",
+                   "Access-Control-Allow-Headers": "Authorization, Content-Type",
+                   "Access-Control-Allow-Methods": "GET, POST, OPTIONS"}
+        origins = request.headers.getall("Origin", [])
+        # Native clients may omit Origin. Never accept opaque or ambiguous sources.
+        if origins:
+            if len(origins) != 1 or origins[0] not in (ORIGIN, IB_ORIGIN):
+                raise web.HTTPForbidden()
+            headers["Access-Control-Allow-Origin"] = origins[0]
+        return headers
 
     @web.middleware
     async def protect(request, handler):
@@ -128,29 +137,33 @@ def application(key, status=print, session=connect, *, interface=None, options=C
             from lan import allowed
             if not request.secure or not allowed(request.remote, interface):
                 raise web.HTTPForbidden()
-        if request.headers.get("Origin", ORIGIN) != ORIGIN:
-            raise web.HTTPForbidden()
+        headers = response_headers(request)
         if request.method == "OPTIONS":
-            extra = {}
-            if (interface is not None or remote_login is not None) and request.headers.get("Origin") == ORIGIN:
-                extra["Access-Control-Allow-Private-Network"] = "true"
-            return web.Response(status=204, headers={**headers, **extra})
+            if (interface is not None or remote_login is not None) and "Origin" in request.headers:
+                headers["Access-Control-Allow-Private-Network"] = "true"
+            return web.Response(status=204, headers=headers)
         # A confirmed LAN reset also revokes the old key on existing keep-alive connections.
         expected = key() if callable(key) else key
         if not expected or not secrets.compare_digest(request.headers.get("Authorization", "").encode(),
                                                       ("Bearer " + expected).encode()):
-            return error(Failure("连接密钥无效", 401))
+            return error(Failure("连接密钥无效", 401), headers)
         if slots.locked():
-            return error(Failure("连接器忙，请稍后重试", 429))
+            return error(Failure("连接器忙，请稍后重试", 429), headers)
         async with slots:
+            request["response_headers"] = headers
             return await handler(request)
 
-    def error(exc):
+    def error(exc, headers):
         return web.json_response({"error": {"message": str(exc), "status": exc.status}},
                                  status=exc.status, headers=headers)
 
     async def handle(request):
+        headers = request["response_headers"]
+        origin = request.headers.get("Origin")
         stream = None
+        ticket = None
+        completed = False
+        usage = {}
         async def emit(packet):
             data = json.dumps(packet, ensure_ascii=False)
             await stream.write(f"data: {data}\n\n".encode())
@@ -175,8 +188,7 @@ def application(key, status=print, session=connect, *, interface=None, options=C
                 settings = options()
                 if probe is not None:
                     fmt = (body.get("response_format") or {}).get("type", "text")
-                    probe.observe(source, inputs, model, schema, settings, fmt)
-                usage = {}
+                    ticket = probe.begin()
                 started = time.monotonic()
                 first = None
                 async with session() as rpc, aclosing(
@@ -191,6 +203,8 @@ def application(key, status=print, session=connect, *, interface=None, options=C
                             reasoning.append(event.text)
                             delta = {"reasoning_content": event.text}
                         else:
+                            if ticket is not None:
+                                probe.chunk(ticket, event)
                             if first is None:
                                 first = time.monotonic() - started
                             delta = {"content": event}
@@ -217,12 +231,15 @@ def application(key, status=print, session=connect, *, interface=None, options=C
                     message = dict(role="assistant", content=content)
                     if summary:
                         message["reasoning_content"] = summary
-                    return web.json_response(dict(meta, object="chat.completion", usage=usage, choices=[
+                    response = web.json_response(dict(meta, object="chat.completion", usage=usage, choices=[
                         dict(index=0, message=message, finish_reason="stop")]),
                         headers=headers)
+                    completed = True
+                    return response
                 await emit(dict(meta, object="chat.completion.chunk", usage=usage, choices=[
                     dict(index=0, delta={}, finish_reason="stop")]))
                 await stream.write(b"data: [DONE]\n\n")
+                completed = True
                 return stream
         except TimeoutError:
             exc = Failure("等待 Codex 回复超时", 504)
@@ -232,9 +249,14 @@ def application(key, status=print, session=connect, *, interface=None, options=C
             exc = Failure("请求超过 12 MiB", 413)
         except Exception:
             exc = Failure("连接中断或上游响应格式异常")
+        finally:
+            if ticket is not None:
+                probe.finish(ticket, (source, origin is None), inputs, model, schema, settings, fmt,
+                             completed, usage.get("prompt_tokens"), ib=origin == IB_ORIGIN,
+                             cache_key=body.get("prompt_cache_key") if origin == IB_ORIGIN else None)
         status(str(exc))
         if stream is None:
-            return error(exc)
+            return error(exc, headers)
         await emit({"error": {"message": str(exc), "status": exc.status}})
         return stream
 

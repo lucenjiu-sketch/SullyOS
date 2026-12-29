@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import aiohttp
 from aiohttp.test_utils import TestServer
-from bridge import application, ORIGIN
+from bridge import application, ORIGIN, IB_ORIGIN
 from lan import certificate, allowed
 
 
@@ -65,7 +65,7 @@ class LanTests(unittest.IsolatedAsyncioTestCase):
             await r.read()
 
     async def test_origin(self):
-        for origin, expected in [(ORIGIN, 204), ("https://other.invalid", 403)]:
+        for origin, expected in [(ORIGIN, 204), (IB_ORIGIN, 204), ("https://other.invalid", 403)]:
             response = await self.client.options(self.url, ssl=self.trust, headers={
                 "Origin": origin, "Access-Control-Request-Private-Network": "true"})
             self.assertEqual(response.status, expected)
