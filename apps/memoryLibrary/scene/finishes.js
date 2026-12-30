@@ -136,21 +136,6 @@ function rosette(c,x,y,r){
   }
   c.restore()
 }
-function gild(c,x,y,sx,sy){
-  c.save();c.translate(x,y);c.scale(sx,sy)
-  for(let j=0;j<2;j++){
-    c.strokeStyle=j?'#ffdfa0':'#b47444';c.lineWidth=j?2:5
-    c.beginPath();c.moveTo(0,280);c.bezierCurveTo(4,135,7,104,106,83)
-    c.bezierCurveTo(215,42,96,-7,95,50);c.bezierCurveTo(96,86,154,49,120,44);c.stroke()
-    c.beginPath();c.moveTo(0,140);c.quadraticCurveTo(8,0,276,0);c.stroke()
-  }
-  for(let j=0;j<12;j++){
-    const a=j*.124
-    fill(c,j%2?'#c8925f':'#dbb276',155-146*Math.cos(a),145-140*Math.sin(a),9,29,a-.6)
-  }
-  for(const [x,y,r] of [[49,48,48],[102,23,25],[25,109,28],[16,160,14],[178,13,15]])rosette(c,x,y,r)
-  c.restore()
-}
 export const labels=['客厅','卧室','书房','用户房间','自我房间','阁楼','窗台']
 export const counts=labels.map(()=> '0')
 export function stationary(cover=false,paper,names=labels,totals=counts){
@@ -168,14 +153,13 @@ export function stationary(cover=false,paper,names=labels,totals=counts){
     g.addColorStop(.8,'#faf0e7')
     g.addColorStop(1,'#c9a489')
     c.fillStyle=g;c.fillRect(0,0,w,h)
-    for(const d of [21,30,39,68]){
-      c.strokeStyle=d===39?'#fff3c3':'#ce9560';c.lineWidth=d===30?5:2
-      c.beginPath();c.roundRect(d,d,w-2*d,h-2*d,45);c.stroke()
+    for(const d of [28,42]){
+      c.strokeStyle=d===28?'#caa274':'#dfc19a';c.lineWidth=d===28?2.2:1.2
+      c.beginPath();c.roundRect(d,d,w-2*d,h-2*d,28);c.stroke()
     }
-    for(const s of [-1,1])for(const t of [-1,1])gild(c,s===1?48:w-48,t===1?48:h-48,s,t)
     // Save the unprinted stationery before the directory receives ink.
     if(paper)paper.blank.value=texture(1024,820,(ctx,w,h)=>ctx.drawImage(c.canvas,0,0,w,h))
-    for(let j=-4;j<=4;j++)fill(c,'#b88050',640+j*25,922,6,12,j*.25)
+    for(let j=-4;j<=4;j++)fill(c,'#c49a6c',640+j*24,922,4.5,9,j*.22)
     grain(c,c.canvas.width,c.canvas.height,14)
     // Cache only the ink area in canvas pixels, excluding the border and footer.
     const base=c.getImageData(240,160,1090,920)

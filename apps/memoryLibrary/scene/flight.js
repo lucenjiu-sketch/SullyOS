@@ -2,8 +2,8 @@ import * as T from 'three'
 import {ease} from './geometry.js'
 import {bindings} from './cameos.js'
 const colors=[
-  ['#551427','#a23b4c'],['#243c5d','#688cb1'],['#193f3c','#49796b'],['#493450','#947394'],
-  ['#70452f','#b37650'],['#2a3647','#536979']
+  ['#7b555d','#986f78'],['#4c6178','#6a829b'],['#556b64','#728a82'],['#655970','#83768f'],
+  ['#7b6557','#988172'],['#535e70','#707d91']
 ]
 
 const phase=(t,a,b)=>ease((t-a)/(b-a))

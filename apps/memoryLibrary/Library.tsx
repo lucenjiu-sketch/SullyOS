@@ -18,7 +18,7 @@ import Leaves, { type Leaf } from './Leaves'
 import css from './library.css?inline'
 
 const Gear = () => <svg aria-hidden="true" viewBox="0 0 32 32"><path d="M13 3h6l1 4 3 2 4-1 3 5-3 3v2l2 3-3 5-4-1-3 2-1 3h-5l-1-4-3-2-4 1-3-5 3-3v-3l-2-3 3-5 4 1 2-1Z"/><circle cx="16" cy="16" r="5"/></svg>
-const Ornament = () => <svg aria-hidden="true" viewBox="0 0 100 22"><path d="M1 11H86M57 11Q75 -7 81 8Q83 15 71 11Q62 20 49 12M90 11l5 -5 5 5-5 5Z"/></svg>
+const Ornament = () => <svg aria-hidden="true" viewBox="0 0 100 22"><path d="M8 11H84M90 11l4 -4 4 4-4 4Z"/></svg>
 
 type Choose = (c: CharacterProfile, el: HTMLElement, index: number, image?: HTMLImageElement) => void
 function Volume({character:c,index,stage,choose,card}: {

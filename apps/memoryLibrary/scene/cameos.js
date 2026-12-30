@@ -28,12 +28,12 @@ function cameo(c,index,ink,gilt){
   const path=(d,color)=>{c.fillStyle=color;c.fill(new Path2D(d))}
   const line=(d,color,width)=>{c.lineWidth=width;c.strokeStyle=color;c.stroke(new Path2D(d))}
   const style=index%4
-  for(const [r,color] of [[32,'#361912'],[28,gilt],[15,'#7f4626'],[9,gilt],[0,ink]]){
+  for(const [r,color] of [[28,'#2c242a66'],[24,gilt],[14,ink],[8,gilt],[0,ink]]){
     ellipse(0,0,194+r,238+r,color)
   }
-  for(let i=0;i<78;i++){
-    const a=2*Math.PI*i/78
-    ellipse(214*Math.cos(a),258*Math.sin(a),4.6,4.6,'#fff5bb')
+  for(let i=0;i<72;i++){
+    const a=2*Math.PI*i/72
+    ellipse(212*Math.cos(a),256*Math.sin(a),3.6,3.6,'#fbf5e6')
   }
   c.save()
   const sky=c.createLinearGradient(0,-240,55,232)
@@ -94,7 +94,7 @@ export function bindings(model){
   const gp=goldPlate.getContext('2d')
   gp.scale(960/1280,960/1280)
   const plateGild=gp.createLinearGradient(50,110,1200,850)
-  ;['#b67938','#ffebad','#b77939','#ffe39d','#ffeac0','#bc7a38','#ffe4a0'].forEach((v,i)=>plateGild.addColorStop(i/6,v))
+  ;['#c9ad82','#f3e5c8','#d2b78e','#efe0c1','#f7edd6','#ccb085','#f1e2c4'].forEach((v,i)=>plateGild.addColorStop(i/6,v))
   gp.drawImage(plate,0,0)
   gp.globalCompositeOperation='source-in'
   gp.fillStyle=plateGild;gp.fillRect(0,0,1280,1024)
@@ -129,16 +129,18 @@ export function bindings(model){
     el.width=large?960:480;el.height=large?768:384
     const c=el.getContext('2d')
     c.scale(el.width/1280,el.width/1280)
-    const dye=c.createRadialGradient(570,410,49,630,480,745)
-    dye.addColorStop(0,light);dye.addColorStop(.8,dark);dye.addColorStop(1,'#251921')
+    const dye=c.createRadialGradient(600,420,90,640,512,860)
+    dye.addColorStop(0,light);dye.addColorStop(.72,dark);dye.addColorStop(1,dark)
     c.fillStyle=dye;c.fillRect(0,0,1280,1024)
     const ridge=c.createLinearGradient(0,0,0,122)
-    for(const [s,color] of [[0,'#160c15bd'],[.16,'#ffffff40'],[.6,'#ffc58419'],[.78,'#160d1870'],[.87,'#ffc5aa2a'],[1,'#0000']])ridge.addColorStop(s,color)
+    for(const [s,color] of [[0,'#1c161e52'],[.16,'#ffffff26'],[.6,'#ffe8cc10'],[.78,'#1c161e30'],[.87,'#ffe4cc18'],[1,'#0000']])ridge.addColorStop(s,color)
     c.fillStyle=ridge;c.fillRect(0,0,1280,122)
     const gild=c.createLinearGradient(50,110,1200,850)
-    ;['#b67938','#ffebad','#b77939','#ffe39d','#ffeac0','#bc7a38','#ffe4a0'].forEach((v,i)=>gild.addColorStop(i/6,v))
-    c.shadowColor='#13091acf';c.shadowOffsetY=3;c.shadowBlur=3
+    ;['#c9ad82','#f3e5c8','#d2b78e','#efe0c1','#f7edd6','#ccb085','#f1e2c4'].forEach((v,i)=>gild.addColorStop(i/6,v))
+    c.shadowColor='#1a141d55';c.shadowOffsetY=2;c.shadowBlur=2
+    c.save();c.globalAlpha=.86
     c.drawImage(goldPlate,0,0,1280,1024)
+    c.restore()
     c.save();c.translate(640,403)
     cameo(c,index,dark,gild)
     if(portrait){
@@ -151,7 +153,7 @@ export function bindings(model){
     }
     c.restore()
     c.textAlign='center'
-    c.font='bold 143px "Songti SC",SimSun,serif'
+    c.font='500 136px "Songti SC",SimSun,serif'
     c.fillStyle=gild
     const letters=Array.from(name)
     c.fillText(letters.length>8?letters.slice(0,7).join('')+'…':letters.join(' '),640,845,644)
