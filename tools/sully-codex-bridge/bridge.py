@@ -10,7 +10,7 @@ from aiohttp import web
 from codex_session import ChatOptions, Summary, connect, Failure
 
 ORIGIN = "https://sully-os-psi-virid.vercel.app"
-IB_ORIGIN = "https://lucenjiu-sketch.github.io"
+IB_ORIGIN = "https://internalbeyond-mobile-kappa.vercel.app"
 
 
 def _adapt_detail(body):

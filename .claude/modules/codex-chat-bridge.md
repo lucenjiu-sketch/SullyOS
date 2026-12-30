@@ -40,7 +40,7 @@ Windows 重启后先登录原用户，确认电脑可访问 Codex。Tailscale �
 
 电脑重新打开原桌面快捷方式，标题含「Sully / IB」。手机浏览器使用「开启远程」后的 Tailscale HTTPS 地址，局域网配对证书只在已配对的糯米机外壳中受信。IB 选择「自定义」，填复制的远程地址（保留 /v1）和手机配对密钥，拉取模型并选用。当前版本保存时会补齐 /chat/completions。模型列表、普通与流式聊天、内嵌图片、认证和跨域响应已做本地模拟，IB 真机和真实缓存待验收。
 
-带 Origin 的请求只接受 https://sully-os-psi-virid.vercel.app 和 https://lucenjiu-sketch.github.io 。按请求返回一个匹配来源。GitHub Pages 同一域名下的各项目共享来源，路径不能用于区分项目。无 Origin 的原生客户端仍可用。模型与聊天都要求密钥，远程还要求 Tailscale 身份。不要把密钥写到仓库、网页源码或分享的备份里。连接器不负责迁移和同步前端数据。
+带 Origin 的请求只接受 https://sully-os-psi-virid.vercel.app 和 https://internalbeyond-mobile-kappa.vercel.app 。按请求返回一个匹配来源。GitHub Pages 同一域名下的各项目共享来源，路径不能用于区分项目。无 Origin 的原生客户端仍可用。模型与聊天都要求密钥，远程还要求 Tailscale 身份。不要把密钥写到仓库、网页源码或分享的备份里。连接器不负责迁移和同步前端数据。
 
 检测时先选好模型，再开启「检测上下文重复度」。换网页来源、IB 的 prompt_cache_key 变化均重新对照。该字段仅在检测开启时取临时指纹，不能确认角色身份，也不传给 Codex 控制缓存。多个前端共用总计，单独测某个前端时可关闭再开启检测。
 
