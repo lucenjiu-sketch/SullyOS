@@ -20,7 +20,7 @@ nav button{font-size:0;color:transparent;display:flex;align-items:center;letter-
 nav button:disabled{cursor:default;pointer-events:none;color:#856151}
 nav button i{display:none}
 nav button[aria-current],nav button:disabled{color:transparent}
-#mark{background:linear-gradient(90deg,#8b4a56,#a65f6b);clip-path:polygon(0 0,100% 0,86% 50%,100% 100%,0 100%);transition:top .4s ease;box-shadow:inset 0 0 0 1px #e7cfa899}
+#mark{background:linear-gradient(90deg,#943841,#ad4952);clip-path:polygon(0 0,100% 0,86% 50%,100% 100%,0 100%);transition:top .4s ease;box-shadow:inset 0 0 0 1px #f3c89999}
 #notice{position:absolute;top:42%;width:100%;text-align:center;color:#fff7dc;pointer-events:none}
 @media(prefers-reduced-motion:reduce){#mark{transition:none}}
 #reader{position:absolute;inset:0 0 10cqw;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y;overflow-anchor:none;padding:0 0 6cqw;scroll-padding-top:19cqw;color:#452c2d;--shade:0;mask-image:linear-gradient(black calc(100% - 6cqw),transparent);-webkit-mask-image:linear-gradient(black calc(100% - 6cqw),transparent)}
@@ -302,14 +302,14 @@ header h1{font-size:5.45cqw;letter-spacing:.05em;grid-area:1/2}
 .pick canvas{height:auto;border-radius:inherit}
 .pick:after{position:absolute;content:"";inset:0;border-radius:inherit;box-shadow:inset .3cqw .35cqw .35cqw #ffe7cd63,inset -.32cqw -.3cqw .4cqw #180c1b84}
 .bookmark{display:flex;align-items:center;justify-content:center;gap:1.5cqw;position:absolute;bottom:-1.6cqw;left:9%;width:82%;height:11.6cqw;filter:drop-shadow(0 .35cqw .45cqw #21345238)}
-.bookmark i{height:9.2cqw;width:5.8cqw;display:grid;place-items:center;color:#f8ebd4;background:linear-gradient(#26171d45,transparent 38%),#9c5a65;clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);margin-right:.6cqw}
+.bookmark i{height:9.2cqw;width:5.8cqw;display:grid;place-items:center;color:#ffdf9a;background:linear-gradient(#2a101a52,transparent 38%),#943544;clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);margin-right:.6cqw}
 .bookmark svg{width:4cqw;margin-bottom:1cqw;stroke-width:1.7;filter:none}
 .bookmark b{color:#2f4563;font-weight:500;font-size:clamp(11px,3cqw,14px);letter-spacing:.12em;text-shadow:0 1px 3px #ffffff99}
 .bookmark span{width:1.55cqw;height:1.55cqw;border:none;background:#5a947d;border-radius:50%}
-[data-state=off] .bookmark i{background:linear-gradient(#1f27353d,transparent 38%),#8491a6}
+[data-state=off] .bookmark i{background:linear-gradient(#1b1f294d,transparent 38%),#5f6576}
 [data-state=off] .bookmark b{color:#546883}
 [data-state=off] .bookmark span{background:#8a97ab}
-[data-state=sync] .bookmark i{background:linear-gradient(#1f2b3d3d,transparent 38%),#6e85a3}
+[data-state=sync] .bookmark i{background:linear-gradient(#1929404d,transparent 38%),#3d5a80}
 [data-state=sync] .bookmark span{background:#c8964e}
 .compact .bookmark b{display:none}
 .mailToggle strong,.mailTags span{overflow-wrap:anywhere}
