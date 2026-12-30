@@ -1,6 +1,6 @@
-# 音乐「发现」与评论、响应原文抓包与构建水印
+# 音乐「发现」与评论、响应原文抓包、构建水印与决策模型 MCP 筛选
 
-本文件包含三组相互独立的小型功能/基础设施定制，各使用清晰、稳定的二级标题（`##`），按需定位对应章节即可。
+本文件包含四组相互独立的功能/基础设施定制，各使用清晰、稳定的二级标题（`##`），按需定位对应章节即可。
 
 ---
 
@@ -59,3 +59,29 @@ pnpm vitest run utils/musicDiscoverHelpers.test.ts
   - `readCommit()` 增加 `if (process.env.WORKERS_CI_COMMIT_SHA) return process.env.WORKERS_CI_COMMIT_SHA.slice(0, 7);`
 - **定位关键词**：`WORKERS_CI_BRANCH`、`WORKERS_CI_COMMIT_SHA`（**不与其他自定义功能共享关键词，同步上游时务必单独核对 `vite.config.ts`**）。
 - **退路（若未来不再维护）**：删掉两行回归上游，让 Workers 部署者在构建期环境变量（Build，而非运行时）配置 `VITE_HIDE_BUILD_BADGE=1`。久此前明确选择保留这两行代码以便利后续 fork。
+
+---
+
+## 四、决策模型按服务器筛选 MCP 工具按需发送
+
+### 当前有效行为与用户确认规则（2026-12-30 真机验收合入 `master`）
+- **背景与目标**：原版只要启用了 MCP 服务器，普通闲聊也会每轮全量发送全部工具定义（消耗大量 token 且触发 `toolModeActive` 强制关闭思考链）。接入决策模型后，在发给主 AI 前先按**服务器**粒度做一次是非题预筛，闲聊时省略全部 MCP 定义（0 工具 token，且保留思考链与群聊/协同流式），需要时只带命中的服务器。
+- **两个开关的分工（用户已确认）**：
+  - **「设置 → MCP → 管理」里的服务器开关**：关掉即始终不发、决策模型也不询问。
+  - **「设置 → API 配置 → 决策模型」里的「MCP 工具按需发送」开关（`mcpTools`，默认开启）**：开 = 由决策模型按服务器筛选；关 = 停用筛选、退回原本的「只要 MCP 开着就全量发送」。
+- **筛选策略与安全回退**：
+  - 每轮最多发 1 次决策请求，每台对该聊天可见的已启用服务器占 1 道是非题（附紧凑工具摘要与防提示词注入说明，私聊与记忆召回并行，群聊轮询模式整轮仅问 1 次并与自定义 App 读取并行）。
+  - 放行阈值偏宽松：`MCP_SERVER_INCLUDE_THRESHOLD = 0.30`（宁可多带、尽量不漏；如后续真机反馈漏带或误带可直接微调该常量）。
+  - 超时 1.5 秒（`MCP_DECISION_TIMEOUT_MS`）、未配置决策模型、演示模式、用途开关关闭、网络失败、返回空答案或单题未答时，一律保守回退保留原服务器。
+- **覆盖范围与暂不改动边界**：
+  - 已接入：**私聊**（本地路径）、**群聊**（导演模式与轮询模式）、**协同工作**。
+  - 暂不动：**主动消息 2.0 云端即时对话与定时主动消息**（`timelyByWorker: true` 不经前端筛选，Worker 侧维持原样，后续按需再评估）；内置瑞幸/麦当劳/小红书客户端保持原样。
+- **备份与统计约束**：
+  - `mcpTools` 存于既有 `apiConfig.decisionApi.uses` 白名单，自动随主配置备份导入导出，老备份缺省按开启生效。
+  - 冷启动快照 `decisionModelUses` 受隐私守卫单格 ≤ 12 字符限制，四个用途全开时记为 `'全开'`（其余组合拼接，最长 10 字符）。
+
+### 关键文件、定位关键词与验证
+- **关键词**：`filterMcpServersByDecision`、`MCP_SERVER_INCLUDE_THRESHOLD`、`mcpTools`、`activeMcpServers`
+- **新建文件**：`utils/mcpDecisionFilter.ts`、`utils/mcpDecisionFilter.test.ts`
+- **既有上游接线点**：`types.ts`、`utils/decisionApi.ts`、`utils/apiConfigNormalize.ts`、`components/settings/DecisionModelSettings.tsx`、`utils/analyticsSnapshot.ts`、`utils/analyticsSnapshot.test.ts`、`utils/decisionAnalytics.ts`、`utils/decisionAnalytics.test.ts`、`utils/sullyHelpSettings.ts`、`utils/mcpToolBridge.ts`、`utils/chatRequestPayload.ts`、`hooks/useChatAI.ts`、`utils/groupChat/mcp.ts`、`apps/GroupChat.tsx`、`features/collaboration/engine.ts`
+- **验证**：`pnpm vitest run utils/mcpDecisionFilter.test.ts utils/decisionApi.test.ts utils/decisionAnalytics.test.ts utils/analyticsSnapshot.test.ts utils/apiConfigNormalize.test.ts utils/mcpClient.test.ts utils/chatRequestPayload.test.ts utils/collaborationMcp.test.ts`

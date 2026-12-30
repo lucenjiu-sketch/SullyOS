@@ -39,12 +39,12 @@
 
 ## 二、自定义改动权威定位表（2026-12-28 源码校准）
 
-> 说明：以下清单于 2026-12-28 校准，2026-12-30 补入私人藏书室，共 **20 组现存自定义功能**（最近一次上游同步至 `978d8a12`，v3.25，2026-12-28）。
+> 说明：以下清单于 2026-12-28 校准，2026-12-30 补入私人藏书室与决策模型按服务器筛选 MCP 工具，共 **21 组现存自定义功能**（最近一次上游同步至 `978d8a12`，v3.25，2026-12-28）。
 
 ### 组合定位关键词（Bash / Git Bash 示例）
 
 ```bash
-git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePatch|isSelfTranslationStyle|isExternalTranslationStyle|isSubtitleTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|NONE_STYLE_OPTION|companionshipAnchor|touchSpaceTranslate|TouchSpaceOverlay|pendingTouchStrokes|imageGenEnabled|GeneratedImageBubble|kaomojiStore|KaomojiPanel|xhsCardImages|XhsCardMedia|musicDiscoverHelpers|comment_share|NeteaseDiscoverPage|FloatingPetChatView|AndroidPetShellSection|buildFloatingPetOverlayUrl|exportBlobViaPetShell|floatingPetReplySync|stripColoredTextTags|parseColoredTextSegments|HistoryRoleFilter|ReadingRoom|reading_room|reading_card|buildApiResponseCapture|CaptureResponseView|WORKERS_CI_BRANCH|roomPlateInjectionVisibility|resolveRoomPlateVisibility|SvgCard|extractSvgBlocks|htmlModePromptStyle|svgModeEnabled|CharacterCover|character_cover|cover_share|coverWorkId|HAIMIAN_COVER_WORKER_SOURCE|androidRealityBridge|PhoneStateAwarenessPanel|DeviceActionsPanel|DEVICE_ACTION|sourceTextSearchEnabled|sourceSearchTrace|SourceTextSearchModal|runSourceTextSearch|MemoryLibrary|startsInLibrary|saveLibraryPortrait|libraryPortraits' -- '*.ts' '*.tsx'
+git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePatch|isSelfTranslationStyle|isExternalTranslationStyle|isSubtitleTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|NONE_STYLE_OPTION|companionshipAnchor|touchSpaceTranslate|TouchSpaceOverlay|pendingTouchStrokes|imageGenEnabled|GeneratedImageBubble|kaomojiStore|KaomojiPanel|xhsCardImages|XhsCardMedia|musicDiscoverHelpers|comment_share|NeteaseDiscoverPage|FloatingPetChatView|AndroidPetShellSection|buildFloatingPetOverlayUrl|exportBlobViaPetShell|floatingPetReplySync|stripColoredTextTags|parseColoredTextSegments|HistoryRoleFilter|ReadingRoom|reading_room|reading_card|buildApiResponseCapture|CaptureResponseView|WORKERS_CI_BRANCH|roomPlateInjectionVisibility|resolveRoomPlateVisibility|SvgCard|extractSvgBlocks|htmlModePromptStyle|svgModeEnabled|CharacterCover|character_cover|cover_share|coverWorkId|HAIMIAN_COVER_WORKER_SOURCE|androidRealityBridge|PhoneStateAwarenessPanel|DeviceActionsPanel|DEVICE_ACTION|sourceTextSearchEnabled|sourceSearchTrace|SourceTextSearchModal|runSourceTextSearch|MemoryLibrary|startsInLibrary|saveLibraryPortrait|libraryPortraits|filterMcpServersByDecision|MCP_SERVER_INCLUDE_THRESHOLD|activeMcpServers' -- '*.ts' '*.tsx'
 ```
 
 *(PowerShell 可用 `Select-String -Pattern` 对同一正则检索，详见 [ENVIRONMENT.md](./ENVIRONMENT.md)。)*
@@ -73,6 +73,7 @@ git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePat
 | 18 | **安卓现实桥第一档（电量网络感知 + 手电筒/音量/闹钟倒计时）** | `utils/androidRealityBridge.ts`, `utils/androidRealityBridge.test.ts`, `components/realityBridge/*` | `components/settings/UserLocationSettings.tsx`, `apps/Settings.tsx`, `components/chat/ChatInputArea.tsx`, `components/chat/ChatModals.tsx`, `apps/Chat.tsx`, `utils/chatPrompts.ts`, `utils/applyAssistantPostProcessing.ts`, `utils/sanitize.ts`, `utils/ttsRouter.ts` | [floating-pet-android.md](./modules/floating-pet-android.md) |
 | 19 | **角色主动翻找历史原文（私聊 + 见面 + 共读 + 次数上限 + 气泡查看）** | `utils/sourceTextSearch.ts`, `utils/sourceTextSearch.test.ts`, `components/chat/SourceTextSearchModal.tsx` | `types.ts`, `apps/Character.tsx`, `utils/chatPrompts.ts`, `utils/applyAssistantPostProcessing.ts`, `utils/sanitize.ts`, `components/chat/MessageItem.tsx`, `components/chat/ChatMessageRows.tsx`, `apps/Chat.tsx`, `utils/characterCard.ts`, `tools/card-inspector.html`, `utils/sullyHelpSettings.ts` | [chat-enhancements.md](./modules/chat-enhancements.md#八角色主动翻找历史原文私聊触发--多来源检索--可点击查看) |
 | 20 | **私人藏书室（记忆宫殿双入口）** | `apps/memoryLibrary/`, `components/MemoryEditFields.tsx`, `utils/memoryPalace/libraryStart.ts` | `apps/MemoryPalaceApp.tsx`, `utils/appShortcutLaunch.ts`, `types.ts`, `utils/db.ts`, `utils/userSpaceBackup.ts`, `utils/independentUserRemap.ts`, `utils/analytics.ts`, `utils/analyticsSnapshot.ts`, `utils/sullyHelpSettings.ts` | [私人藏书室](./modules/memory-palace-enhancements.md#二私人藏书室) |
+| 21 | **决策模型按服务器筛选 MCP 工具按需发送** | `utils/mcpDecisionFilter.ts`, `utils/mcpDecisionFilter.test.ts` | `types.ts`, `utils/decisionApi.ts`, `utils/apiConfigNormalize.ts`, `components/settings/DecisionModelSettings.tsx`, `utils/analyticsSnapshot.ts`, `utils/analyticsSnapshot.test.ts`, `utils/decisionAnalytics.ts`, `utils/decisionAnalytics.test.ts`, `utils/sullyHelpSettings.ts`, `utils/mcpToolBridge.ts`, `utils/chatRequestPayload.ts`, `hooks/useChatAI.ts`, `utils/groupChat/mcp.ts`, `apps/GroupChat.tsx`, `features/collaboration/engine.ts` | [music-and-diagnostics.md](./modules/music-and-diagnostics.md#四决策模型按服务器筛选-mcp-工具按需发送) |
 
 ### 容易被单次搜索漏掉的隐蔽接线点（合并后必逐一核对）
 
@@ -86,6 +87,7 @@ git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePat
 8. **`apps/Chat.tsx` 与 `components/chat/ChatMessageRows.tsx`（2026-12-20 上游拆出）**：`ChatMessageRows` 需保留 `generatingImageMsgIds` / `onOpenGeneratedImage`（AI 生图弹窗与生成中状态）以及 `sourceSearchTrace` / `onOpenSourceSearchTrace`（翻找历史原文气泡胶囊），`apps/Chat.tsx` 的 `handleSendCallback` 需经 `draft.read()` 保留触感空间随文字发送，并保留跨窗口停止同步 `isReplyingAny`。
 9. **`utils/chatPreviewFixtures.ts`（2026-12-24 上游穷举校验）**：上游 `CHAT_TYPE_SAMPLES` 对 `MessageType` 做穷举约束，自定义消息类型 `'generated_image' | 'reading_card'` 需保留在 `Exclude<MessageType, ...>` 名单内，否则 `pnpm run typecheck` 会报错。
 10. **非冲突自定义文件与上游共享钩子联动**：`apps/CharacterCoverApp.tsx` 播放进度需走 `useMusicProgress()`（上游已把 `progress` 从 `useMusic()` 拆出）；`components/desktopPet/FloatingPetChatView.tsx` 藏边状态 `peek` 挂在单个 `Pet` 记录上（不再挂 `PetState` 顶层）；`components/realityBridge/PhoneStateAwarenessPanel.tsx` 使用通用 `components/os/Switch`（原 `AwarenessSwitch` 已由上游移除）。
+11. **决策模型用途清单同步（`mcpTools`）**：若上游新增决策模型用途，需同步核对 `types.ts`（`DecisionUse`）、`utils/decisionApi.ts`（`DECISION_USE_DEFAULTS`）、`utils/apiConfigNormalize.ts`（`DECISION_USE_KEYS`）、`utils/decisionAnalytics.ts`（`DECISION_USE_LABELS`）及 `utils/analyticsSnapshot.ts`（`decisionModelUses`，注意单格枚举值 ≤ 12 字符限制，避免撞隐私守卫单测）。
 
 ### 已退出历史清单的旧改动点（同步时直接跟上游，勿再加回）
 
@@ -128,7 +130,8 @@ pnpm vitest run \
   utils/svgPrompt.test.ts \
   utils/characterCover.test.ts \
   utils/androidRealityBridge.test.ts \
-  utils/sourceTextSearch.test.ts
+  utils/sourceTextSearch.test.ts \
+  utils/mcpDecisionFilter.test.ts
 ```
 - **关于 `utils/rpPromptToggles.test.ts`**：历史记录中该文件的 `[[RECALL:` 断言因上游给回忆提示加了 `char.hideMonthlyRecallPrompt === false` 条件而多次失败（经 worktree 对照为旧账，当时约定不改）。当前实际结果请以实际运行为准；若遇失败，按三方对照确认是否为同一旧账。
 
