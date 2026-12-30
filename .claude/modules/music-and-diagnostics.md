@@ -11,6 +11,7 @@
 - **「发现」页内容**：问候语 + 搜索框、每日推荐卡片（点卡片进完整列表挑歌、点 ▶ 播全部）、为你推荐歌单（已登录走 `recommend/resource`，未登录或为空回退 `personalized`）、排行榜（`toplist/detail` 含前 3 首预览）、实时热搜（`search/hot/detail`，点击直接跳搜）。
 - **歌曲评论区与转发**：仅网易云歌曲播放页「喜欢」旁显示「评论」按钮（本地音乐与写歌生成不显示）；支持「最热 / 最新」切换与加载更多（仅读不放发评论输入框，代理仅放行读评论）；每条评论可点击「转发」选角色（可附一句附言），发出乐评卡片后**直接跳进与该角色的私聊界面**。
 - **通道复用**：复用 `music_card`（`metadata.intent = 'comment_share'` + `metadata.comment`），不新增 `MessageType`，自动兼容白框美化、备份恢复与 AI 上下文/记忆归档（`utils/messageFormat.ts` 同步序列化）。
+- **代理白名单避坑（已真机验证）**：原作者默认公共代理（`proxy.friedsully.com`）已收窄网易云接口白名单，仅放行原版所用接口，会拦截本模块的推荐歌单（`recommend/resource`、`personalized`）、排行榜（`toplist/detail`）、实时热搜（`search/hot/detail`）与歌曲评论（`comment/music`）并返回 `HTTP 404`。若出现上述报错，须基于本仓 `worker/index.js` 自建 Cloudflare Worker（指向自建 `api-enhanced` 解析后端），再填入 **音乐 → 设置 → 服务地址**（仅作用于音乐，不影响系统全局网络代理）。为防公开暴露滥用，文档内不记录具体自建地址。
 
 ### 关键文件与定位关键词
 - **关键词**：`musicDiscoverHelpers`、`comment_share`、`NeteaseDiscoverPage`、`SongCommentsModal`、`onComments`、`onOpenDiscover`
