@@ -66,7 +66,7 @@ import { fillPhotoMedia } from './photoMediaRows';
 
 
 
-import { CharacterProfile, ChatTheme, Message, UserProfile, Task, Anniversary, DiaryEntry, RoomTodo, RoomNote, DailySchedule, GalleryImage, FullBackupData, GroupProfile, SocialPost, StudyCourse, GameSession, Worldbook, NovelBook, Emoji, EmojiCategory, BankTransaction, BankFullState, DollhouseState, XhsStockImage, XhsActivityRecord, XhsOwnedPost, SongSheet, QuizSession, GuidebookSession, LifeSimState, HandbookEntry, Tracker, TrackerEntry, HotNewsSnapshot, LifeRecord, MedPlan, LifeRecordSettings, WorkoutRoutine, CharacterGroup, VRWorldNovel, VRLibraryCategory, VRNovelAnnotation, CustomCreatorPart, VRMusicRoomState, VRGuestbookState, VRScript, VRStagedPlay, VRLetter, WorldProfile, WorldEpisode, StoryTheaterEntry, StoryTheaterPreset, StoryTheaterMask } from '../types';
+import { CharacterProfile, ChatTheme, Message, UserProfile, LibraryFrame, LibraryPortrait, LibraryPortraits, Task, Anniversary, DiaryEntry, RoomTodo, RoomNote, DailySchedule, GalleryImage, FullBackupData, GroupProfile, SocialPost, StudyCourse, GameSession, Worldbook, NovelBook, Emoji, EmojiCategory, BankTransaction, BankFullState, DollhouseState, XhsStockImage, XhsActivityRecord, XhsOwnedPost, SongSheet, QuizSession, GuidebookSession, LifeSimState, HandbookEntry, Tracker, TrackerEntry, HotNewsSnapshot, LifeRecord, MedPlan, LifeRecordSettings, WorkoutRoutine, CharacterGroup, VRWorldNovel, VRLibraryCategory, VRNovelAnnotation, CustomCreatorPart, VRMusicRoomState, VRGuestbookState, VRScript, VRStagedPlay, VRLetter, WorldProfile, WorldEpisode, StoryTheaterEntry, StoryTheaterPreset, StoryTheaterMask } from '../types';
 import { importPostOfficeLocal } from './vrWorld/postOffice';
 import { importSignalLocal } from './vrWorld/signal';
 import { importLuckinLocal } from './luckinMcpClient';
@@ -2983,10 +2983,36 @@ export const DB = {
           request.onsuccess=()=>{
               // 桌宠造型和 3D 衣柜各自独立保存。旧档案表单不能覆盖造型室刚写入的工程。
               const vectorPet=request.result?.chibiStudio?.vectorPet;
-              store.put({...profile,wardrobeOutfits:request.result?.wardrobeOutfits??profile.wardrobeOutfits,
+              store.put({...profile,
+                  ...(request.result?.libraryPortraits && {libraryPortraits:request.result.libraryPortraits}),
+                  wardrobeOutfits:request.result?.wardrobeOutfits??profile.wardrobeOutfits,
                   ...(vectorPet && {chibiStudio:{...profile.chibiStudio,vectorPet}}),id:'me'});
           };
           transaction.oncomplete=()=>resolve();transaction.onerror=transaction.onabort=()=>reject(transaction.error);
+      });
+  },
+
+  // Merge only this frame. Another panel may have edited the profile or the neighbouring photograph.
+  saveLibraryPortrait: async (charId: string, slot: LibraryFrame, portrait: LibraryPortrait): Promise<LibraryPortraits> => {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_USER, 'readwrite');
+          const store = tx.objectStore(STORE_USER);
+          const request = store.get('me');
+          let frames: LibraryPortraits, failure: unknown;
+          request.onsuccess = () => {
+              try {
+                  const profile = request.result ?? { id:'me', name:'我', avatar:'', bio:'' };
+                  const portraits = profile.libraryPortraits ?? {};
+                  frames = { ...portraits[charId], [slot]: portrait };
+                  store.put({ ...profile, libraryPortraits: { ...portraits, [charId]: frames } });
+              } catch (error) {
+                  failure = error;
+                  tx.abort();
+              }
+          };
+          tx.oncomplete = () => resolve(frames);
+          tx.onabort = tx.onerror = () => reject(failure ?? tx.error ?? request.error);
       });
   },
 

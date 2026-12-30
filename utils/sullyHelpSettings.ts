@@ -1,3 +1,4 @@
+import { startsInLibrary } from './memoryPalace/libraryStart';
 import { DB } from './db';
 import { readStoryTheaterUsage } from './storyTheaterUsage';
 import { hiddenFeatureNames, supportsHairBase } from './desktopPet/faceVisibility';
@@ -214,6 +215,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             重排开关: !!memoryPalaceConfig.rerank?.enabled,
             重排额外名额: memoryPalaceConfig.rerank?.enabled ? Math.max(1, Math.min(20, memoryPalaceConfig.rerank.topN ?? 5)) : undefined,
             远程向量: os.remoteVectorConfig?.enabled ? (os.remoteVectorConfig.initialized ? '已配置' : '待验证') : '关闭',
+            记忆宫殿首页: startsInLibrary() ? '藏书室' : '原版',
             手动分步维护: memoryPalaceConfig.manualMaintenance === true,
             // 与记忆宫殿里那条提示同一个判断；开着分步维护时本来就不自动整理
             有角色因无法连接后台而暂停自动整理: !memoryPalaceConfig.manualMaintenance && isBackgroundCloudGenStalled(),

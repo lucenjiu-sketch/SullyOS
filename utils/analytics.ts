@@ -468,6 +468,27 @@ export function trackDiaryEvent(name: string, data?: Record<string, string | num
   if (RELEASE_CHANNEL !== 'canary') trackEvent(name, data);
 }
 
+const frameNames = ['mirror','character','user'] as const;
+const photoActions = ['打开','换图','调整','恢复头像','读取失败','图片失败','保存失败'] as const;
+export function trackLibraryPhoto(frame: typeof frameNames[number], action: typeof photoActions[number]) {
+  if (frameNames.includes(frame) && photoActions.includes(action)) {
+    trackEvent('藏书室肖像', { 位置: frame, 操作: action });
+  }
+}
+
+const libraryEditActions = ['打开','保存','失败'] as const;
+export function trackLibraryEdit(action: typeof libraryEditActions[number]) {
+  if (libraryEditActions.includes(action)) trackEvent('藏书室编辑记忆', { 操作: action });
+}
+
+const libraryFailures = ['资源加载', '场景初始化', '图形上下文', '数据读取'] as const;
+export type LibraryFailure = typeof libraryFailures[number];
+
+export function trackLibraryOutcome(failure?: LibraryFailure): void {
+  if (failure === undefined) trackEvent('私人藏书室打开结果', { 结果: '成功' });
+  else if (libraryFailures.includes(failure)) trackEvent('私人藏书室退回原版', { 原因: failure });
+}
+
 // ===== 上报 =====
 
 /**
@@ -838,4 +859,3 @@ export function noteInstantChatFailure(): void {
   instantChatFailures += 1;
   installInstantChatReporter();
 }
-

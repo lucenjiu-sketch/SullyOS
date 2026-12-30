@@ -3971,7 +3971,19 @@ export interface CharacterExportData extends Omit<CharacterProfile, 'id' | 'memo
     embeddedTheme?: ChatTheme;
 }
 
+export type LibraryFrame = 'mirror' | 'character' | 'user';
+export interface LibraryPortrait {
+    /** Absent for a live avatar. Uploaded images use a shared image-pool token. */
+    image?: string;
+    /** Offsets from the centre in fractions of the frame, independent of screen size. */
+    x: number;
+    y: number;
+    zoom: number;
+}
+export type LibraryPortraits = Partial<Record<LibraryFrame, LibraryPortrait>>;
+
 export interface UserProfile {
+    libraryPortraits?: Record<string, LibraryPortraits>;
     /** 这个用户空间中，跟随共用设置的角色使用的心象提示词。 */
     thinkingChainPrompt?: { mode?: 'append' | 'replace'; customPrompt?: string };
     wardrobeOutfits?: import('./apps/room3d/chibi/outfitLibrary').SavedOutfit[];

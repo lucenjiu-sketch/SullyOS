@@ -966,7 +966,12 @@ describe('快照事件的属性宽度', () => {
     it('SAR 发布功能保持小快照', () => {
         // 正式版的剧情记忆和开发版的推理强度共用这一组，各占一个固定枚举。
         const flags = collectSARFeatureFlags({ reasoningEffort: 'high' }, true, true);
-        expect(Object.keys(flags)).toHaveLength(16);
+        expect(Object.keys(flags)).toHaveLength(17);
+        localStorage.setItem('sully_memory_library_start_v1', POISON.key);
+        expect(collectSARFeatureFlags().记忆宫殿首页).toBe('原版');
+        localStorage.setItem('sully_memory_library_start_v1', '1');
+        expect(collectSARFeatureFlags().记忆宫殿首页).toBe('藏书室');
+        localStorage.removeItem('sully_memory_library_start_v1');
         expect(flags).toMatchObject({ 剧情记忆自定义: '有', 推理强度: '高' });
         expect(collectSARFeatureFlags(undefined, true, true).剧情记忆自定义).toBe('有');
         expect(collectSARFeatureFlags(undefined, null, null).剧情记忆自定义).toBe('读取失败');

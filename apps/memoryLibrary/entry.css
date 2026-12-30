@@ -1,0 +1,37 @@
+.rose-crossing,.rose-wait,.rose-card-shade {
+  position:absolute; inset:0; display:grid; place-items:center; z-index:12;
+  font-family:"Songti SC",STSong,SimSun,serif;
+}
+.rose-crossing,.rose-wait {
+  background:radial-gradient(ellipse at 42% 28%,#bfd4e7,#708db0 64%,#395171);
+  color:ivory; letter-spacing:.16em; text-shadow:0 2px 4px #21395a;
+}
+.rose-crossing {animation:rose-cross .24s ease-in both;backdrop-filter:blur(4px)}
+@keyframes rose-cross {from{opacity:0}to{opacity:1}}
+.rose-card-shade {
+  background:#1c223c70; padding:max(18px,var(--chrome-top)) 15px max(18px,env(safe-area-inset-bottom));
+  grid-template-rows:minmax(0,1fr);color:#63342f;
+}
+.rose-bookmark {
+  width:min(342px,94%);max-height:100%;overflow:auto;overscroll-behavior:contain;position:relative;
+  text-align:center;padding:22px 24px 18px;border-radius:6px;
+  background:linear-gradient(115deg,#fff9eac9,#fff5e5c9),url(./art/vellum.webp) center/185px;
+  box-shadow:inset 0 0 0 1px #dfb774,inset 0 0 0 7px #fff7e8,inset 0 0 0 8px #c19056,inset 0 0 0 10px #fff7e8,inset 0 0 0 11px #e3c18f,0 4px #d7b37b,0 8px 28px #20162e6b;
+  color-scheme:light;
+}
+.rose-bookmark h2 {font-size:19px;letter-spacing:.14em;color:#872b43;font-weight:bold}
+.rose-bookmark h2:before,.rose-bookmark h2:after {content:'✧';color:#bb8742;padding:0 8px}
+.rose-bookmark h3 {font-size:18px;font-weight:bold;overflow-wrap:anywhere;padding:6px 0 12px}
+.rose-bookmark .rose-medallion {
+  display:block;width:64px;height:74px;object-fit:cover;border-radius:50%;margin:18px auto 4px;
+  background:#eedabd;border:2px solid #fff2cc;box-shadow:0 0 0 2px #af7e3d,0 0 0 4px #ffe5b0,0 0 0 5px #c19458;
+}
+.rose-setting {display:flex;justify-content:space-between;align-items:center;min-height:51px;border-top:1px solid #c8976369;padding:0 6px;font-weight:bold}
+.rose-setting [role=switch][aria-checked=true] {background:#983d4d}
+.rose-waterline {text-align:left;display:grid;gap:6px}
+.rose-waterline>div:last-child:not(:first-child) {background:#f2e2ca77!important;border-color:#c7905659!important}
+.rose-close {background:linear-gradient(115deg,#9c4456,#742839);color:#fff3dc;font:inherit;box-shadow:inset 0 0 0 2px #832f40,inset 0 0 0 3px #e1be85;padding:8px 36px;border-radius:8px;margin-top:15px;letter-spacing:.2em}
+@media(prefers-reduced-motion:no-preference){
+  .rose-bookmark{animation:rose-card-in .32s cubic-bezier(.22,.72,.35,1) both}
+  @keyframes rose-card-in {from{opacity:0;transform:translateY(-16px) rotate(-2deg) scale(.94)}}
+}

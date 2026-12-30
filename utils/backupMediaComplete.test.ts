@@ -170,6 +170,38 @@ const BODY_STORES = `
     vr_scripts vr_settings workout_routines world_episodes worldbooks worlds xhs_activities xhs_owned_posts xhs_stock
 `.trim().split(/\s+/);
 
+it('藏书室相片按角色和相框独立保存，补图不覆盖新照片或已恢复的头像', async () => {
+    const {pack, restore} = await transfer('当前用户');
+    const image = await stored();
+    const crop = { x: .12, y: -.25, zoom: 2 };
+    const profile = { name: '读者', avatar: '', bio: '' };
+    await DB.saveUserProfile(profile);
+    await DB.saveLibraryPortrait('a', 'mirror', { ...crop, image });
+    await DB.saveLibraryPortrait('a', 'character', crop);
+    await DB.saveLibraryPortrait('b', 'user', { ...crop, image });
+    await DB.saveUserProfile({ ...profile, name: '改名' });
+    const original = (await DB.getUserProfile())!.libraryPortraits!;
+    expect(original.a).toEqual({mirror:{...crop,image}, character:crop});
+    expect(original.b).toEqual({user:{...crop,image}});
+    const text = await pack('text_only'), media = await pack('media_only'), full = await pack('full');
+    await wipe();
+    await restore(text);
+    const load = async () => (await DB.getUserProfile())!.libraryPortraits!;
+    expect((await load()).a.mirror).toMatchObject(crop);
+    expect((await load()).a.mirror?.image).toBeFalsy();
+    await restore(media);
+    expect(await load()).toEqual(original);
+    expect(await (await getBlobForRef(image))?.text()).toMatch(/^stored-/);
+    const newer = await stored();
+    await DB.saveLibraryPortrait('a', 'mirror', crop);
+    await DB.saveLibraryPortrait('b', 'user', {...crop, image:newer});
+    await restore(media);
+    expect((await load()).a.mirror).toEqual(crop);
+    expect((await load()).b.user?.image).toBe(newer);
+    await restore(full);
+    expect(await load()).toEqual(original);
+});
+
 describe.each(FORMATS)('%s', format => {
     it('每一张表的图片都能由文字备份加媒体备份恢复', async () => {
         useCatalog(format);

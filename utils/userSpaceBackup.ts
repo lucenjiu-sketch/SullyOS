@@ -39,6 +39,7 @@ import { APP_LOCKS_KEY } from './appLock';
 import { SCHEDULE_STOPPED_KEY } from './scheduleFeature';
 import { CHAT_UNREAD_KEY } from './chatUnread';
 import { AUTO_BACKUP_KEY } from './autoBackupState';
+import { LIBRARY_START_KEY } from './memoryPalace/libraryStart';
 import { NAV_APPEARANCE_KEY } from './floatingSettings';
 import { isCanaryDeviceStorageKey, type ReleaseChannel } from './releaseChannel';
 import type { Emoji, OSTheme } from '../types';
@@ -185,7 +186,7 @@ const DEVICE_STATE_KEYS = new Set(['chat_stopped_reply_uuids_v1', 'vr_schedules'
     'sully-beauty-author-session-v1', 'sully-beauty-repo-device', FEEDBACK_INVITATION_KEY, 'sullyos_instant_push_legacy_cleanup_v1',
     // 年度报告开场页、指引出没出过，和配乐静不静音（utils/yearReview/opening.ts、components/yearReview/YearReviewMusic.tsx）
     'year_review_intro_2026_v1', 'year_review_guide_2026_v1', 'year_review_bgm_muted_v1']);
-export const privateLocalExcluded = (key: string) => isDisposableLocalKey(key) || !!parseLegacyCreatorDraftKey(key) || key === NAV_APPEARANCE_KEY
+export const privateLocalExcluded = (key: string) => isDisposableLocalKey(key) || !!parseLegacyCreatorDraftKey(key) || key === NAV_APPEARANCE_KEY || key === LIBRARY_START_KEY
     || key === CHAT_UNREAD_KEY
         || isTaskTraceKey(key) || key.startsWith(DATABASE_NOTICE_PREFIX) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg') && !AMSG_PORTABLE_KEYS.has(key) || key.startsWith('sullyos.devDebug.') || DEVICE_STATE_KEYS.has(key) || key === APP_LOCKS_KEY || key === SCHEDULE_STOPPED_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === 'sullyos_notice_custom_app_review_list_v1' || key === 'sullyos_notice_custom_app_revoke_ack_v1' || key === 'sullyos_notice_custom_app_catalog_v1' || key === 'sullyos_notice_custom_app_submit_session_v1' || key === AMSG_TASK_REFRESH_MARKS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_apple_health_v1' || key === 'sullyos_system_style_state_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || key === 'sullyos_notice_provider_consent_v1' || key === SELF_HARM_BACKOFF_KEY || key === 'sullyos_notice_self_harm_region_v1' || isPrivateLocationKey(key) || isDataMarkKey(key) || /user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
 /** 把备份里的设置写回本机，值为 null 的清掉。没列出的键保留本机的。 */

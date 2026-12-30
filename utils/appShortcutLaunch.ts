@@ -6,6 +6,9 @@ let pending: NavigationShortcut | null = null;
 const listeners = new Map<AppID, () => void>();
 export const appShortcutLaunch = {
   request(intent: NavigationShortcut) { pending = intent; listeners.get(intent.appId)?.(); },
+  hasTarget(appId: AppID) {
+    return pending?.appId === appId && !!(pending.entryId || pending.characterId);
+  },
   consume(appId: AppID) {
     if (pending?.appId !== appId) return null;
     const intent = pending; pending = null; return intent;

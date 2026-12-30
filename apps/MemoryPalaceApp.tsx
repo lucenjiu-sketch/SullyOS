@@ -8,6 +8,7 @@ import MemoryTidyPausedNotice from '../components/MemoryTidyPausedNotice';
 import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal';
 import { MemoryTimeText } from '../components/MemoryTimeText';
 import { relativeTimeEdit } from '../utils/memoryPalace/relativeTime';
+import { MOODS, PartialDateFields } from '../components/MemoryEditFields';
 import { MemoryContentEditor } from '../components/MemoryContentEditor';
 import { DB } from '../utils/db';
 import { askLinkedArchiveDeletion } from '../utils/memoryPalace/linkedArchiveDeletion';
@@ -58,6 +59,10 @@ import type { CharacterAccommodationPolicy, CharacterProfile, MemoryPalaceWaterl
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import TokenImg from '../components/os/TokenImg';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { useModalOpenMarker } from '../utils/modalOpenMarker';
+import './memoryLibrary/entry.css';
+import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import type { LibraryActions } from './memoryLibrary/actions';
 import {
     CONTEXT_RANGE_POLICY_VERSION,
     DEFAULT_MANUAL_CONTEXT_LIMIT,
@@ -66,7 +71,7 @@ import {
     getRangeEndpointLabel,
     getRangeSelectionHint,
 } from '../utils/memoryPalace/rangeSelection';
-import { trackEvent } from '../utils/analytics';
+import { trackEvent, trackLibraryOutcome } from '../utils/analytics';
 import { writeBackToCharacter } from '../utils/characterWriteBack';
 import { runGeneration, type GenerationOutcome } from '../utils/generationRuns';
 import { failureText, memoryRunKey, partialFailure, recallRunInput, rememberRunInput } from '../utils/memoryRuns';
@@ -90,6 +95,26 @@ import {
 } from '../utils/memoryPalace/waterline';
 
 const PixelHomeView = React.lazy(() => import('./pixelHome/PixelHomeView'));
+const MemoryLibrary = React.lazy(() => import('./memoryLibrary/Library'));
+
+function LibraryButton({ onClick }: { onClick: () => void }) {
+    return <button onClick={onClick} aria-label="进入私人藏书室" title="私人藏书室"
+        className="relative ml-auto mr-3 grid h-9 w-9 place-items-center rounded-xl border border-violet-200 bg-white/80 text-violet-700 shadow-sm active:scale-95">
+        <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" strokeWidth="1.65" fill="none" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M16 5v7l2-1.5 2 1.5V5"/>
+        </svg>
+    </button>;
+}
+
+class LibraryBoundary extends React.Component<{children:React.ReactNode; onFailure:LibraryActions['failure']}, {failed:boolean}> {
+    state = {failed:false};
+    static getDerivedStateFromError() { return {failed:true}; }
+    componentDidCatch(error: Error) {
+        console.warn('[藏书室] 加载或绘制页面失败', error);
+        this.props.onFailure('资源加载');
+    }
+    render() { return this.state.failed ? null : this.props.children; }
+}
 
 // 两个页签共用同一套浅色样式，pixel 只决定哪一页是选中态（像素家园的顶栏也跟着用浅色）
 function CharacterHomePages({pixel=false,onChange}:{pixel?:boolean;onChange:(page:'palace'|'pixelHome')=>void}) {
@@ -97,72 +122,6 @@ function CharacterHomePages({pixel=false,onChange}:{pixel?:boolean;onChange:(pag
         {([{id:'palace',label:'记忆房间'},{id:'pixelHome',label:'像素家园'}] as const).map(page=><button key={page.id} type="button" aria-pressed={(page.id==='pixelHome')===pixel} onClick={()=>onChange(page.id)} style={{flex:1,padding:'10px 8px',border:0,borderRadius:10,fontSize:12,fontWeight:600,cursor:'pointer',background:(page.id==='pixelHome')===pixel?'#fff':'transparent',color:'#715588'}}>{page.label}</button>)}
     </nav>;
 }
-
-/** 年 / 月 / 日三框局部编辑组件：留空的框保持每条记忆原本的对应字段不变 */
-const PartialDateFields: React.FC<{
-    value: PartialDateDraft;
-    onChange: (next: PartialDateDraft) => void;
-    placeholders: { year: string; month: string; day: string };
-    disabled?: boolean;
-    ariaPrefix?: string;
-}> = ({ value, onChange, placeholders, disabled, ariaPrefix = '记忆' }) => {
-    const boxStyle: React.CSSProperties = {
-        width: '100%', boxSizing: 'border-box', minWidth: 0,
-        padding: '6px 8px', borderRadius: 8,
-        border: '1px solid #d1d5db', background: 'white',
-        fontSize: 13, color: '#111827', outline: 'none',
-        textAlign: 'center', fontFamily: 'inherit',
-    };
-    const unitStyle: React.CSSProperties = {
-        fontSize: 12, color: '#6b7280', fontWeight: 600, flexShrink: 0,
-    };
-    return (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 1fr 1fr', gap: 8, alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-                <input
-                    type="text"
-                    inputMode="numeric"
-                    aria-label={`${ariaPrefix}年份`}
-                    placeholder={placeholders.year}
-                    value={value.year}
-                    disabled={disabled}
-                    maxLength={4}
-                    onChange={e => onChange({ ...value, year: e.target.value.replace(/\s+/g, '') })}
-                    style={boxStyle}
-                />
-                <span style={unitStyle}>年</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-                <input
-                    type="text"
-                    inputMode="numeric"
-                    aria-label={`${ariaPrefix}月份`}
-                    placeholder={placeholders.month}
-                    value={value.month}
-                    disabled={disabled}
-                    maxLength={2}
-                    onChange={e => onChange({ ...value, month: e.target.value.replace(/\s+/g, '') })}
-                    style={boxStyle}
-                />
-                <span style={unitStyle}>月</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-                <input
-                    type="text"
-                    inputMode="numeric"
-                    aria-label={`${ariaPrefix}日期`}
-                    placeholder={placeholders.day}
-                    value={value.day}
-                    disabled={disabled}
-                    maxLength={2}
-                    onChange={e => onChange({ ...value, day: e.target.value.replace(/\s+/g, '') })}
-                    style={boxStyle}
-                />
-                <span style={unitStyle}>日</span>
-            </div>
-        </div>
-    );
-};
 
 /** 手动总结面板：每页渲染多少条聊天记录（翻页，避免一次性塞几百条 DOM 卡顿） */
 const RANGE_PAGE_SIZE = 50;
@@ -803,6 +762,51 @@ export default function MemoryPalaceApp() {
     const [selectGroupId, setSelectGroupId] = useState(GROUP_FILTER_ALL); // 选角色页的分组筛选
 
     const [view, setView] = useState<'picker' | 'palace' | 'pixelHome' | 'room' | 'memory' | 'settings' | 'globalSettings' | 'all' | 'boxes'>(() => guideStep === 1 ? 'globalSettings' : 'picker');
+    const [library, setLibrary] = useState<'picker'|'palace'|null>(() =>
+        guideStep !== 1 && guideStep !== 2 && !appShortcutLaunch.hasTarget(ShortcutAppID.MemoryPalace) && startsInLibrary() ? 'picker' : null);
+    const automaticEntry = useRef(!!library);
+    useEffect(() => {
+        if (automaticEntry.current) {
+            automaticEntry.current = false;
+            trackEvent('自动进入私人藏书室');
+        }
+    }, []);
+    const rememberStart = (enabled: boolean) => {
+        if (!rememberLibraryStart(enabled)) addToast('没能记住首页选择，下次打开时可能需要重新切换', 'error');
+    };
+    const [libraryCard, setLibraryCard] = useState<string|null>(null);
+    const [crossing, setCrossing] = useState<'enter'|'leave'|null>(null);
+    const animateLibrary = () => window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
+    const enterLibrary = () => {
+        if (crossing) return;
+        trackEvent('进入私人藏书室');
+        setShowCharPicker(false);
+        if (animateLibrary()) setCrossing('enter');
+        else { setLibrary(view === 'palace' ? 'palace' : 'picker'); setView('picker'); }
+    };
+    const leaveForDesktop = () => {
+        if (crossing) return;
+        if (animateLibrary()) setCrossing('leave');
+        else closeApp();
+    };
+    const exitLibrary = () => {
+        setCrossing(null);
+        setLibraryCard(null);
+        setView(library === 'palace' && char ? 'palace' : 'picker');
+        setLibrary(null);
+    };
+
+    useEffect(() => {
+        if (!crossing) return;
+        const timer = window.setTimeout(() => {
+            if (crossing === 'enter') {
+                setLibrary(view === 'palace' ? 'palace' : 'picker');
+                setView('picker');
+                setCrossing(null);
+            } else closeApp();
+        }, 240);
+        return () => window.clearTimeout(timer);
+    }, [crossing, view, closeApp]);
 
     // ─── 生成状态：按角色记在模块里，离开页面再回来仍可见、可停 ───
     useRunInputs();
@@ -848,6 +852,7 @@ export default function MemoryPalaceApp() {
     };
     useEffect(() => {
         const reveal = () => {
+            if (guideStep === 1 || guideStep === 2) { setCrossing(null); setLibrary(null); setLibraryCard(null); }
             if (guideStep === 1) setView('globalSettings');
             if (guideStep === 2) setView('picker');
         };
@@ -1250,7 +1255,7 @@ export default function MemoryPalaceApp() {
         setLinkCount(links);
     }, [char]);
 
-    useEffect(() => { loadStats(); }, [loadStats]);
+    useEffect(() => { if (!library) void loadStats(); }, [loadStats,library]);
 
     const cancelAnticipationLongPress = useCallback(() => {
         if (anticipationPressTimerRef.current) {
@@ -1292,49 +1297,71 @@ export default function MemoryPalaceApp() {
         setAnticipationDraft('');
     }, [char?.id]);
 
-    const handleSaveAnticipation = async () => {
-        if (!editingAnticipation) return;
-        const content = anticipationDraft.trim();
+    const saveWish: LibraryActions['saveWish'] = async (wish, text) => {
+        const content = text.trim();
         if (!content) {
             addToast('期盼内容不能为空', 'error');
-            return;
+            return false;
         }
         setSavingAnticipation(true);
         try {
-            const updated = { ...editingAnticipation, content };
+            const fresh = await AnticipationDB.getById(wish.id);
+            if (!fresh || fresh.charId !== char?.id || fresh.content !== wish.content) {
+                addToast('期盼已变化，请重新打开', 'info');
+                return false;
+            }
+            const updated = { ...fresh, content };
             await AnticipationDB.save(updated);
             setAnticipations(prev => prev.map(ant => ant.id === updated.id ? updated : ant));
             setEditingAnticipation(null);
             setAnticipationDraft('');
             addToast('窗台期盼已修改', 'success');
+            return true;
+        } catch (error) {
+            console.warn('[记忆宫殿] 保存期盼失败',error);
+            addToast('未能保存期盼，请重试','error');
+            return false;
         } finally {
             setSavingAnticipation(false);
         }
     };
 
-    const handleDeleteAnticipation = async () => {
-        if (!editingAnticipation) return;
+    const handleSaveAnticipation = () => editingAnticipation && saveWish(editingAnticipation,anticipationDraft);
+    const deleteWish: LibraryActions['deleteWish'] = async (wish) => {
+        if (!char || wish.charId !== char.id) return false;
         const confirmed = await requestConfirm({
             title: '删除窗台期盼？',
             message: '确定删除此窗台期盼吗？删除后不会自动恢复。',
             confirmText: '删除',
             variant: 'danger',
         });
-        if (!confirmed) return;
+        if (!confirmed) return false;
         setSavingAnticipation(true);
         try {
-            await AnticipationDB.delete(editingAnticipation.id);
-            setAnticipations(prev => prev.filter(ant => ant.id !== editingAnticipation.id));
+            const fresh = await AnticipationDB.getById(wish.id);
+            if (!fresh || fresh.charId !== char.id || fresh.content !== wish.content) {
+                addToast('期盼已变化，请重新打开', 'info');
+                return false;
+            }
+            await AnticipationDB.delete(wish.id);
+            setAnticipations(prev => prev.filter(ant => ant.id !== wish.id));
             setEditingAnticipation(null);
             setAnticipationDraft('');
             addToast('窗台期盼已删除', 'success');
+            return true;
+        } catch (error) {
+            console.warn('[记忆宫殿] 删除期盼失败',error);
+            addToast('未能删除期盼，请重试','error');
+            return false;
         } finally {
             setSavingAnticipation(false);
         }
     };
+    const handleDeleteAnticipation = () => editingAnticipation && deleteWish(editingAnticipation);
 
     // 加载可用月份和分块（旧记忆迁移用）
     useEffect(() => {
+        if (view !== 'settings') return;
         if (char?.memories && char.memories.length > 0) {
             const months = getAvailableMonths(char.memories as any);
             setAvailableMonths(months);
@@ -1344,7 +1371,7 @@ export default function MemoryPalaceApp() {
             setAvailableMonths([]);
             setAvailableChunks([]);
         }
-    }, [char?.id, char?.memories?.length]);
+    }, [view, char?.id, char?.memories?.length]);
 
     const openAllMemories = async () => {
         if (!char) return;
@@ -1411,14 +1438,19 @@ export default function MemoryPalaceApp() {
         setBoxNameDraft('');
         setBoxTagsDraft('');
     };
-    const handleSaveBoxMeta = async (box: EventBox) => {
-        if (!char) return;
+    const saveBox: LibraryActions['saveBox'] = async (box, name, tags) => {
+        if (!char || box.charId !== char.id) return false;
         setSavingBox(true);
         try {
-            const fresh = (await EventBoxDB.getById(box.id)) || box;
+            const fresh = await EventBoxDB.getById(box.id);
+            if (!fresh || fresh.charId !== char.id) { addToast('事件盒已移除','info'); return false; }
+            if (fresh.name !== box.name || JSON.stringify(fresh.tags) !== JSON.stringify(box.tags)) {
+                addToast('事件盒已变化，请重新打开', 'info');
+                return false;
+            }
             // 名字留空 → 回退默认值，避免存出空标题
-            fresh.name = boxNameDraft.trim() || '未命名事件';
-            fresh.tags = boxTagsDraft.split(/[,，]/).map(t => t.trim()).filter(Boolean).slice(0, 20);
+            fresh.name = name.trim() || '未命名事件';
+            fresh.tags = tags.split(/[,，]/).map(t => t.trim()).filter(Boolean).slice(0, 20);
             fresh.updatedAt = Date.now();
             await EventBoxDB.save(fresh);
             // 刷新盒列表（保持原排序：按 updatedAt 倒序）
@@ -1426,12 +1458,16 @@ export default function MemoryPalaceApp() {
             boxes.sort((a, b) => b.updatedAt - a.updatedAt);
             setAllBoxes(boxes);
             cancelEditBoxMeta();
+            return true;
         } catch (e: any) {
+            console.warn('[记忆宫殿] 保存盒名和标签失败',e);
             addToast(`保存失败：${e?.message || e}`, 'error');
+            return false;
         } finally {
             setSavingBox(false);
         }
     };
+    const handleSaveBoxMeta = (box:EventBox) => saveBox(box,boxNameDraft,boxTagsDraft);
 
     /**
      * 用盒内全部 archived + live 原始节点重新生成 summary。
@@ -1621,7 +1657,8 @@ export default function MemoryPalaceApp() {
 
             setCurrentBox(box);
             setLinkedMemories(results);
-        } catch {
+        } catch (error) {
+            console.warn('[记忆宫殿] 读取事件盒和旧关联失败', error);
             setCurrentBox(null);
             setLinkedMemories([]);
         } finally {
@@ -1696,40 +1733,46 @@ export default function MemoryPalaceApp() {
         loadLinkedMemories(node.id);
     };
 
-    const handleSaveEdit = async () => {
-        if (!selectedNode || !char) return;
-        const annotate = memoryPalaceConfig.relativeTimeAnnotations === true && !selectedNode.archived && !selectedNode.isBoxSummary;
-        setSaving(true);
+    // Both editors share date validation, embedding and linked archive updates.
+    const saveMemory: LibraryActions['saveMemory'] = async (node, draft) => {
+        if (!char || char.id !== node.charId) throw new Error('角色已切换，请重新打开记忆');
+        const annotate = memoryPalaceConfig.relativeTimeAnnotations === true && !node.archived && !node.isBoxSummary;
+        const dateAdjusted = applyPartialDatePatchToNode(node, parsePartialDateDraft(draft.date));
+        const result = await updateStoredMemoryNode(node.id, {
+            content: draft.content.trim(),
+            ...relativeTimeEdit(node, draft.content, annotate),
+            importance: draft.importance,
+            mood: draft.mood.trim(),
+            room: draft.room,
+            tags: draft.tags.split(/[,，]/).map(t => t.trim()).filter(Boolean),
+            createdAt: dateAdjusted.createdAt,
+            lastAccessedAt: dateAdjusted.lastAccessedAt,
+        }, memoryPalaceConfig.embedding, remoteVectorConfig);
+        const updated = result.node;
+        syncUpdatedNodesInLists([updated]);
         try {
-            const datePatch = parsePartialDateDraft(editDateDraft);
-            const dateAdjusted = applyPartialDatePatchToNode(selectedNode, datePatch);
-            const result = await updateStoredMemoryNode(
-                selectedNode.id,
-                {
-                content: editContent.trim(),
-                ...relativeTimeEdit(selectedNode, editContent, annotate),
-                importance: editImportance,
-                mood: editMood.trim(),
-                room: editRoom,
-                tags: editTags.split(/[,，]/).map(t => t.trim()).filter(Boolean),
-                createdAt: dateAdjusted.createdAt,
-                lastAccessedAt: dateAdjusted.lastAccessedAt,
-                },
-                memoryPalaceConfig.embedding,
-                remoteVectorConfig,
-            );
-            const updated = result.node;
-            syncUpdatedNodesInLists([updated]);
-            updateCharacter(char.id, latest => {
+            await updateCharacter(char.id, latest => {
                 const memories = syncLinkedArchiveFragmentDates(latest.memories, [updated]);
                 return memories ? { memories } : {};
             });
+            addToast(result.reembedded ? '记忆已保存，语义向量已同步更新' : '记忆设置已保存', 'success');
+        } catch (error) {
+            console.warn('[记忆宫殿] 记忆已写入，关联档案日期同步失败', error);
+            addToast('记忆已保存，关联档案日期未能同步', 'error');
+        }
+        return updated;
+    };
+
+    const handleSaveEdit = async () => {
+        if (!selectedNode || !char) return;
+        setSaving(true);
+        try {
+            await saveMemory(selectedNode, {
+                content: editContent, importance: editImportance, mood: editMood,
+                room: editRoom, tags: editTags, date: editDateDraft,
+            });
             setEditDateDraft(EMPTY_PARTIAL_DATE_DRAFT);
             setEditing(false);
-            addToast(
-                result.reembedded ? '记忆已保存，语义向量已同步更新' : '记忆设置已保存',
-                'success',
-            );
             if (selectedRoom) {
                 const nodes = await MemoryNodeDB.getByRoom(char.id, selectedRoom);
                 nodes.sort((a: MemoryNode, b: MemoryNode) => b.createdAt - a.createdAt);
@@ -1737,6 +1780,7 @@ export default function MemoryPalaceApp() {
             }
             loadStats();
         } catch (error: any) {
+            console.warn('[记忆宫殿] 保存或刷新记忆失败', error);
             addToast(error?.message || '保存记忆失败', 'error');
         } finally {
             setSaving(false);
@@ -1880,6 +1924,8 @@ export default function MemoryPalaceApp() {
         setSelectedNode(null);
     };
     useAppShortcut(ShortcutAppID.MemoryPalace, (intent, isCurrent) => {
+        if (!intent.entryId && !intent.characterId) return;
+        setCrossing(null); setLibrary(null); setLibraryCard(null);
         setSelectedRoom(null); setSelectedNode(null); setShowCharPicker(false);
         if (intent.entryId === 'globalSettings') {
             setView('globalSettings');
@@ -2734,6 +2780,217 @@ export default function MemoryPalaceApp() {
         });
     };
 
+    const renderHistoryControls = (c:CharacterProfile, syncRun:Generation) => {
+        const palaceOn = c.memoryPalaceEnabled, autoOn = c.autoArchiveEnabled, syncing = syncRun.running;
+        return <>
+            <div onClick={e => e.stopPropagation()}>
+                <GenerationStatus layout="inline" generation={syncRun} onRetry={() => void syncHistory(c.id, c.name)} />
+                {palaceOn && autoOn && !syncing && !syncRun.failure && recallRunInput<boolean>(historySyncPendingKey(c.id)) && (
+                    <div className="flex items-center gap-2.5 rounded-2xl bg-slate-50 px-3 py-1.5 text-[13px] text-slate-600">
+                        <span className="min-w-0 flex-1">历史消息尚未同步完成</span>
+                        <button type="button" onClick={() => void syncHistory(c.id, c.name)} className="min-h-[40px] shrink-0 rounded-xl bg-white px-3.5 font-bold text-slate-700 ring-1 ring-slate-200 active:scale-95">继续</button>
+                    </div>
+                )}
+            </div>
+
+            {palaceOn && autoOn && (
+                <MemoryWaterlineEditor
+                    character={c}
+                    expanded={waterlineEditorCharId === c.id}
+                    disabled={syncing}
+                    onToggle={() => setWaterlineEditorCharId(current => current === c.id ? null : c.id)}
+                    onPresetChange={preset => handleWaterlinePresetChange(c, preset)}
+                    onSaveCustom={(hotZoneSize, bufferThreshold) => handleSaveCustomWaterline(
+                        c,
+                        hotZoneSize,
+                        bufferThreshold,
+                    )}
+                />
+            )}
+        </>;
+    };
+    const archiveDialog = autoArchiveConfirm && (
+                    <div
+                        style={{
+                            position: 'fixed', inset: 0, zIndex: 200,
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            padding: 24,
+                            background: 'rgba(31,17,71,0.45)',
+                            backdropFilter: 'blur(8px)',
+                            WebkitBackdropFilter: 'blur(8px)',
+                            animation: 'fade-in 0.2s ease-out',
+                        }}
+                        onClick={() => {
+                            setAutoArchiveConfirm(null);
+                            addToast('已开启全自动记忆，历史消息将按常规进度处理', 'info');
+                        }}
+                    >
+                        <div
+                            onClick={e => e.stopPropagation()}
+                            className="short:max-h-full short:!overflow-y-auto"
+                            style={{
+                                width: '100%', maxWidth: 360,
+                                borderRadius: 28, overflow: 'hidden',
+                                background: 'linear-gradient(180deg, #ffffff 0%, #faf5ff 100%)',
+                                boxShadow: '0 25px 60px -15px rgba(124,58,237,0.4), 0 10px 30px rgba(0,0,0,0.15)',
+                                border: '1px solid rgba(167,139,250,0.25)',
+                            }}
+                        >
+                            {/* Hero 头部 */}
+                            <div
+                                style={{
+                                    padding: '26px 24px 20px',
+                                    background: 'linear-gradient(135deg, rgba(167,139,250,0.12) 0%, rgba(236,72,153,0.08) 100%)',
+                                    textAlign: 'center',
+                                    position: 'relative',
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        width: 54, height: 54, borderRadius: 18,
+                                        margin: '0 auto 12px',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                        background: 'linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%)',
+                                        color: '#fff',
+                                        boxShadow: '0 8px 20px rgba(124,58,237,0.35)',
+                                    }}
+                                >
+                                    <Icon name="sync" size={26} />
+                                </div>
+                                <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.32em', color: '#a78bfa', textTransform: 'uppercase', marginBottom: 6 }}>
+                                    Auto Memory
+                                </div>
+                                <div style={{ fontSize: 17, fontWeight: 800, color: '#1f1147', letterSpacing: '-0.01em' }}>
+                                    全自动记忆已开启
+                                </div>
+                                <div style={{ fontSize: 12, color: '#7c3aed', marginTop: 4 }}>
+                                    {autoArchiveConfirm.charName} · 历史消息同步
+                                </div>
+                            </div>
+
+                            {/* 数据卡片 */}
+                            <div style={{ padding: '18px 24px 4px' }}>
+                                <div
+                                    style={{
+                                        display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10,
+                                        marginBottom: 14,
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            padding: '12px 14px', borderRadius: 16,
+                                            background: 'rgba(167,139,250,0.08)',
+                                            border: '1px solid rgba(167,139,250,0.2)',
+                                        }}
+                                    >
+                                        <div style={{ fontSize: 11, fontWeight: 700, color: '#7c3aed', letterSpacing: '0.16em', textTransform: 'uppercase' }}>未同步</div>
+                                        <div style={{ fontSize: 22, fontWeight: 800, color: '#4c1d95', marginTop: 4, fontFamily: `'Space Grotesk', sans-serif`, lineHeight: 1 }}>
+                                            {autoArchiveConfirm.unprocessedCount}
+                                        </div>
+                                        <div style={{ fontSize: 11, color: '#7c3aed', marginTop: 2 }}>条历史消息</div>
+                                    </div>
+                                    <div
+                                        style={{
+                                            padding: '12px 14px', borderRadius: 16,
+                                            background: 'rgba(236,72,153,0.08)',
+                                            border: '1px solid rgba(236,72,153,0.2)',
+                                        }}
+                                    >
+                                        <div style={{ fontSize: 11, fontWeight: 700, color: '#be185d', letterSpacing: '0.16em', textTransform: 'uppercase' }}>预计</div>
+                                        <div style={{ fontSize: 22, fontWeight: 800, color: '#9d174d', marginTop: 4, fontFamily: `'Space Grotesk', sans-serif`, lineHeight: 1 }}>
+                                            ~{autoArchiveConfirm.minutes}
+                                            <span style={{ fontSize: 13, fontWeight: 700, marginLeft: 2 }}>分钟</span>
+                                        </div>
+                                        <div style={{ fontSize: 12, color: '#be185d', marginTop: 2 }}>保持应用打开</div>
+                                    </div>
+                                </div>
+
+                                {/* 说明 */}
+                                <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.7, padding: '4px 2px' }}>
+                                    同步时，过往未处理的消息会分批交由副 API 处理，自动归档并推进水位线。
+                                </div>
+                            </div>
+
+                            {/* 操作按钮 */}
+                            <div
+                                style={{
+                                    padding: '14px 24px 22px',
+                                    display: 'flex', flexDirection: 'column', gap: 8,
+                                }}
+                            >
+                                <button
+                                    onClick={() => {
+                                        const conf = autoArchiveConfirm;
+                                        setAutoArchiveConfirm(null);
+                                        void syncHistory(conf.charId, conf.charName);
+                                    }}
+                                    style={{
+                                        padding: '13px 0', borderRadius: 16,
+                                        border: 'none', cursor: 'pointer',
+                                        background: 'linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%)',
+                                        color: '#fff', fontSize: 14, fontWeight: 700,
+                                        letterSpacing: '0.02em',
+                                        boxShadow: '0 6px 16px rgba(124,58,237,0.35)',
+                                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                                    }}
+                                >
+                                    <Icon name="bolt" size={14} />
+                                    立即同步历史消息
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setAutoArchiveConfirm(null);
+                                        addToast('已开启全自动记忆，历史消息将按常规进度处理', 'info');
+                                    }}
+                                    style={{
+                                        padding: '11px 0', borderRadius: 16,
+                                        border: '1px solid rgba(124,58,237,0.2)',
+                                        cursor: 'pointer',
+                                        background: 'transparent',
+                                        color: '#7c3aed', fontSize: 13, fontWeight: 600,
+                                    }}
+                                >
+                                    稍后按所选档位逐步处理
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+    const cardOwner = characters.find(c => c.id === libraryCard);
+    const closeCard = () => { setWaterlineEditorCharId(null); setLibraryCard(null); };
+    useModalOpenMarker(!!cardOwner || !!autoArchiveConfirm);
+    useEffect(() => {
+        if (libraryCard && !cardOwner) setLibraryCard(null);
+        if (!cardOwner || autoArchiveConfirm) return;
+        const key = (event:KeyboardEvent) => {
+            if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); closeCard(); }
+        };
+        window.addEventListener('keydown', key);
+        return () => window.removeEventListener('keydown', key);
+    }, [cardOwner, libraryCard, autoArchiveConfirm]);
+
+    const cardPanel = cardOwner && <div className="rose-card-shade" onClick={e=>{if(e.target===e.currentTarget)closeCard()}}>
+        <section className="rose-bookmark" role="dialog" aria-modal="true" aria-label="书册管理">
+            <BackButton onClick={closeCard} aria-label="返回藏书室" className="absolute top-3 left-5" />
+            <h2>书册管理</h2>
+            <TokenImg value={cardOwner.avatar} alt="" className="rose-medallion" />
+            <h3>{cardOwner.name}</h3>
+            <RunState runKey={memoryRunKey.historySync(cardOwner.id)}>{run => <>
+                <div className="rose-setting">记忆宫殿
+                    <Switch aria-label="记忆宫殿" checked={!!cardOwner.memoryPalaceEnabled} disabled={run.running}
+                        onChange={on=>handleTogglePalaceFromPicker(cardOwner.id,on)} />
+                </div>
+                <div className="rose-setting">全自动记忆
+                    <Switch aria-label="全自动记忆" checked={!!cardOwner.autoArchiveEnabled}
+                        disabled={run.running||!cardOwner.memoryPalaceEnabled}
+                        onChange={on=>void handleToggleAutoArchiveFromPicker(cardOwner.id,on)} />
+                </div>
+                <div className="rose-waterline">{renderHistoryControls(cardOwner,run)}</div>
+            </>}</RunState>
+            <button className="rose-close" onClick={closeCard}>收起</button>
+        </section>
+    </div>;
+
     const renderView = () => {
     // ─── 入口页：选角色（picker）─ view='picker' 或未选择 activeCharacterId 时渲染 ─────
     //     退出按钮在这里才真正关闭 App；其它 view 的"← 返回"只回到这一层
@@ -2769,6 +3026,7 @@ export default function MemoryPalaceApp() {
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, position: 'relative', zIndex: 1 }}>
                     <BackButton onClick={closeApp} aria-label="退出记忆宫殿" className={MP_BACK_CLS} />
+                    <LibraryButton onClick={enterLibrary} />
                     <div
                         onClick={() => setView('globalSettings')}
                         title="记忆宫殿全局配置（API 等）"
@@ -3141,30 +3399,7 @@ export default function MemoryPalaceApp() {
                                                     />
                                                 </label>
                                             </div>
-                                            <div onClick={e => e.stopPropagation()}>
-                                                <GenerationStatus layout="inline" generation={syncRun} onRetry={() => void syncHistory(c.id, c.name)} />
-                                                {palaceOn && autoOn && !syncing && !syncRun.failure && recallRunInput<boolean>(historySyncPendingKey(c.id)) && (
-                                                    <div className="flex items-center gap-2.5 rounded-2xl bg-slate-50 px-3 py-1.5 text-[13px] text-slate-600">
-                                                        <span className="min-w-0 flex-1">历史消息尚未同步完成</span>
-                                                        <button type="button" onClick={() => void syncHistory(c.id, c.name)} className="min-h-[40px] shrink-0 rounded-xl bg-white px-3.5 font-bold text-slate-700 ring-1 ring-slate-200 active:scale-95">继续</button>
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            {palaceOn && autoOn && (
-                                                <MemoryWaterlineEditor
-                                                    character={c}
-                                                    expanded={waterlineEditorCharId === c.id}
-                                                    disabled={syncing}
-                                                    onToggle={() => setWaterlineEditorCharId(current => current === c.id ? null : c.id)}
-                                                    onPresetChange={preset => handleWaterlinePresetChange(c, preset)}
-                                                    onSaveCustom={(hotZoneSize, bufferThreshold) => handleSaveCustomWaterline(
-                                                        c,
-                                                        hotZoneSize,
-                                                        bufferThreshold,
-                                                    )}
-                                                />
-                                            )}
+                                            {renderHistoryControls(c, syncRun)}
                                         </div>
                                     </div>
                                 </div>
@@ -3175,153 +3410,7 @@ export default function MemoryPalaceApp() {
                 )}
 
                 {/* 全自动记忆的历史消息同步确认弹窗（替代原生 confirm） */}
-                {autoArchiveConfirm && (
-                    <div
-                        style={{
-                            position: 'fixed', inset: 0, zIndex: 200,
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            padding: 24,
-                            background: 'rgba(31,17,71,0.45)',
-                            backdropFilter: 'blur(8px)',
-                            WebkitBackdropFilter: 'blur(8px)',
-                            animation: 'fade-in 0.2s ease-out',
-                        }}
-                        onClick={() => {
-                            setAutoArchiveConfirm(null);
-                            addToast('已开启全自动记忆，历史消息将按常规进度处理', 'info');
-                        }}
-                    >
-                        <div
-                            onClick={e => e.stopPropagation()}
-                            className="short:max-h-full short:!overflow-y-auto"
-                            style={{
-                                width: '100%', maxWidth: 360,
-                                borderRadius: 28, overflow: 'hidden',
-                                background: 'linear-gradient(180deg, #ffffff 0%, #faf5ff 100%)',
-                                boxShadow: '0 25px 60px -15px rgba(124,58,237,0.4), 0 10px 30px rgba(0,0,0,0.15)',
-                                border: '1px solid rgba(167,139,250,0.25)',
-                            }}
-                        >
-                            {/* Hero 头部 */}
-                            <div
-                                style={{
-                                    padding: '26px 24px 20px',
-                                    background: 'linear-gradient(135deg, rgba(167,139,250,0.12) 0%, rgba(236,72,153,0.08) 100%)',
-                                    textAlign: 'center',
-                                    position: 'relative',
-                                }}
-                            >
-                                <div
-                                    style={{
-                                        width: 54, height: 54, borderRadius: 18,
-                                        margin: '0 auto 12px',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        background: 'linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%)',
-                                        color: '#fff',
-                                        boxShadow: '0 8px 20px rgba(124,58,237,0.35)',
-                                    }}
-                                >
-                                    <Icon name="sync" size={26} />
-                                </div>
-                                <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.32em', color: '#a78bfa', textTransform: 'uppercase', marginBottom: 6 }}>
-                                    Auto Memory
-                                </div>
-                                <div style={{ fontSize: 17, fontWeight: 800, color: '#1f1147', letterSpacing: '-0.01em' }}>
-                                    全自动记忆已开启
-                                </div>
-                                <div style={{ fontSize: 12, color: '#7c3aed', marginTop: 4 }}>
-                                    {autoArchiveConfirm.charName} · 历史消息同步
-                                </div>
-                            </div>
-
-                            {/* 数据卡片 */}
-                            <div style={{ padding: '18px 24px 4px' }}>
-                                <div
-                                    style={{
-                                        display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10,
-                                        marginBottom: 14,
-                                    }}
-                                >
-                                    <div
-                                        style={{
-                                            padding: '12px 14px', borderRadius: 16,
-                                            background: 'rgba(167,139,250,0.08)',
-                                            border: '1px solid rgba(167,139,250,0.2)',
-                                        }}
-                                    >
-                                        <div style={{ fontSize: 11, fontWeight: 700, color: '#7c3aed', letterSpacing: '0.16em', textTransform: 'uppercase' }}>未同步</div>
-                                        <div style={{ fontSize: 22, fontWeight: 800, color: '#4c1d95', marginTop: 4, fontFamily: `'Space Grotesk', sans-serif`, lineHeight: 1 }}>
-                                            {autoArchiveConfirm.unprocessedCount}
-                                        </div>
-                                        <div style={{ fontSize: 11, color: '#7c3aed', marginTop: 2 }}>条历史消息</div>
-                                    </div>
-                                    <div
-                                        style={{
-                                            padding: '12px 14px', borderRadius: 16,
-                                            background: 'rgba(236,72,153,0.08)',
-                                            border: '1px solid rgba(236,72,153,0.2)',
-                                        }}
-                                    >
-                                        <div style={{ fontSize: 11, fontWeight: 700, color: '#be185d', letterSpacing: '0.16em', textTransform: 'uppercase' }}>预计</div>
-                                        <div style={{ fontSize: 22, fontWeight: 800, color: '#9d174d', marginTop: 4, fontFamily: `'Space Grotesk', sans-serif`, lineHeight: 1 }}>
-                                            ~{autoArchiveConfirm.minutes}
-                                            <span style={{ fontSize: 13, fontWeight: 700, marginLeft: 2 }}>分钟</span>
-                                        </div>
-                                        <div style={{ fontSize: 12, color: '#be185d', marginTop: 2 }}>保持应用打开</div>
-                                    </div>
-                                </div>
-
-                                {/* 说明 */}
-                                <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.7, padding: '4px 2px' }}>
-                                    同步时，过往未处理的消息会分批交由副 API 处理，自动归档并推进水位线。
-                                </div>
-                            </div>
-
-                            {/* 操作按钮 */}
-                            <div
-                                style={{
-                                    padding: '14px 24px 22px',
-                                    display: 'flex', flexDirection: 'column', gap: 8,
-                                }}
-                            >
-                                <button
-                                    onClick={() => {
-                                        const conf = autoArchiveConfirm;
-                                        setAutoArchiveConfirm(null);
-                                        void syncHistory(conf.charId, conf.charName);
-                                    }}
-                                    style={{
-                                        padding: '13px 0', borderRadius: 16,
-                                        border: 'none', cursor: 'pointer',
-                                        background: 'linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%)',
-                                        color: '#fff', fontSize: 14, fontWeight: 700,
-                                        letterSpacing: '0.02em',
-                                        boxShadow: '0 6px 16px rgba(124,58,237,0.35)',
-                                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
-                                    }}
-                                >
-                                    <Icon name="bolt" size={14} />
-                                    立即同步历史消息
-                                </button>
-                                <button
-                                    onClick={() => {
-                                        setAutoArchiveConfirm(null);
-                                        addToast('已开启全自动记忆，历史消息将按常规进度处理', 'info');
-                                    }}
-                                    style={{
-                                        padding: '11px 0', borderRadius: 16,
-                                        border: '1px solid rgba(124,58,237,0.2)',
-                                        cursor: 'pointer',
-                                        background: 'transparent',
-                                        color: '#7c3aed', fontSize: 13, fontWeight: 600,
-                                    }}
-                                >
-                                    稍后按所选档位逐步处理
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
+                {archiveDialog}
             </div>
         );
     }
@@ -3413,7 +3502,7 @@ export default function MemoryPalaceApp() {
                     根据角色人设和已有记忆<br />判断认知风格与反刍倾向
                 </div>
                 <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-                    <button onClick={() => setView('picker')} style={{ minHeight: 40, padding: '0 18px', borderRadius: 12, border: 'none', background: 'transparent', fontSize: 13, fontWeight: 600, color: '#6b7280', cursor: 'pointer' }}>返回</button>
+                    <button onClick={() => library ? exitLibrary() : setView('picker')} style={{ minHeight: 40, padding: '0 18px', borderRadius: 12, border: 'none', background: 'transparent', fontSize: 13, fontWeight: 600, color: '#6b7280', cursor: 'pointer' }}>返回</button>
                     <button onClick={personalityRun.stop} disabled={!personalityRun.canStop} style={{ minHeight: 40, padding: '0 18px', borderRadius: 12, border: '1px solid #ddd6fe', background: 'white', fontSize: 13, fontWeight: 700, color: '#7c3aed', cursor: 'pointer' }}>停止</button>
                 </div>
             </div>
@@ -3543,6 +3632,16 @@ export default function MemoryPalaceApp() {
                 {/* 费用警告 */}
                 {isGlobal && (<>
 
+                {!guideSetup && library && <div style={{ padding: 16, marginBottom: 16, borderRadius: 12, background: '#f5f3ff' }}>
+                    <button type="button" style={{ color: '#6d28d9', fontWeight: 600, minHeight: 40 }} onClick={() => {
+                        rememberStart(false);
+                        trackEvent('藏书室切回原版');
+                        exitLibrary();
+                    }}>切回原版记忆宫殿</button>
+                    <p style={{ fontSize: 12, lineHeight: 1.7, color: '#6b7280' }}>
+                        下次打开也使用原版。点原版右上角的书本可重新使用私人藏书室。
+                    </p>
+                </div>}
                 {!guideSetup && <div style={{ padding: 16, marginBottom: 16, borderRadius: 12, background: '#f5f3ff' }}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600 }}>
                         <Switch size="sm" checked={memoryPalaceConfig.relativeTimeAnnotations === true}
@@ -5283,6 +5382,7 @@ export default function MemoryPalaceApp() {
                     <div style={{ position: 'absolute', left: 0, top: -4 }}>
                         <BackButton onClick={() => setView('picker')} aria-label="返回选择角色" className={MP_BACK_CLS} />
                     </div>
+                    <div style={{position:'absolute',right:30,top:-2}}><LibraryButton onClick={enterLibrary} /></div>
                     {/* 设置齿轮 */}
                     <div className="before:absolute before:-inset-1 before:content-['']"
                         onClick={() => setView('settings')}
@@ -5300,7 +5400,7 @@ export default function MemoryPalaceApp() {
                     {/* 角色名（可点击切换） */}
                     <div
                         onClick={() => setShowCharPicker(!showCharPicker)}
-                        style={{ fontSize: 18, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        style={{ maxWidth: 'calc(100% - 156px)', overflowWrap: 'anywhere', fontSize: 18, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
                         <TokenImg value={char.avatar} alt="" style={{ width: 24, height: 24, borderRadius: 8, objectFit: 'cover' }} />
                         {char.name} 的记忆宫殿
@@ -6287,7 +6387,6 @@ export default function MemoryPalaceApp() {
     if (view === 'memory' && selectedNode) {
         const linkCandidates = linkSearch.results.filter(n => n.id !== selectedNode.id && !n.archived);
         const roomColor = ROOM_COLORS[editing ? editRoom : selectedNode.room];
-        const MOODS = ['happy', 'sad', 'angry', 'anxious', 'tender', 'peaceful', 'excited', 'nostalgic', 'frustrated', 'hopeful', 'lonely', 'grateful'];
 
         return (
             <div
@@ -6676,12 +6775,75 @@ export default function MemoryPalaceApp() {
     return null;
     };
 
+    // Keep the book and its scroll position mounted behind the existing management screens.
+    const libraryVisible = !!library && (view === 'picker' ||
+        (view === 'palace' && !!char?.memoryPalaceEnabled && !personalityRun.running && !pendingPersonality));
+    useLocalBackHandler(() => {
+        if (autoArchiveConfirm) setAutoArchiveConfirm(null);
+        else if (libraryCard) closeCard();
+        else if (view === 'memory') { setView(prevView); setSelectedNode(null); setEditing(false); }
+        else if (view === 'globalSettings') setView('picker');
+        else if (view === 'picker' || view === 'palace') leaveForDesktop();
+        else { resetSelectionState(false); setView('palace'); }
+        return true;
+    }, 30, !!library);
+
+    const libraryActions: LibraryActions = {
+        ready: () => { if (!startsInLibrary()) rememberStart(true); },
+        exit: leaveForDesktop, returned: () => setView('picker'), select: handleSwitchChar,
+        card: id => { trackEvent('打开藏书室书册管理'); setLibraryCard(id); },
+        global: () => setView('globalSettings'), settings: () => setView('settings'), home: () => setView('pixelHome'),
+        saveWish, deleteWish, saveBox, saveMemory,
+        detail(node) {
+            if (node.charId !== char?.id) return;
+            openMemory(node, 'palace');
+        },
+        manage(page, book, expanded) {
+            if (book.id !== char?.id) return;
+            scrollPositionsRef.current[page === 'all' || page === 'boxes' ? page : 'room'] = 0;
+            if (page === 'boxes') {
+                setAllBoxes(book.boxes);
+                setExpandedBoxId(expanded?.box.id ?? null);
+                setBoxMembers(expanded ? { [expanded.box.id]: expanded.members } : {});
+                cancelEditBoxMeta();
+                setView('boxes');
+            } else {
+                resetSelectionState(true);
+                if (page === 'all') {
+                    setAllNodes(book.notes);
+                    setView('all');
+                } else {
+                    setSelectedRoom(page);
+                    setRoomNodes(book.notes.filter(n => n.room === page));
+                    setView('room');
+                }
+            }
+        },
+        failure(reason) {
+            trackLibraryOutcome(reason);
+            if (startsInLibrary()) rememberStart(false);
+            addToast('藏书室暂时无法使用，已返回原版', 'error');
+            exitLibrary();
+        },
+    };
     return (
         <>
-            {renderView()}
+            {library ? <div style={{position:'relative', height:'100%', overflow:'hidden'}}>
+                <LibraryBoundary onFailure={libraryActions.failure}>
+                    <React.Suspense fallback={<div className="rose-wait" role="status">正在打开藏书室…</div>}>
+                        <MemoryLibrary active={libraryVisible && !cardOwner && !autoArchiveConfirm} cardPanel={cardPanel}
+                            leaving={crossing === 'leave'} actions={libraryActions} characters={characters}
+                            group={selectGroupId} onGroup={setSelectGroupId} />
+                    </React.Suspense>
+                </LibraryBoundary>
+                {!libraryVisible && renderView()}
+                {archiveDialog}
+            </div> : renderView()}
+            {crossing && <div className="rose-crossing" aria-hidden="true" />}
             {confirmDialog}
         </>
     );
 }
-import { useAppShortcut } from '../utils/appShortcutLaunch';
+import { startsInLibrary, rememberLibraryStart } from '../utils/memoryPalace/libraryStart';
+import { appShortcutLaunch, useAppShortcut } from '../utils/appShortcutLaunch';
 import { AppID as ShortcutAppID } from '../types';

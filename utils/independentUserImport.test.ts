@@ -62,7 +62,8 @@ async function archive(mode = 'full', malformed = false) {
             chatBackground: 'blobref:img_missing', videoAvatar: { format: 'vrm', assetId: 'model_same' },
             awayMessage: { enabled: true, delayMinutes: 120 },
             memories: [{ id: 'long-term', content: 'same' }], activeMsg2Config: { enabled: true, instantChatEnabled: true, tasks: [{ id: 'cloud-task' }], lastSyncedAt: 9 } }],
-        user_profile: [{ id: 'me', name: '迁入用户', perCharAvatars: { same: 'blobref:img_same' } }],
+        user_profile: [{ id: 'me', name: '迁入用户', perCharAvatars: { same: 'blobref:img_same' },
+            libraryPortraits: { same: { mirror: { image: 'blobref:img_same', x: .12, y: 0, zoom: 2 } } } }],
         messages: [{ id: 1, charId: 'same', senderName: 'same', type: 'text', content: 'same' }, {id:2, charId:'same', type:'contract_card',role:'assistant', metadata:{contractCard:{entryId:'appointment-task',action:'pact_witness',entryKind:'appointment',body:'same',author:'char',title:'same'}}}, {id:3,charId:'same',type:'contract_card',role:'assistant',metadata:{contractCard:{entryId:'proposal',action:'anniversary_note',entryKind:'anniversary',author:'char',title:'same',body:'留言'}}}, { id: 4, charId: 'npc_7b0e2c4a-0000-4000-8000-000000000001', groupId: 'group', role: 'assistant', type: 'text', content: 'same' }],
         groups: [{ id: 'group', memberIds: ['same'], npcs: [{ id: 'npc_7b0e2c4a-0000-4000-8000-000000000001', name: 'same', persona: 'same', createdAt: 1, avatar: 'blobref:img_same' }] }],
         bank_data: [{ id: 'main_state', shop: { staff: [{ id: 'barista', ownerCharId: 'same' }],
@@ -122,6 +123,9 @@ it('migrates a complete user with colliding character/media IDs, preserving hist
     expect((await readSpaceStore(db, 'tasks'))[0]).toMatchObject({ createdBy:'char',witnessMessageId:note.id,startDate:'2026-12-31',timeSlot:'晚上',pactKind:'appointment',witnessNote:'same',supervisorId: char.id, appointment: { charId: char.id, activity: 'same' } });
     expect((await readSpaceStore(db, 'anniversaries'))[0]).toMatchObject({thoughtMessageId:3,aiThought:'留言',coverImage:char.avatar, charId: char.id, proposedAppointment: { charId: char.id, activity: 'same' } });
     expect((await readSpaceStore(db, 'daily_schedule'))[0].id).toBe(`${char.id}_2026-11-07`);
+    expect((await readSpaceStore(db, 'user_profile'))[0].libraryPortraits).toEqual({
+        [char.id]: { mirror: {image:char.avatar, x:.12, y:0, zoom:2} },
+    });
     expect((await readSpaceStore(db, 'user_profile'))[0].perCharAvatars).toEqual({ [char.id]: char.avatar });
     expect(await (await DB.getBlobAsset(char.avatar.slice(8)))!.text()).toBe('new-image');
     expect(await (await DB.getBlobAsset(char.videoAvatar.assetId))!.text()).toBe('new-model');

@@ -952,6 +952,31 @@ describe('上报出口', () => {
         expect(() => a.initAnalytics()).not.toThrow();
     });
 
+    it('藏书室只报告打开和固定退回原因，不传入错误、名字或正文', async () => {
+        installFakeDom({ withUmami: true });
+        const a = await loadModule(true);
+        a.trackLibraryOutcome();
+        a.trackLibraryOutcome('图形上下文');
+        a.trackLibraryOutcome('私密正文' as never);
+        a.trackLibraryPhoto('mirror', '换图');
+        a.trackLibraryPhoto('character', '保存失败');
+        a.trackLibraryPhoto('角色名' as never, '打开');
+        a.trackLibraryPhoto('user', '照片路径' as never);
+        a.trackLibraryEdit('打开');
+        a.trackLibraryEdit('保存');
+        a.trackLibraryEdit('失败');
+        a.trackLibraryEdit('私密正文' as never);
+        expect(tracked).toEqual([
+            ['私人藏书室打开结果', { 结果: '成功' }],
+            ['私人藏书室退回原版', { 原因: '图形上下文' }],
+            ['藏书室肖像', { 位置: 'mirror', 操作: '换图' }],
+            ['藏书室肖像', { 位置: 'character', 操作: '保存失败' }],
+            ['藏书室编辑记忆', { 操作: '打开' }],
+            ['藏书室编辑记忆', { 操作: '保存' }],
+            ['藏书室编辑记忆', { 操作: '失败' }],
+        ]);
+    });
+
     it('事件名和枚举属性原样透传', async () => {
         installFakeDom({ withUmami: true });
         const a = await loadModule(true);

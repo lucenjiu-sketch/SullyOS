@@ -1,3 +1,4 @@
+import { startsInLibrary } from './memoryPalace/libraryStart';
 import { hasCustomPlacement } from './callRolePlacement';
 import { hiddenFeatures, supportsHairBase } from './desktopPet/faceVisibility';
 import { resolveTimeContractTheme } from './timeContract';
@@ -573,6 +574,7 @@ export function collectSARFeatureFlags(api?: Partial<APIConfig>, storyReview?: b
     return {
         // ── SAR / 输入习惯 / 周年赠礼：只上报固定状态 ──
         ...(storyReview === undefined ? {} : { 剧情归档前确认: storyReview === null ? '读取失败' : storyReview === true ? '开' : '关' }),
+        记忆宫殿首页: startsInLibrary() ? '藏书室' : '原版',
         ...(customMemory === undefined ? {} : { 剧情记忆自定义: customMemory === null ? '读取失败' : customMemory === true ? '有' : '无' }),
         豆包连续听: onOff((api?.companionSttProvider === 'settings' ? api.sttProvider : api?.companionSttProvider ?? api?.companionStt?.provider ?? api?.sttProvider) === 'doubao'),
         豆包电话听写: onOff(api?.sttProvider === 'doubao'),

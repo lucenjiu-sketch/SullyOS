@@ -98,6 +98,14 @@ it('keeps every handbook area within the lookup budget so each one can be read',
     expect(unreadable).toEqual([]);
 });
 
+it('能从私人藏书室查到记忆宫殿入口和共用数据的说明', () => {
+    const lookup = buildHelpDeskKnowledge([], []);
+    const text = lookup([{ role: 'user', content: '私人藏书室怎么进？' }]);
+    expect(text).toContain('【记忆宫殿】');
+    expect(text).toContain('右上角有一本书');
+    expect(text).toContain('共用同一份数据');
+});
+
 it('can retrieve operations for each registered app and keep a short follow-up on topic', () => {
     const lookup = buildHelpDeskKnowledge([], []);
     for (const app of INSTALLED_APPS) {
