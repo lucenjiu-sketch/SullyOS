@@ -1,22 +1,41 @@
 # Codex 聊天连接器
 
-## 反重力接手指引（2026-12-29）
+## 反重力接手指引（2026-12-31）
 
-打开 `E:/antigravity/SullyOS-Codex-Chat`，分支 `feat/codex-chat-bridge`。桌面「Sully 聊天连接器」直接运行这份工作树里的 [启动脚本](../../tools/sully-codex-bridge/启动连接器.cmd)。更新后需要退出重开。相邻的 SullyOS 主目录检出的是另一个分支。安卓外壳在独立仓库 `E:/antigravity/SullyOS-Pet-App`，IB 网页在 [InternalBeyond-Mobile](https://github.com/lucenjiu-sketch/InternalBeyond-Mobile)。本次只改了连接器、测试和交接资料。
+打开 `E:/antigravity/SullyOS-Codex-Chat`，分支 `feat/codex-chat-bridge`。桌面「Sully 聊天连接器」直接运行这份工作树里的 [启动脚本](../../tools/sully-codex-bridge/启动连接器.cmd)，更新后须退出重开。相邻的 SullyOS 主目录检出的是另一个分支。糯米机安卓外壳在 `E:/antigravity/SullyOS-Pet-App`；IB 网页仓库本地克隆在 `C:/Users/yulisa/.gemini/antigravity/scratch/InternalBeyond-Mobile`（远端 `lucenjiu-sketch/InternalBeyond-Mobile`），IB 独立安卓外壳在 `C:/Users/yulisa/.gemini/antigravity/scratch/InternalBeyond-App`（私有远端 `lucenjiu-sketch/InternalBeyond-App`）。
 
-### 先确认 IB 真机能聊
+### 本轮已完成状态（IB 真机验收、缓存复用、独立外壳与 Vercel 迁移）
 
-1. 电脑端标题含「Sully / IB」。关闭局域网，开启远程，手机连同一 Tailscale 账号。IB 的「自定义」使用远程 HTTPS 地址（含 /v1）和原手机配对密钥，拉取模型后保存。此前用过 gpt-6.3-astra。糯米机已验收远程，IB 只完成本地模拟，尚无真机成功回执。
-2. 2026-12-29 排查时，电脑的 192.168.1.7:8765 正在监听，Tailscale 在线但连接器未开远程。默认信任库无法验证局域网签发者。仅在测试客户端指定糯米机的公开 CA 后，以 IB 来源对模型列表和聊天做预检均返回 204，未带密钥拉模型返回 401。说明该服务的跨域预检通过，手机浏览器很可能卡在证书验证。没有抓取手机网络日志。无需扩大跨域名单或重置配对。
-3. 若用户希望不用 Tailscale 在家直连，可做独立安卓 WebView 外壳。**只讨论过方案，还没创建或打包。** 先确认 IB 实际入口路径。参考糯米机的 app/src/main/AndroidManifest.xml、res/xml/network_security_config.xml 和 res/raw/sully_lan_ca.pem（后两者相对 app/src/main）。用独立包名，仅对配对 IP 信任公开 CA，保留正常 HTTPS 验证。不要复制签发私钥、配对密钥、糯米机专用 JS 桥或放行任意网页。验证局域网权限、证书、导航来源、流式回复、图片及备份导入导出。WebView 不共享 Chrome 的本地数据，先保留网页备份，恢复核对后再切换。
+1. **IB 独立安卓外壳已建成并验收局域网直连**：
+   - 包名 `com.lucenjiu.internalbeyond`（与糯米机独立），Capacitor 9.2.1。已内置 `IBShellPlugin.java`（安全区 `insets`、状态栏深浅色、沉浸全屏、方向锁、屏幕常亮、原生通知跳转，以及 `IBNativeDownload` 拦截 `blob:`/`data:` 备份导出到手机下载目录）。
+   - 安全边界严格按前版指引：仅在 `res/xml/network_security_config.xml` 对 `192.168.1.7` 信任公开 CA `res/raw/sully_lan_ca.pem`，其余域名保留系统默认 HTTPS 校验；`allowNavigation` 仅放行 IB 自身域名；未复制私钥、配对密钥或糯米机专用 JS 桥。
+   - **固定签名与自动递增版本号已就绪**：在仓库外 `C:/Users/yulisa/.gemini/antigravity/scratch/ib-signing/internalbeyond-release.keystore` 生成了永久发布证书（`KEY_ALIAS=ib-release`，4 个 GitHub Secrets 已填入私有仓库 `InternalBeyond-App`），`android/app/build.gradle` 已按 `GITHUB_RUN_NUMBER` 自动递增 `versionCode`。本次产出的正式签名版 `InternalBeyond-online.apk` 装上后，后续更新外壳可直接覆盖安装不丢数据。注意连接器仍需配合 **`InternalBeyond-online.apk`** 使用（`offline` 版来源为 `https://localhost`，会被 `bridge.py` 403 拒绝）。
+2. **IB 网页已从 GitHub Pages 迁至 Vercel 并完成官端风格二改**：
+   - 因 GitHub Pages 公共队列多次卡顿 18 分钟以上，IB 已部署到 Vercel：**`https://internalbeyond-mobile-kappa.vercel.app/`**（已实测 `200 OK`、`Cache-Control: max-age=0`）。`bridge.py` 的 `IB_ORIGIN` 与 `InternalBeyond-App` 默认入口均已切至该 Vercel 域名。
+   - `InternalBeyond-Mobile/index.html`（`0ff3474`）新增 3 个可独立开关的增强项（位于 Setting 顶部的 `ChatGPT Style — 官端极简与缓存标签` 卡片，仅存 `localStorage`，不改 IndexedDB 与备份格式）：官端极简风（纯白/暗色自适应、衬线 `0.93rem`/`0.92rem`、1v1 隐藏 AI 头像与无框满宽、我方浅冰蓝胶囊）、回复底部 6 枚实装功能图标（复制/收藏/引用/系统朗读/最新回复重生成/更多详情）、回复底部常驻 `缓存 xx%` 标签（点击直开完整 Token 与输入构成面板）。
+3. **IB 严格前缀匹配同线程续聊已上线并真机验收缓存命中**：
+   - 先前 IB 真机 19 轮对照实测：严格复用候选 **15/18（83.3%）**、候选轮输入占比 **84.9%**，但因每轮新建临时线程，实际缓存一直为 `0%`。
+   - 新增 [thread_reuse.py](../../tools/sully-codex-bridge/thread_reuse.py) 并接入 `codex_session.py`、`bridge.py` 与 `launcher.pyw`（聊天设置内新增开关「IB 严格匹配续聊（复用临时线程缓存）」，持久化到 `chat-options.json` 的 `ib_reuse`）：
+     - 仅在内存中保留加盐 `blake2b` 指纹，不存明文与图片；最多保活 2 条已通过工具隔离校验的临时线程，空闲 15 分钟自动销毁。
+     - 仅当来源（`IB_ORIGIN`）、模型、思考/摘要设置、`prompt_cache_key`、完整旧消息序列、上轮实际可见回复及图片前缀 **100% 严格匹配**且末尾仅追加 `user` 消息时，才续用原临时线程发送增量；任何编辑、撤回、删除、重生成、历史截短、系统变化、并发冲突、中断失败或关闭开关均立刻销毁旧线程并冷启动；辅助 `json_object`/`json_schema` 请求与 SullyOS 仍走单轮隔离；空闲进程异常退出在首字输出前自动透明回退冷启动。
+   - **真机实测结果（`gpt-6.3-astra`，思考 `high`）**：单轮续聊命中 **21,915 / 22,597（96.98%）**（未缓存仅 682 Token）；连续 8 轮累计 **134,569 / 157,187（85.61%）**。
+   - 离线回归：`tools/sully-codex-bridge` 目录运行 `python -B -X utf8 -m unittest` 共 **62 项全部通过**（原 54 项 + 新增 `test_thread_reuse.py` 8 项）。
+4. **IB 网易云音源**：已单独部署 IB v4 协议的 Cloudflare Worker（`ib-proxy`，独立于 `sully-music-proxy`），使用 `MUSIC_U` Cookie 登录成功（海外/CF IP 扫码易触发网易云 `-462`，可继续用 Cookie 或在 Worker 中对 `163.com` 传国内 `X-Real-IP`）。
 
-### 记忆与缓存如何继续
+### 下一窗口待办与接手项
 
-- 用户已自己完成 GPT → Sully → IB 转换并搬入记忆。转换工具和真实数据不在这次提交中，未校验字段。先核对稳定认知（门牌与档案）、事件日期、标签、可见范围、事件盒关系和向量索引。IB 的记忆库、Auto Memory、置顶及检索开关分别检查。连接器只提供模型列表与聊天接口，不提供向量服务。未做同模型记忆质量对照，不能断言哪边更准。
-- Sully 最近 10 轮实测，1 轮基准、9 轮可比。严格候选 0/9，仅排除实时状态仍为 0/9。拆泡还原一致 8/9，另允许还原气泡与标记后试算 7/9。9 轮均有召回替换，累计保留 69、新增 111、移出 106，图片都相同。第 2 轮回复不匹配，第 3 轮开头系统变化。以上是输入对照，不能当作真实缓存命中率。
-- IB 拉模型和测试连接完成后再开启检测。建议同一角色连续私聊约 10 轮，记录「查看明细」报告与实际缓存用量，留意辅助请求插入。对照 IB 的 index.html 中 buildHist、_apdOnM、_IB_TAIL_HEAD、_IB_TAIL_USER、_epTidyM 和 _modelListReqCustom。自定义地址下不要假设历史会重发上轮参考资料。检测逻辑见 [context_probe.py](../../tools/sully-codex-bridge/context_probe.py) 和 [context_diagnostics.py](../../tools/sully-codex-bridge/context_diagnostics.py)。
-- [8 轮虚构数据实验及原始统计](../../tools/sully-codex-bridge/bridge_cache_8.md)已完成。两次同线程增量命中 98.35%，同线程重发删改后的全量记录仍泄露旧暗号。保留撤回和删除功能，正式连接器继续逐请求隔离，不凭试算、配对密钥或缓存标识续线程。此前 8 次授权已用完，未安排新的订阅实验。
-- 离线回归在 tools/sully-codex-bridge 目录运行 `python -B -X utf8 -m unittest`，交接时共 54 项。新加的实验脚本默认只显示用法。旧版实验背景和限制见下文。
+1. **完成 Vercel 正式签名版 APK 切换验收**：
+   - 待 `InternalBeyond-App` 最新 Actions 跑完后，下载正式签名版 `InternalBeyond-online.apk`：先在旧调试版 IB App 里 **Data → 导出 JSON 备份**，再卸载旧版、安装正式签名版、导入 JSON 并重粘网易云 `MUSIC_U`；电脑端退出重开「Sully 聊天连接器」使新 `IB_ORIGIN` 生效，验证局域网/远程聊天、续聊缓存与新官端界面。
+2. **IB 接入 Notion MCP 读取官端旧日记（已讨论、未实施）**：
+   - IB 内置 `IBMCP`（侧边栏 → Plugins → MCP 服务器）采用前端直连 Streamable HTTP + 静态 Bearer Token，且通过提示词驱动工具调用（不发 OpenAI 原生 `tools` 字段），**与本连接器完全兼容**。
+   - Notion 官方远程端点 `https://mcp.notion.com/mcp` 对个人账号强制 OAuth，IB 暂不支持 OAuth；推荐下一步为用户编写单文件 **Cloudflare Worker Streamable HTTP MCP 桥接**（使用 Notion Internal Integration `ntn_...` 密钥并仅授权日记页面/数据库，按需开只读或读写），直接填进 IB 的 MCP 服务器即可随时读写日记。
+3. **记忆核对**：用户已完成 GPT → Sully → IB 记忆搬入，如后续对比召回质量，可继续按下方旧版记录核对字段与开关。
+
+### 历史基线记录（2026-12-29）
+
+- Sully 最近 10 轮实测，1 轮基准、9 轮可比。严格候选 0/9，仅排除实时状态仍为 0/9。拆泡还原一致 8/9，另允许还原气泡与标记后试算 7/9。9 轮均有召回替换，累计保留 69、新增 111、移出 106，图片都相同。
+- [8 轮虚构数据实验及原始统计](../../tools/sully-codex-bridge/bridge_cache_8.md)已完成：两次同线程增量命中 98.35%，同线程重发删改后的全量记录仍泄露旧暗号，成为上述严格前缀匹配与删改即毁线程策略的直接依据。
+- 此前 8 次授权已用完，未安排新的订阅实验；新加实验脚本默认只显示用法。
 
 ## 验收范围
 
@@ -38,9 +57,9 @@ Windows 重启后先登录原用户，确认电脑可访问 Codex。Tailscale �
 
 ## InternalBeyond Mobile（IB）
 
-电脑重新打开原桌面快捷方式，标题含「Sully / IB」。手机浏览器使用「开启远程」后的 Tailscale HTTPS 地址，局域网配对证书只在已配对的糯米机外壳中受信。IB 选择「自定义」，填复制的远程地址（保留 /v1）和手机配对密钥，拉取模型并选用。当前版本保存时会补齐 /chat/completions。模型列表、普通与流式聊天、内嵌图片、认证和跨域响应已做本地模拟，IB 真机和真实缓存待验收。
+电脑重新打开原桌面快捷方式，标题含「Sully / IB」。远程用 Tailscale HTTPS 地址；在家直连可用内置公开 CA 的独立安卓外壳 `InternalBeyond-online.apk` 访问 `https://192.168.1.7:8765/v1`。IB 选择「自定义」，填地址（保留 `/v1`）和手机配对密钥，拉取模型并选用；保存时会自动补齐 `/chat/completions`。真机局域网直连、流式聊天与续聊缓存均已验收。
 
-带 Origin 的请求只接受 https://sully-os-psi-virid.vercel.app 和 https://internalbeyond-mobile-kappa.vercel.app 。按请求返回一个匹配来源。GitHub Pages 同一域名下的各项目共享来源，路径不能用于区分项目。无 Origin 的原生客户端仍可用。模型与聊天都要求密钥，远程还要求 Tailscale 身份。不要把密钥写到仓库、网页源码或分享的备份里。连接器不负责迁移和同步前端数据。
+带 Origin 的请求只接受 https://sully-os-psi-virid.vercel.app 和 https://internalbeyond-mobile-kappa.vercel.app 。按请求返回一个匹配来源。无 Origin 的原生客户端仍可用。模型与聊天都要求密钥，远程还要求 Tailscale 身份。不要把密钥写到仓库、网页源码或分享的备份里。连接器不负责迁移和同步前端数据。
 
 检测时先选好模型，再开启「检测上下文重复度」。换网页来源、IB 的 prompt_cache_key 变化均重新对照。该字段仅在检测开启时取临时指纹，不能确认角色身份，也不传给 Codex 控制缓存。多个前端共用总计，单独测某个前端时可关闭再开启检测。
 
