@@ -39,12 +39,12 @@
 
 ## 二、自定义改动权威定位表（2026-12-28 源码校准）
 
-> 说明：以下清单经 2026-12-28 源码校准，覆盖全部 **19 组现存自定义功能**（最近一次上游同步至 `978d8a12`，v3.25，2026-12-28）。
+> 说明：以下清单于 2026-12-28 校准，2026-12-30 补入私人藏书室，共 **20 组现存自定义功能**（最近一次上游同步至 `978d8a12`，v3.25，2026-12-28）。
 
 ### 组合定位关键词（Bash / Git Bash 示例）
 
 ```bash
-git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePatch|isSelfTranslationStyle|isExternalTranslationStyle|isSubtitleTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|NONE_STYLE_OPTION|companionshipAnchor|touchSpaceTranslate|TouchSpaceOverlay|pendingTouchStrokes|imageGenEnabled|GeneratedImageBubble|kaomojiStore|KaomojiPanel|xhsCardImages|XhsCardMedia|musicDiscoverHelpers|comment_share|NeteaseDiscoverPage|FloatingPetChatView|AndroidPetShellSection|buildFloatingPetOverlayUrl|exportBlobViaPetShell|floatingPetReplySync|stripColoredTextTags|parseColoredTextSegments|HistoryRoleFilter|ReadingRoom|reading_room|reading_card|buildApiResponseCapture|CaptureResponseView|WORKERS_CI_BRANCH|roomPlateInjectionVisibility|resolveRoomPlateVisibility|SvgCard|extractSvgBlocks|htmlModePromptStyle|svgModeEnabled|CharacterCover|character_cover|cover_share|coverWorkId|HAIMIAN_COVER_WORKER_SOURCE|androidRealityBridge|PhoneStateAwarenessPanel|DeviceActionsPanel|DEVICE_ACTION|sourceTextSearchEnabled|sourceSearchTrace|SourceTextSearchModal|runSourceTextSearch' -- '*.ts' '*.tsx'
+git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePatch|isSelfTranslationStyle|isExternalTranslationStyle|isSubtitleTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|NONE_STYLE_OPTION|companionshipAnchor|touchSpaceTranslate|TouchSpaceOverlay|pendingTouchStrokes|imageGenEnabled|GeneratedImageBubble|kaomojiStore|KaomojiPanel|xhsCardImages|XhsCardMedia|musicDiscoverHelpers|comment_share|NeteaseDiscoverPage|FloatingPetChatView|AndroidPetShellSection|buildFloatingPetOverlayUrl|exportBlobViaPetShell|floatingPetReplySync|stripColoredTextTags|parseColoredTextSegments|HistoryRoleFilter|ReadingRoom|reading_room|reading_card|buildApiResponseCapture|CaptureResponseView|WORKERS_CI_BRANCH|roomPlateInjectionVisibility|resolveRoomPlateVisibility|SvgCard|extractSvgBlocks|htmlModePromptStyle|svgModeEnabled|CharacterCover|character_cover|cover_share|coverWorkId|HAIMIAN_COVER_WORKER_SOURCE|androidRealityBridge|PhoneStateAwarenessPanel|DeviceActionsPanel|DEVICE_ACTION|sourceTextSearchEnabled|sourceSearchTrace|SourceTextSearchModal|runSourceTextSearch|MemoryLibrary|startsInLibrary|saveLibraryPortrait|libraryPortraits' -- '*.ts' '*.tsx'
 ```
 
 *(PowerShell 可用 `Select-String -Pattern` 对同一正则检索，详见 [ENVIRONMENT.md](./ENVIRONMENT.md)。)*
@@ -72,6 +72,7 @@ git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePat
 | 17 | **翻唱室（海绵音乐角色翻唱与原创演唱）** | `apps/CharacterCoverApp.tsx`, `features/characterCover/*`, `worker/haimian-cover-worker.js`, `utils/characterCover.test.ts` | `types.ts`, `constants.tsx`, `components/PhoneShell.tsx`, `components/os/acnhIcons.tsx`, `components/os/appPreload.ts`, `utils/safeAreaApps.ts`, `utils/safeAreaApps.test.ts`, `utils/blurPolicy.ts`, `utils/storageStats.ts`, `context/MusicContext.tsx`, `utils/messageFormat.ts`, `components/chat/MessageItem.tsx` | [character-cover.md](./modules/character-cover.md) |
 | 18 | **安卓现实桥第一档（电量网络感知 + 手电筒/音量/闹钟倒计时）** | `utils/androidRealityBridge.ts`, `utils/androidRealityBridge.test.ts`, `components/realityBridge/*` | `components/settings/UserLocationSettings.tsx`, `apps/Settings.tsx`, `components/chat/ChatInputArea.tsx`, `components/chat/ChatModals.tsx`, `apps/Chat.tsx`, `utils/chatPrompts.ts`, `utils/applyAssistantPostProcessing.ts`, `utils/sanitize.ts`, `utils/ttsRouter.ts` | [floating-pet-android.md](./modules/floating-pet-android.md) |
 | 19 | **角色主动翻找历史原文（私聊 + 见面 + 共读 + 次数上限 + 气泡查看）** | `utils/sourceTextSearch.ts`, `utils/sourceTextSearch.test.ts`, `components/chat/SourceTextSearchModal.tsx` | `types.ts`, `apps/Character.tsx`, `utils/chatPrompts.ts`, `utils/applyAssistantPostProcessing.ts`, `utils/sanitize.ts`, `components/chat/MessageItem.tsx`, `components/chat/ChatMessageRows.tsx`, `apps/Chat.tsx`, `utils/characterCard.ts`, `tools/card-inspector.html`, `utils/sullyHelpSettings.ts` | [chat-enhancements.md](./modules/chat-enhancements.md#八角色主动翻找历史原文私聊触发--多来源检索--可点击查看) |
+| 20 | **私人藏书室（记忆宫殿双入口）** | `apps/memoryLibrary/`, `components/MemoryEditFields.tsx`, `utils/memoryPalace/libraryStart.ts` | `apps/MemoryPalaceApp.tsx`, `utils/appShortcutLaunch.ts`, `types.ts`, `utils/db.ts`, `utils/userSpaceBackup.ts`, `utils/independentUserRemap.ts`, `utils/analytics.ts`, `utils/analyticsSnapshot.ts`, `utils/sullyHelpSettings.ts` | [私人藏书室](./modules/memory-palace-enhancements.md#二私人藏书室) |
 
 ### 容易被单次搜索漏掉的隐蔽接线点（合并后必逐一核对）
 
@@ -137,3 +138,4 @@ pnpm vitest run \
 2. 外部 API 翻译（切换样式、长按「翻译这轮」、字幕/气泡显示）与私聊彩色字、SVG 矢量图渲染 / HTML 双套切换、顶栏搜索、颜文字、触感空间、AI 生图、小红书读图。
 3. 神经链接 → 角色 →「门牌」4 项分模块开关；「本次发送统计」抓一次响应原文；共读室打开、讨论与写进记忆；音乐「发现」与评论转发；悬浮桌宠（若涉桌宠改动）。
 4. 正常私聊与通话及上游新增功能是否可见（顺带确认未命中旧缓存）。
+5. 记忆宫殿 → 右上角书本 → 大量记忆首次开书与切房间 → 事件盒展信 → 手札编辑 → 退回书架和桌面 → 重开直达书架 → 全局设置切回原版。相框、封盒和备份核对见[私人藏书室](./modules/memory-palace-enhancements.md#二私人藏书室)。
