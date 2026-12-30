@@ -13,6 +13,7 @@ from context_probe import ContextProbe
 from codex_session import ChatOptions, connect, Failure
 from pairing import PairingError, pairing_key
 import remote
+from thread_reuse import ThreadReuser
 
 PREFS = Path(os.environ["LOCALAPPDATA"]) / "SullyCodexBridge" / "chat-options.json"
 LABELS = {"low": "低", "medium": "中等", "high": "高", "xhigh": "很高",
@@ -28,6 +29,16 @@ def load_options():
     except (OSError, ValueError):
         pass
     return ChatOptions()
+
+
+def load_reuse():
+    try:
+        data = json.loads(PREFS.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data.get("ib_reuse") is True
+    except (OSError, ValueError):
+        pass
+    return False
 
 URL = "http://127.0.0.1:8765/v1"
 PHONE_HINT = "IB 网页用远程。糯米机同一 Wi-Fi 下也可用局域网。"
@@ -104,6 +115,9 @@ async def main():
     saved = load_options()
     levels = [None]
     summary = tk.BooleanVar(value=saved.summary)
+    reuse_var = tk.BooleanVar(value=load_reuse())
+    reuser = ThreadReuser(enabled=reuse_var.get())
+    reuse_task = None
     settings = ttk.LabelFrame(panel, text="聊天设置", padding=10)
     settings.grid(row=8, columnspan=2, sticky="ew", pady=(14, 0))
     ttk.Label(settings, text="思考强度").grid(row=0, column=0, sticky="w", padx=(0, 12))
@@ -113,16 +127,23 @@ async def main():
     def options():
         return ChatOptions(levels[max(0, level.current())], summary.get())
 
-    def save_options(*_):
+    def save_prefs(message=None):
         current = options()
         try:
             PREFS.parent.mkdir(parents=True, exist_ok=True)
             tmp = PREFS.with_suffix(".tmp")
-            tmp.write_text(json.dumps(dict(effort=current.effort, summary=current.summary)), encoding="utf-8")
+            tmp.write_text(
+                json.dumps(dict(effort=current.effort, summary=current.summary, ib_reuse=reuse_var.get())),
+                encoding="utf-8",
+            )
             tmp.replace(PREFS)
-            detail.set("从下一条请求生效，适用于此连接器的所有角色。")
+            if message:
+                detail.set(message)
         except OSError:
             detail.set("本次设置已生效，但未能保存到电脑。")
+
+    def save_options(*_):
+        save_prefs("从下一条请求生效，适用于此连接器的所有角色。")
 
     level.bind("<<ComboboxSelected>>", save_options)
     toggle = ttk.Checkbutton(settings, text="请求思考摘要", variable=summary,
@@ -200,12 +221,27 @@ async def main():
     ttk.Checkbutton(detector, text="检测上下文重复度（关闭清空）", variable=measuring,
                     command=toggle_probe).pack(side="left")
 
-    runner = web.AppRunner(application(key, detail.set, stats=stats, probe=probe, options=options), access_log=None,
-                           handler_cancellation=True, shutdown_timeout=1)
+    def toggle_reuse():
+        nonlocal reuse_task
+        enabled = reuse_var.get()
+        reuse_task = asyncio.create_task(reuser.set_enabled(enabled))
+        save_prefs(
+            "已开启 IB 严格匹配续聊（命中缓存时将显示「续聊」，删改/截断自动重建）。"
+            if enabled else "已关闭 IB 续聊，已释放保活临时线程。"
+        )
+
+    ttk.Checkbutton(settings, text="IB 严格匹配续聊（复用临时线程缓存）", variable=reuse_var,
+                    command=toggle_reuse).grid(row=5, columnspan=2, sticky="w", pady=(8, 0))
+    ttk.Label(settings, text="仅当历史与上轮回复完全一致时续聊；撤回、删除或截断自动换新线程。",
+              wraplength=340).grid(row=6, columnspan=2, sticky="w", pady=(2, 0))
+
+    runner = web.AppRunner(application(key, detail.set, stats=stats, probe=probe, options=options, reuser=reuser),
+                           access_log=None, handler_cancellation=True, shutdown_timeout=1)
 
     async def toggle_lan():
         nonlocal lan_runner, lan_key
         if lan_runner:
+            await reuser.close_all()
             await lan_runner.cleanup()
             lan_runner = lan_key = None
             buttons[1].configure(text="复制本机密钥")
@@ -221,7 +257,7 @@ async def main():
             interface = await asyncio.to_thread(detect)
             ctx, fingerprint, _ = paired_certificate(interface.ip)
             token = pairing_key()
-            candidate = web.AppRunner(application(lambda: lan_key, detail.set, stats=stats, probe=probe, interface=interface, options=options),
+            candidate = web.AppRunner(application(lambda: lan_key, detail.set, stats=stats, probe=probe, interface=interface, options=options, reuser=reuser),
                                       access_log=None, handler_cancellation=True, shutdown_timeout=1)
             await candidate.setup()
             await web.TCPSite(candidate, str(interface.ip), 8765, ssl_context=ctx).start()
@@ -264,7 +300,7 @@ async def main():
             name, login = remote.identity(await remote.query("status"))
             token = pairing_key()
             relay = web.AppRunner(application(lambda: lan_key, detail.set, stats=stats, probe=probe, options=options,
-                                              remote_login=login), access_log=None,
+                                              remote_login=login, reuser=reuser), access_log=None,
                                   handler_cancellation=True, shutdown_timeout=1)
             await relay.setup()
             await web.TCPSite(relay, "127.0.0.1", 0).start()
@@ -287,6 +323,7 @@ async def main():
             detail.set("远程启动失败，请检查 Tailscale、端口和 HTTPS 设置。")
         finally:
             lan_key = None
+            await reuser.close_all()
             await remote.stop(proc)
             if relay:
                 await relay.cleanup()
@@ -355,6 +392,9 @@ async def main():
             await asyncio.gather(remote_task, return_exceptions=True)
         if lan_task:
             await asyncio.gather(lan_task, return_exceptions=True)
+        if reuse_task:
+            await asyncio.gather(reuse_task, return_exceptions=True)
+        await reuser.close_all()
         if lan_runner:
             await lan_runner.cleanup()
         await runner.cleanup()

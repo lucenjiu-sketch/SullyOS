@@ -13,7 +13,7 @@ ORIGIN = "https://sully-os-psi-virid.vercel.app"
 IB_ORIGIN = "https://lucenjiu-sketch.github.io"
 
 
-def adapt(body):
+def _adapt_detail(body):
     if not isinstance(body, dict) or not isinstance(body.get("model"), str):
         raise Failure("需要指定模型", 400)
     if body.get("tools") or body.get("functions"):
@@ -65,7 +65,12 @@ def adapt(body):
     if fmt["type"] == "json_object":
         messages.append(dict(role="system", content="只返回一个有效的 JSON 对象。"))
     prompt = json.dumps(messages, ensure_ascii=False, separators=(",", ":"))
-    return [dict(type="text", text=prompt), *images], schema
+    return [dict(type="text", text=prompt), *images], schema, messages, images
+
+
+def adapt(body):
+    inputs, schema, _, _ = _adapt_detail(body)
+    return inputs, schema
 
 
 def cache_rate(cached, inputs):
@@ -109,7 +114,7 @@ class UsageStats:
 
 
 def application(key, status=print, session=connect, *, interface=None, options=ChatOptions,
-                remote_login=None, stats=None, probe=None):
+                remote_login=None, stats=None, probe=None, reuser=None):
     source = object()
     stats = stats if stats is not None else UsageStats()
     slots = asyncio.Semaphore(2)
@@ -180,67 +185,123 @@ def application(key, status=print, session=connect, *, interface=None, options=C
                     body = await request.json()
                 except ValueError:
                     raise Failure("请求 JSON 无效", 400)
-                inputs, schema = adapt(body)
+                inputs, schema, rows, images = _adapt_detail(body)
                 model = body["model"]
                 meta = dict(id="chatcmpl-" + secrets.token_hex(10), created=int(time.time()), model=model)
                 output = []
+                reply_chunks = []
                 reasoning = []
                 settings = options()
+                fmt = (body.get("response_format") or {}).get("type", "text")
                 if probe is not None:
-                    fmt = (body.get("response_format") or {}).get("type", "text")
                     ticket = probe.begin()
                 started = time.monotonic()
                 first = None
-                async with session() as rpc, aclosing(
-                        rpc.generate(model, inputs, schema, options=settings)) as events:
-                    async for event in events:
-                        if isinstance(event, dict):
-                            usage = event
-                            continue
-                        if isinstance(event, Summary):
-                            if not settings.summary:
+                cache_key = body.get("prompt_cache_key") if origin == IB_ORIGIN else None
+                slot_key = scope = None
+                if reuser is not None and reuser.enabled and origin == IB_ORIGIN and fmt == "text" and schema is None:
+                    slot_key, scope = reuser.make_keys(source, origin, model, settings, cache_key)
+                reused = False
+                held_stack = None
+                held_rpc = None
+                held_tid = None
+                held_gen = None
+                committed = False
+
+                async def consume(rpc, send_inputs, tid=None):
+                    nonlocal stream, first, usage
+                    gen = (rpc.generate(model, send_inputs, schema, options=settings, thread_id=tid)
+                           if tid is not None else rpc.generate(model, send_inputs, schema, options=settings))
+                    async with aclosing(gen) as events:
+                        async for event in events:
+                            if isinstance(event, dict):
+                                usage = event
                                 continue
-                            reasoning.append(event.text)
-                            delta = {"reasoning_content": event.text}
-                        else:
-                            if ticket is not None:
-                                probe.chunk(ticket, event)
-                            if first is None:
-                                first = time.monotonic() - started
-                            delta = {"content": event}
-                        if body.get("stream") is True:
-                            if stream is None:
-                                stream = web.StreamResponse(headers={**headers, "Content-Type": "text/event-stream"})
-                                await stream.prepare(request)
-                            await emit(dict(meta, object="chat.completion.chunk", choices=[
-                                dict(index=0, delta=delta, finish_reason=None)]))
-                        elif "content" in delta:
-                            output.append(event)
-                usage_line = stats.record(usage)
-                summary = "".join(reasoning).strip()
-                label = "摘要已发送" if summary else ("本轮未返回摘要" if settings.summary else "摘要已关")
-                effort = settings.effort or getattr(rpc, "thread_effort", None) or "默认"
-                status(f"{model}   首字 {first:.1f}s   总计 {time.monotonic()-started:.1f}s\n"
-                       f"{usage_line}\n"
-                       f"思考 {effort}   推理用量 {usage.get('completion_tokens_details',{}).get('reasoning_tokens','—')}   {label}")
-                if stream is None:
-                    content = "".join(output)
-                    if (body.get("response_format") or {}).get("type") == "json_object":
-                        if not isinstance(json.loads(content), dict):
-                            raise Failure("回复不是有效的 JSON 对象")
-                    message = dict(role="assistant", content=content)
-                    if summary:
-                        message["reasoning_content"] = summary
-                    response = web.json_response(dict(meta, object="chat.completion", usage=usage, choices=[
-                        dict(index=0, message=message, finish_reason="stop")]),
-                        headers=headers)
+                            if isinstance(event, Summary):
+                                if not settings.summary:
+                                    continue
+                                reasoning.append(event.text)
+                                delta = {"reasoning_content": event.text}
+                            else:
+                                reply_chunks.append(event)
+                                if ticket is not None:
+                                    probe.chunk(ticket, event)
+                                if first is None:
+                                    first = time.monotonic() - started
+                                delta = {"content": event}
+                            if body.get("stream") is True:
+                                if stream is None:
+                                    stream = web.StreamResponse(headers={**headers, "Content-Type": "text/event-stream"})
+                                    await stream.prepare(request)
+                                await emit(dict(meta, object="chat.completion.chunk", choices=[
+                                    dict(index=0, delta=delta, finish_reason=None)]))
+                            elif "content" in delta:
+                                output.append(event)
+
+                try:
+                    if slot_key is not None:
+                        _, (held_stack, held_rpc), held_tid, delta_inputs, reused = await reuser.acquire(
+                            session, slot_key, scope, rows, images)
+                        held_gen = reuser.generation
+                        try:
+                            await consume(held_rpc, delta_inputs if reused else inputs, held_tid)
+                        except Exception:
+                            if reused and stream is None and not reply_chunks and not reasoning:
+                                # Transparently fall back to a fresh cold thread if the idle process died.
+                                await reuser.discard(slot_key, held_stack)
+                                held_stack = held_rpc = held_tid = None
+                                reused = False
+                                _, (held_stack, held_rpc), held_tid, _, _ = await reuser.acquire(
+                                    session, slot_key, scope, rows, images)
+                                held_gen = reuser.generation
+                                await consume(held_rpc, inputs, None)
+                            else:
+                                raise
+                        effort_rpc = held_rpc
+                    else:
+                        async with session() as rpc:
+                            await consume(rpc, inputs, None)
+                            effort_rpc = rpc
+
+                    usage_line = stats.record(usage)
+                    summary = "".join(reasoning).strip()
+                    label = "摘要已发送" if summary else ("本轮未返回摘要" if settings.summary else "摘要已关")
+                    effort = settings.effort or getattr(effort_rpc, "thread_effort", None) or "默认"
+                    mode_tag = "（续聊）" if reused else ("（新线程）" if slot_key is not None else "")
+                    status(f"{model}{mode_tag}   首字 {first:.1f}s   总计 {time.monotonic()-started:.1f}s\n"
+                           f"{usage_line}\n"
+                           f"思考 {effort}   推理用量 {usage.get('completion_tokens_details',{}).get('reasoning_tokens','—')}   {label}")
+                    if stream is None:
+                        content = "".join(output)
+                        if fmt == "json_object":
+                            if not isinstance(json.loads(content), dict):
+                                raise Failure("回复不是有效的 JSON 对象")
+                        message = dict(role="assistant", content=content)
+                        if summary:
+                            message["reasoning_content"] = summary
+                        response = web.json_response(dict(meta, object="chat.completion", usage=usage, choices=[
+                            dict(index=0, message=message, finish_reason="stop")]),
+                            headers=headers)
+                        completed = True
+                        if slot_key is not None and held_stack is not None:
+                            tid_final = getattr(held_rpc, "last_thread_id", None) or held_tid
+                            await reuser.commit(slot_key, scope, held_stack, held_rpc, tid_final,
+                                                rows, images, "".join(reply_chunks), reused, generation=held_gen)
+                            committed = True
+                        return response
+                    await emit(dict(meta, object="chat.completion.chunk", usage=usage, choices=[
+                        dict(index=0, delta={}, finish_reason="stop")]))
+                    await stream.write(b"data: [DONE]\n\n")
                     completed = True
-                    return response
-                await emit(dict(meta, object="chat.completion.chunk", usage=usage, choices=[
-                    dict(index=0, delta={}, finish_reason="stop")]))
-                await stream.write(b"data: [DONE]\n\n")
-                completed = True
-                return stream
+                    if slot_key is not None and held_stack is not None:
+                        tid_final = getattr(held_rpc, "last_thread_id", None) or held_tid
+                        await reuser.commit(slot_key, scope, held_stack, held_rpc, tid_final,
+                                            rows, images, "".join(reply_chunks), reused, generation=held_gen)
+                        committed = True
+                    return stream
+                finally:
+                    if slot_key is not None and held_stack is not None and not committed:
+                        await reuser.discard(slot_key, held_stack)
         except TimeoutError:
             exc = Failure("等待 Codex 回复超时", 504)
         except Failure as problem:

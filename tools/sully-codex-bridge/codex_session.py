@@ -83,6 +83,7 @@ class Session:
                         opt["reasoningEffort"] for opt in row.get("supportedReasoningEfforts", []))
             cursor = result.get("nextCursor")
             if not cursor:
+                self._models = models
                 return models
 
     async def start(self, model):
@@ -99,15 +100,21 @@ class Session:
         self.thread_effort = result.get("reasoningEffort")
         return result["thread"]["id"]
 
-    async def generate(self, model, inputs, schema=None, *, options=ChatOptions()):
-        models = await self.models()
-        if model not in models:
-            raise Failure("账号没有该模型，请刷新模型列表", 400)
-        if len(inputs) > 1 and "image" not in models[model]:
-            raise Failure("该模型不支持图片", 400)
-        if options.effort and options.effort not in self.efforts[model]:
-            raise Failure("所选模型不支持此思考强度，请在电脑端换一档或选择跟随默认", 400)
-        tid = await self.start(model)
+    async def generate(self, model, inputs, schema=None, *, options=ChatOptions(), thread_id=None):
+        if thread_id is None:
+            models = await self.models()
+            if model not in models:
+                raise Failure("账号没有该模型，请刷新模型列表", 400)
+            if len(inputs) > 1 and "image" not in models[model]:
+                raise Failure("该模型不支持图片", 400)
+            if options.effort and options.effort not in self.efforts[model]:
+                raise Failure("所选模型不支持此思考强度，请在电脑端换一档或选择跟随默认", 400)
+            tid = await self.start(model)
+        else:
+            if len(inputs) > 1 and hasattr(self, "_models") and "image" not in self._models.get(model, ()):
+                raise Failure("该模型不支持图片", 400)
+            tid = thread_id
+        self.last_thread_id = tid
         params = dict(threadId=tid, input=inputs, outputSchema=schema,
                       summary="detailed" if options.summary else "none")
         if options.effort:
