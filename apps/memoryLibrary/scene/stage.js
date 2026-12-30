@@ -32,6 +32,7 @@ sun.shadow.mapSize.set(1024,1024)
 sun.shadow.radius=4.3
 sun.shadow.normalBias=.012
 sun.shadow.bias=-.00025
+sun.shadow.autoUpdate=false
 world.add(sun,new T.HemisphereLight(0xe3efff,0xb2aab8,1.05))
 lightStudio(world)
 const model=roomSequence(417,()=>theatre(world))
@@ -39,7 +40,7 @@ const rig=bookCamera(camera,model),view=bookTilt()
 const placeSheets=albumSheets(model.deskFrame,reduce,requestDraw,$('#switchPaper'),signal)
 const renderBook=daylightRig(renderer,world,camera,model)
 let width,height,open=0,turn=0,anim=null,frame=0
-let link=null
+let link=null,lastInteriorShadow='',lastMarkedRoom=-1,domLaidOut=false
 const currentRoom=()=>roomAt(turn,link)
 let fullScale,previous=0,slow=0
 let gesture,held='',pressure=0,pressMotion
@@ -153,6 +154,19 @@ function layout(){
     }else rows[i].removeAttribute('aria-current')
   }
 }
+function updateMark(room){
+  lastMarkedRoom=room
+  const {table}=model
+  for(let i=0;i<rows.length;i++){
+    if(i===room){
+      rows[i].setAttribute('aria-current','page')
+      const [,y]=project(table,-2.49,0,1.42+i*.654)
+      const h=width*.064
+      place($('#mark'),project(table,-3.92,0,1.42+i*.654)[0],y-h*.37,width*.134,h*.74)
+    }else rows[i].removeAttribute('aria-current')
+  }
+  stage.setAttribute('aria-label','查看'+names[room]+'记忆')
+}
 function draw(){
   const leaf=reader.pose(width,height)
   const aperture=leaf.aperture??open
@@ -163,13 +177,35 @@ function draw(){
   const extra=leaf.travel?rig.read(leaf.travel,leaf.top):0
   model.extend(extra,leaf.erase)
   model.props.pose(held,pressure,leaf.sweep)
+  if(aperture>.15){
+    const interiorKey=aperture+','+turn+','+(link?link.slot+':'+link.target:'')
+    if(lastInteriorShadow!==interiorKey){
+      sun.shadow.needsUpdate=true
+      lastInteriorShadow=interiorKey
+    }
+  }
   renderBook(aperture,view,held,pressure)
   placeSheets(aperture,reader.active,project,place)
   if(reader.active){
     reader.align(project(model.rim,0,0,.13)[1],project(model.table,0,0,6.5+extra)[1],height)
     return
   }
-  if(open===1)layout()
+  const navHidden=open!==1
+  if(stage.hidden!==navHidden)stage.hidden=$('nav').hidden=navHidden
+  const openHidden=open!==0
+  if($('#open').hidden!==openHidden)$('#open').hidden=openHidden
+  const inMotion=Boolean(anim||gesture?.swipe||pressMotion||view.moving)
+  if(inMotion&&domLaidOut){
+    if(open===1){
+      const room=currentRoom()
+      if(room!==lastMarkedRoom)updateMark(room)
+    }
+    return
+  }
+  if(open===1){
+    layout()
+    lastMarkedRoom=currentRoom()
+  }
   stage.setAttribute('aria-label','查看'+names[currentRoom()]+'记忆')
   for(const [id,x,z,w,h] of [['letters',-3.06,2.68,2.7,1.69],['box',-3.08,.91,2.18,1.89],['charm',-.95,2.48,1.13,1.62],['lens',1.86,2.12,3.69,2.55]]){
     const [cx,cy]=project(model.props.surface,x,id==='box'?.79:.21,z)
@@ -178,8 +214,6 @@ function draw(){
     const a=right-left,b=bottom-top
     place($('#'+id),cx-a/2,cy-b/2,a,b)
   }
-  stage.hidden=$('nav').hidden=open!==1
-  $('#open').hidden=open!==0
   if(!open){
     const {leather}=model
     const {width:w,height:h}=leather.geometry.parameters
@@ -189,10 +223,12 @@ function draw(){
   }
   $('#toggle').setAttribute('aria-label',open?'合上记忆之书':'打开记忆之书')
   $('#notice').hidden=true
+  domLaidOut=!inMotion
 }
 function resize(){
   width=area.clientWidth;height=area.clientHeight
   if(!width||!height)return
+  domLaidOut=false
   rig.resize(width,height,$('header').getBoundingClientRect().height)
   fullScale=Math.min(devicePixelRatio,2,Math.sqrt(1850000/(width*height)))
   renderer.setPixelRatio(fullScale)
@@ -413,26 +449,43 @@ area.addEventListener('keydown',e=>{
 canvas.addEventListener('webglcontextlost',e=>{
   if(!signal.aborted)events.lost(e)
 })
+canvas.addEventListener('webglcontextrestored',()=>{
+  lastInteriorShadow=''
+},{signal})
 
 const observer=new ResizeObserver(resize)
 observer.observe(area)
 resize()
-// Stagger texture uploads after the first paint. Yield to input and motion.
-if(window.requestIdleCallback){
+// Stagger texture uploads and parallel shader warm-up after first paint while idle.
+{
   const maps=new Set()
-  model.drum.traverse(o=>{
-    if(o.isMesh&&o.material.map)maps.add(o.material.map)
+  if(world.environment?.isTexture)maps.add(world.environment)
+  world.traverse(o=>{
+    if(!o.isMesh||!o.material)return
+    const mats=Array.isArray(o.material)?o.material:[o.material]
+    for(const m of mats){
+      for(const val of Object.values(m))if(val?.isTexture)maps.add(val)
+    }
   })
+  let warmed=false
+  const scheduleIdle=window.requestIdleCallback
+    ? cb=>window.requestIdleCallback(cb)
+    : cb=>window.setTimeout(()=>cb({timeRemaining:()=>8}),48)
   function prepareNext(deadline){
     if(signal.aborted)return
     if(!anim&&!frame&&!gesture&&!document.hidden&&deadline.timeRemaining()>4){
-      const map=maps.values().next().value
-      maps.delete(map)
-      renderer.initTexture(map)
+      if(maps.size){
+        const map=maps.values().next().value
+        maps.delete(map)
+        renderer.initTexture(map)
+      }else if(!warmed){
+        warmed=true
+        if(shelf.place==='shelf')renderBook.warm()
+      }
     }
-    if(maps.size)requestIdleCallback(prepareNext)
+    if(maps.size||!warmed)scheduleIdle(prepareNext)
   }
-  requestIdleCallback(prepareNext)
+  scheduleIdle(prepareNext)
 }
 
 function directory(titles,values){

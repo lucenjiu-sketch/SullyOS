@@ -89,6 +89,28 @@ function cameo(c,index,ink,gilt){
 export function bindings(model){
   const mat=model.leather.material
   const plate=corners(mat.map.image)
+  const goldPlate=document.createElement('canvas')
+  goldPlate.width=960;goldPlate.height=768
+  const gp=goldPlate.getContext('2d')
+  gp.scale(960/1280,960/1280)
+  const plateGild=gp.createLinearGradient(50,110,1200,850)
+  ;['#b67938','#ffebad','#b77939','#ffe39d','#ffeac0','#bc7a38','#ffe4a0'].forEach((v,i)=>plateGild.addColorStop(i/6,v))
+  gp.drawImage(plate,0,0)
+  gp.globalCompositeOperation='source-in'
+  gp.fillStyle=plateGild;gp.fillRect(0,0,1280,1024)
+  const grainTile=document.createElement('canvas')
+  grainTile.width=256;grainTile.height=256
+  const gc=grainTile.getContext('2d')
+  const gimg=gc.createImageData(256,256)
+  let grainSeed=1
+  for(let i=0;i<gimg.data.length;i+=4){
+    grainSeed=Math.imul(grainSeed,1664525)+1013904223>>>0
+    const delta=(grainSeed/4294967296-.5)*24
+    const v=delta>=0?255:0
+    gimg.data[i]=v;gimg.data[i+1]=v;gimg.data[i+2]=v
+    gimg.data[i+3]=Math.min(255,Math.round(Math.abs(delta)*2))
+  }
+  gc.putImageData(gimg,0,0)
   const compile=mat.onBeforeCompile
   mat.onBeforeCompile=shader=>{
     compile(shader)
@@ -115,14 +137,8 @@ export function bindings(model){
     c.fillStyle=ridge;c.fillRect(0,0,1280,122)
     const gild=c.createLinearGradient(50,110,1200,850)
     ;['#b67938','#ffebad','#b77939','#ffe39d','#ffeac0','#bc7a38','#ffe4a0'].forEach((v,i)=>gild.addColorStop(i/6,v))
-    const gold=document.createElement('canvas')
-    gold.width=el.width;gold.height=el.height
-    const g=gold.getContext('2d')
-    g.scale(el.width/1280,el.width/1280);g.drawImage(plate,0,0)
-    g.globalCompositeOperation='source-in'
-    g.fillStyle=gild;g.fillRect(0,0,1280,1024)
     c.shadowColor='#13091acf';c.shadowOffsetY=3;c.shadowBlur=3
-    c.drawImage(gold,0,0,1280,1024)
+    c.drawImage(goldPlate,0,0,1280,1024)
     c.save();c.translate(640,403)
     cameo(c,index,dark,gild)
     if(portrait){
@@ -146,14 +162,12 @@ export function bindings(model){
       c.beginPath();c.ellipse(start-25,2,16,10,0,0,2*Math.PI);c.fill()
       c.restore()
     }
-    const img=c.getImageData(0,0,el.width,el.height)
-    let seed=1
-    for(let i=0;i<img.data.length;i+=4){
-      seed=Math.imul(seed,1664525)+1013904223>>>0
-      const grain=(seed/4294967296-.5)*24
-      for(let k=0;k<3;k++)img.data[i+k]+=grain
-    }
-    c.putImageData(img,0,0)
+    c.save()
+    c.setTransform(1,0,0,1,0,0)
+    c.shadowColor='transparent';c.shadowOffsetY=0;c.shadowBlur=0
+    const pat=c.createPattern(grainTile,'repeat')
+    if(pat){c.fillStyle=pat;c.fillRect(0,0,el.width,el.height)}
+    c.restore()
     el.setAttribute('aria-hidden','true')
     return el
   }

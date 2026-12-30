@@ -153,7 +153,7 @@ nav button[aria-current],nav button:disabled{color:transparent}
 }
 .mailFlap svg{
   position:absolute;inset:0;width:100%;height:100%;display:block;backface-visibility:hidden;
-  filter:drop-shadow(0 calc(-1px - var(--shadow)*1.2cqw) calc(.25cqw + var(--shadow)*.6cqw) #66391a47)
+  filter:drop-shadow(0 -.35cqw .45cqw #66391a47)
 }
 .mailFlap svg+svg{transform:rotateX(180deg) scaleY(-1)}
 .sash,.tail{
@@ -183,9 +183,10 @@ nav button[aria-current],nav button:disabled{color:transparent}
 .seal svg{position:absolute;inset:9%;width:82%;height:82%;filter:drop-shadow(0 1px .3px #651725)}
 .seal:after{content:"";position:absolute;inset:9%;border-radius:50%;box-shadow:inset .2cqw .35cqw .35cqw #671026a6,0 .25cqw .3cqw #ffb894}
 .letterBody{
-  height:var(--pull);overflow:hidden;margin:0 .2cqw;
+  height:var(--pull);overflow:hidden;margin:0 .2cqw;contain:layout style;
   background:linear-gradient(90deg,#efddc7,#fffcf5 7%,#fffaf3 93%,#ecd6b8)
 }
+.letter.animating .mailFlap,.letter.animating .seal,.letter.animating .tail,.letter.animating .letterPage{will-change:transform}
 .letter[style]:not(.unsealed) .letterBody{mask-image:linear-gradient(#000 calc(100% - 5cqw),transparent)}
 .letterPage{
   padding:4.2cqw 3.9cqw 1cqw;font-size:clamp(14px,3.56cqw,17px);line-height:1.66;letter-spacing:.02em;
@@ -263,7 +264,7 @@ nav button[aria-current],nav button:disabled{color:transparent}
 .seal{
   width:12.4cqw;height:12.4cqw;border-radius:0;box-shadow:none;
   background:url(./art/wax.webp) center/contain no-repeat;
-  filter:drop-shadow(.17cqw calc(.39cqw + var(--lift)*.57cqw) calc(.27cqw + var(--lift)*.48cqw) #50201479)
+  filter:drop-shadow(.17cqw .55cqw .45cqw #50201479)
 }
 .seal:before{inset:10%;opacity:.52}
 .letterBody{

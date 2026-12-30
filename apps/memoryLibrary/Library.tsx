@@ -227,6 +227,6 @@ function Bookcase({root,active,actions,characters,group,onGroup}:LibraryProps & 
     </main>
     {leaf&&book&&active&&<Leaves {...{book,pins,leaf,actions,annotate,show,back,reload}}
       saved={node=>setData(old=>old&&withUpdatedNote(old,node))}/>}
-    {owner&&stage&&<Portraits key={owner} owner={owner} stage={stage} slot={slot} close={closePortrait} actor={selected?.avatar} user={avatar}/>}
+    {owner&&arrived&&stage&&<Portraits key={owner} owner={owner} stage={stage} slot={slot} close={closePortrait} actor={selected?.avatar} user={avatar}/>}
   </>
 }

@@ -47,23 +47,31 @@ function Letter({box,book,expanded,setExpanded,titles,show,annotate}:Props & {bo
     sheet.addEventListener('wheel',stop)
     const phase=(p:number,a:number,b:number)=>{const t=Math.min(1,Math.max(0,(p-a)/(b-a)));return t*t*(3-2*t)}
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+    const last={lift:'',spread:'',angle:'',gap:'',inked:'',bodyH:''}
+    el.classList.add('animating')
+    function setVar(name:keyof typeof last,prop:string,val:string){
+      if(last[name]!==val){last[name]=val;el.style.setProperty(prop,val)}
+    }
     function paint(time:number){
+      const topBefore=tracking&&follow!==undefined?el.getBoundingClientRect().top:0
       const p=progress.current=reduced?Number(open):Math.max(0,Math.min(1,start+Math.max(0,time-now)/(open?820:-600)))
-      const css=el.style
-      css.setProperty('--lift',String(phase(p,0,.32)))
-      css.setProperty('--spread',String(phase(p,.07,.38)*1.13-phase(p,.38,.55)*.13))
-      css.setProperty('--angle',(-171*phase(p,.14,.57))+'deg')
-      css.setProperty('--shadow',String(Math.sin(Math.PI*p)))
-      css.setProperty('--gap',phase(p,.26,.5)*12+'cqw')
-      css.setProperty('--inked',String(phase(p,.40,.72)))
-      body.style.height=p===1?'auto':height*phase(p,.4,1)+'px'
+      setVar('lift','--lift',String(phase(p,0,.32)))
+      setVar('spread','--spread',String(phase(p,.07,.38)*1.13-phase(p,.38,.55)*.13))
+      setVar('angle','--angle',(-171*phase(p,.14,.57))+'deg')
+      setVar('gap','--gap',phase(p,.26,.5)*12+'cqw')
+      setVar('inked','--inked',String(phase(p,.40,.72)))
+      const nextH=p===1?'auto':height*phase(p,.4,1)+'px'
+      if(last.bodyH!==nextH){last.bodyH=nextH;body.style.height=nextH}
       el.classList.toggle('unsealed',p===1)
-      if(tracking&&follow!==undefined)sheet.scrollTop+=el.getBoundingClientRect().top-follow-(target-follow)*phase(p,0,1)
+      if(tracking&&follow!==undefined)sheet.scrollTop+=topBefore-follow-(target-follow)*phase(p,0,1)
       if(p!==Number(open))frame=requestAnimationFrame(paint)
-      else if(!open)mount(false)
+      else{
+        el.classList.remove('animating')
+        if(!open)mount(false)
+      }
     }
     paint(now)
-    return ()=>{cancelAnimationFrame(frame);sheet.removeEventListener('pointerdown',stop);sheet.removeEventListener('wheel',stop)}
+    return ()=>{cancelAnimationFrame(frame);el.classList.remove('animating');sheet.removeEventListener('pointerdown',stop);sheet.removeEventListener('wheel',stop)}
   },[open,follow])
   function toggle(){
     anchor(ref.current!.getBoundingClientRect().top)

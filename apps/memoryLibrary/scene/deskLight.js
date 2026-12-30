@@ -207,14 +207,18 @@ export function daylightRig(renderer,world,camera,model){
   world.background=null
   renderer.autoClear=false
   renderer.info.autoReset=false
-  let last=''
+  let lastShadow='',lastContact=''
   let prepare=renderer.extensions.has('KHR_parallel_shader_compile')
-  renderer.domElement.addEventListener('webglcontextrestored',()=>last='')
-  return (open,tilt,held,pressure)=>{
-    const key=[model.travel,open,model.paper.length.value,model.foreEdge.scale.z,tilt.x.value,tilt.y.value,held,pressure].join(',')
-    if(last!==key){
+  renderer.domElement.addEventListener('webglcontextrestored',()=>{lastShadow='';lastContact=''})
+  function render(open,tilt,held,pressure){
+    const shadowKey=[model.travel,open,model.paper.length.value,model.foreEdge.scale.z,held,pressure].join(',')
+    const contactKey=shadowKey+','+tilt.x.value+','+tilt.y.value
+    if(lastShadow!==shadowKey){
       sun.shadow.needsUpdate=true
-      last=key
+      lastShadow=shadowKey
+    }
+    if(lastContact!==contactKey){
+      lastContact=contactKey
       for(const [name,anchor] of Object.entries(anchors)){
         anchor.updateWorldMatrix(true,false)
         contacts[name].value.copy(anchor.matrixWorld).invert().multiply(deskFrame.matrixWorld)
@@ -236,4 +240,20 @@ export function daylightRig(renderer,world,camera,model){
     renderer.render(world,camera)
     camera.layers.set(0)
   }
+  render.warm=()=>{
+    if(!prepare)return
+    prepare=false
+    const wasVisible=model.table.visible
+    model.table.visible=true
+    camera.layers.set(1)
+    const exteriorWarm=Promise.all([
+      renderer.compileAsync(leather,camera,world),
+      renderer.compileAsync(page,camera,world),
+    ])
+    camera.layers.set(0)
+    const interiorWarm=renderer.compileAsync(drum,camera,world)
+    model.table.visible=wasVisible
+    Promise.all([exteriorWarm,interiorWarm]).catch(error=>console.warn('[藏书室] 场景预热失败',error))
+  }
+  return render
 }

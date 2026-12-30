@@ -26,9 +26,24 @@ export function flight(area,model,camera,glide,setOpen,getOpen,reset,events){
   function face(name,index,avatar,large){
     return bind(name,colors[index%colors.length],index,avatar,large)
   }
+  function measureSelected(w,h){
+    if(!selected)return
+    const node=selected.node
+    const pick=node.querySelector('.pick')
+    const rect=pick.getBoundingClientRect(),frame=area.getBoundingClientRect()
+    selected.metrics={
+      w,h,
+      side:rect.left+rect.width/2-frame.left-w/2,
+      centerY:rect.top+rect.height/2-frame.top,
+      pickWidth:pick.offsetWidth,
+      headerHeight:header.offsetHeight,
+      angle:(parseFloat(node.style.getPropertyValue('--slant'))||0)*Math.PI/180,
+    }
+  }
   function enter(node,name,index,avatar){
     if(place!=='shelf')return
-    selected={node}
+    selected={node,metrics:null,lastPickup:-1}
+    measureSelected(area.clientWidth,area.clientHeight)
     node.style.setProperty('--pickup',0)
     cover.image=face(name,index,avatar,true)
     cover.colorSpace=T.SRGBColorSpace
@@ -41,6 +56,7 @@ export function flight(area,model,camera,glide,setOpen,getOpen,reset,events){
   }
   function leave(){
     if(place!=='desk')return
+    if(selected){selected.metrics=null;selected.lastPickup=-1;measureSelected(area.clientWidth,area.clientHeight)}
     setPlace('leaving')
     animate(true)
   }
@@ -78,39 +94,40 @@ export function flight(area,model,camera,glide,setOpen,getOpen,reset,events){
   deskFrame.worldToLocal(pivot)
   const offset=new T.Vector3()
   const w=leather.geometry.parameters.width
-  let last=-1
+  let last=-1,lastFade=-1,lastArrive=-1
   function pose(width,height){
     const t=travel
     if(t===last&&(t===1||t===0))return
     last=model.travel=t
+    if(t>0&&t<1&&selected&&(!selected.metrics||selected.metrics.w!==width||selected.metrics.h!==height)){
+      measureSelected(width,height)
+    }
     const move=phase(t,.13,1),lift=Math.sin(Math.PI*phase(t,0,.96))
     const reveal=phase(t,.24,.97)
     above.position.z=-16*(1-reveal)
     below.position.z=16*(1-reveal)
-    shelf.style.setProperty('--fade',1-phase(t,.015,.34))
-    header.style.setProperty('--arrive',phase(t,.58,.96))
+    const fade=1-phase(t,.015,.34)
+    if(fade!==lastFade){lastFade=fade;shelf.style.setProperty('--fade',fade)}
+    const arrive=phase(t,.58,.96)
+    if(arrive!==lastArrive){lastArrive=arrive;header.style.setProperty('--arrive',arrive)}
     table.visible=t>0
     table.scale.setScalar(1)
     table.position.x=t===0?100:0
     table.position.z=0
     if(t===0||t===1)return
-    const node=selected.node
-    node.style.setProperty('--pickup',phase(t,0,.16))
-    // The cover is parallel to the sensor at rest. Convert the live scroll
-    // rect to desk coordinates at the lifted plane, pivoting around its centre.
-    const rect=node.querySelector(".pick").getBoundingClientRect(),frame=area.getBoundingClientRect()
-    const side=rect.left+rect.width/2-frame.left-width/2
+    const node=selected.node,m=selected.metrics
+    const pickup=phase(t,0,.16)
+    if(pickup!==selected.lastPickup){selected.lastPickup=pickup;node.style.setProperty('--pickup',pickup)}
     const scaleAtRest=width*.9/w
     const distance=camera.projectionMatrix.elements[0]*width/(2*scaleAtRest)
-    const ratio=T.MathUtils.lerp(node.querySelector(".pick").offsetWidth/(width*.9),1,move)
+    const ratio=T.MathUtils.lerp(m.pickWidth/(width*.9),1,move)
     const rise=lift*1.65
     const depth=pivot.y+.59
     const scale=ratio*(distance+depth-rise)/(distance+ratio*depth)
     const px=(distance+depth-rise-scale*depth)/(distance*scaleAtRest)
-    const x=side*(1-move)-Math.sign(side)*width*.028*Math.sin(move*Math.PI)
-    const y=(rect.top+rect.height/2-frame.top-(height+header.offsetHeight)/2)*(1-move)-lift*width*.083
-    const angle=parseFloat(node.style.getPropertyValue('--slant'))*Math.PI/180
-    table.rotation.set(.055*lift,-angle*(1-move)+.079*lift*Math.sign(side),-.092*lift*Math.sign(side))
+    const x=m.side*(1-move)-Math.sign(m.side)*width*.028*Math.sin(move*Math.PI)
+    const y=(m.centerY-(height+m.headerHeight)/2)*(1-move)-lift*width*.083
+    table.rotation.set(.055*lift,-m.angle*(1-move)+.079*lift*Math.sign(m.side),-.092*lift*Math.sign(m.side))
     table.scale.setScalar(scale)
     offset.copy(pivot).multiplyScalar(scale).applyQuaternion(table.quaternion)
     table.position.set(x*px,scale*depth+rise-.59,y*px+pivot.z).sub(offset)
