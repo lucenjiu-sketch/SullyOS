@@ -182,6 +182,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
                 自习室填空题: isDecisionUseEnabled(apiConfig.decisionApi, 'study') ? '开' : '关',
                 聊天智能语境: isDecisionUseEnabled(apiConfig.decisionApi, 'smartContext') ? '开' : '关',
                 记忆关联: isDecisionUseEnabled(apiConfig.decisionApi, 'memoryLinks') ? '开' : '关',
+                MCP工具按需发送: isDecisionUseEnabled(apiConfig.decisionApi, 'mcpTools') ? '开' : '关',
             }
             : '未配置',
         角色语音引擎: { fishaudio: '鱼声 Fish Audio', minimax: 'MiniMax', elevenlabs: 'ElevenLabs' }[resolveTtsProvider(apiConfig)],

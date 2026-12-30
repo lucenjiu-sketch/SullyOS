@@ -69,6 +69,7 @@ export const DECISION_USE_DEFAULTS: Record<DecisionUse, boolean> = {
     study: true,
     smartContext: true,
     memoryLinks: true,
+    mcpTools: true,
 };
 
 export const isDecisionUseEnabled = (config: DecisionApiConfig | undefined, use: DecisionUse): boolean =>

@@ -18,6 +18,7 @@ const USE_ROWS: { use: DecisionUse; label: string; sends: string }[] = [
     { use: 'study', label: '自习室填空题', sends: '发送题目与作答' },
     { use: 'smartContext', label: '聊天智能语境', sends: '发送最近几轮对话' },
     { use: 'memoryLinks', label: '记忆关联', sends: '发送记忆片段' },
+    { use: 'mcpTools', label: 'MCP 工具按需发送', sends: '发送最近几轮对话与已启用工具简介' },
 ];
 const labelClass = FIELD_LABEL_CLASS;
 const fieldClass = `${FIELD_CLASS} font-mono`;

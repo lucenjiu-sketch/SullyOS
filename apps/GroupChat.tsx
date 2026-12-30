@@ -90,6 +90,8 @@ import { STREAM_PREVIEW_INTERVAL_MS, createCoalescedRunner } from '../utils/chat
 import { readAssistantMessage } from '../utils/assistantThinking';
 import { buildThinkingChainPrompt, getThinkingChainSettings } from '../utils/thinkingChainPrompt';
 import { resolvePsycheAppearance } from '../utils/psycheAppearance';
+import { getEnabledMcpServers } from '../utils/mcpClient';
+import { filterMcpServersByDecision } from '../utils/mcpDecisionFilter';
 import { buildMcpOpenAITools } from '../utils/mcpToolBridge';
 import type { StreamHooks } from '../utils/safeApi';
 import {
@@ -1637,7 +1639,21 @@ const GroupChat: React.FC = () => {
                 }] : [];
             }), voiceMembers.length ? voiceActingGuide() : '');
             // 自定义 App 供角色使用：清单进稳定段，状态进尾段（docs/group-chat.md「应用快捷方式」）
-            const appPrompt = await loadCustomAppChatPrompt({ scene: 'group.groupChat', groupId: activeGroup.id });
+            // 同步按服务器预筛本群 MCP（与自定义 App 读取并行）
+            const enabledGroupMcpServers = getEnabledMcpServers(activeGroup.id);
+            const [appPrompt, activeGroupMcpServers] = await Promise.all([
+                loadCustomAppChatPrompt({ scene: 'group.groupChat', groupId: activeGroup.id }),
+                enabledGroupMcpServers.length
+                    ? filterMcpServersByDecision({
+                        servers: enabledGroupMcpServers,
+                        messages: preparedHistory,
+                        userName: userProfile.name,
+                        speakerLabel: m => m.role === 'user' ? '用户' : `群成员 ${speakerNameOf(m)}`,
+                        signal: abort.signal,
+                    })
+                    : Promise.resolve(enabledGroupMcpServers),
+            ]);
+            const groupMcpActive = buildMcpOpenAITools(activeGroup.id, activeGroupMcpServers).tools.length > 0;
             const prompt = `${context}\n\n${buildDirectorInstruction({ ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputFormatPrompt ? `\n\n${outputFormatPrompt}` : ''}${buildGroupShortcutPrompt(appPrompt.shortcuts, 'director')}\n`;
 
             // 流式跟主 API 的流式开关走，和私聊同一判断。显式写 stream:true，透明流式升级层就不再改写、把整包拼回去。
@@ -1651,7 +1667,7 @@ const GroupChat: React.FC = () => {
                     url: `${mainApi.baseUrl.replace(/\/+$/, '')}/chat/completions`,
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${mainApi.apiKey || 'sk-none'}` },
                     body: {
-                        ...buildGroupLlmParams(mainApi, 'director', { toolModeActive: buildMcpOpenAITools(activeGroup.id).tools.length > 0 }),
+                        ...buildGroupLlmParams(mainApi, 'director', { toolModeActive: groupMcpActive }),
                         ...(directorStream ? { stream: true, stream_options: { include_usage: true } } : {}),
                         messages: assembleGroupRequestMessages({
                             members: groupMembers,
@@ -1674,6 +1690,7 @@ const GroupChat: React.FC = () => {
                     onStatus: setMcpStatus,
                     meta: { appId: 'groupchat', appName: '群聊', purpose: '群聊导演回复' },
                     streamHooks: preview?.hooks,
+                    servers: activeGroupMcpServers,
                 });
             } catch (error) {
                 preview?.discard();
@@ -1799,8 +1816,6 @@ const GroupChat: React.FC = () => {
 
         try {
             const groupMembers = characters.filter(c => group.members.includes(c.id));
-            // 本群带 MCP 工具时照私聊的工具模式整包处理，思考参数让步。
-            const groupMcpActive = buildMcpOpenAITools(group.id).tools.length > 0;
             const npcs = activeGroupNpcs(group);
             const npcRoster = buildGroupNpcRosterBlock(npcs);
             const archived = group.archivedThroughMessageId || 0;
@@ -1812,8 +1827,23 @@ const GroupChat: React.FC = () => {
                 purpose: '识图',
             }, false, abort.signal);
             // 自定义 App 供角色使用：一轮只读一次，草稿、点名和编排（有群友时）用同一份（docs/group-chat.md「应用快捷方式」）
-            const appPrompt = await loadCustomAppChatPrompt({ scene: 'group.groupChat', groupId: group.id });
+            // 同步按服务器预筛本群 MCP，整轮成员草稿与点名共用同一份筛选结果。
+            const enabledGroupMcpServers = getEnabledMcpServers(group.id);
+            const [appPrompt, activeGroupMcpServers] = await Promise.all([
+                loadCustomAppChatPrompt({ scene: 'group.groupChat', groupId: group.id }),
+                enabledGroupMcpServers.length
+                    ? filterMcpServersByDecision({
+                        servers: enabledGroupMcpServers,
+                        messages: preparedHistory,
+                        userName: userProfile.name,
+                        speakerLabel: m => m.role === 'user' ? '用户' : `群成员 ${speakerNameOf(m)}`,
+                        signal: abort.signal,
+                    })
+                    : Promise.resolve(enabledGroupMcpServers),
+            ]);
             if (abort.signal.aborted) return;
+            // 本群带 MCP 工具时照私聊的工具模式整包处理，思考参数让步。
+            const groupMcpActive = buildMcpOpenAITools(group.id, activeGroupMcpServers).tools.length > 0;
 
             type MemberContext = {
                 member: CharacterProfile;
@@ -1874,6 +1904,7 @@ const GroupChat: React.FC = () => {
                     signal: abort.signal,
                     onStatus: status => setMemberMcpStatus(ctx.member.name, status),
                     meta: { appId: 'groupchat', appName: '群聊', charId: ctx.member.id, charName: ctx.member.name, purpose: extra.purpose },
+                    servers: activeGroupMcpServers,
                 });
             };
 

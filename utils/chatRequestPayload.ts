@@ -27,8 +27,9 @@ import { buildMcdMiniAppContextBlock } from './mcdToolBridge';
 import type { McdMiniAppSnapshot } from './mcdToolBridge';
 import { buildLuckinMiniAppContextBlock, buildLuckinChatSystemBlock } from './luckinToolBridge';
 import type { LuckinMiniAppSnapshot, LuckinChatState } from './luckinToolBridge';
-import { isMcpChatAvailable } from './mcpClient';
+import { getEnabledMcpServers, type McpServerConfig } from './mcpClient';
 import { buildMcpSystemBlock, MCP_TAIL_REMINDER } from './mcpToolBridge';
+import { filterMcpServersByDecision } from './mcpDecisionFilter';
 import type { MusicCfg, Song, LyricLine, MusicPlaybackSnapshot, RecentTrackChange } from '../context/MusicContext';
 import { isPromptBuildSkipped, isSystemMessageMergeEnabled } from './devDebug';
 import { mergeSystemMessages } from './systemMessageMerge';
@@ -162,6 +163,8 @@ export interface BuildChatPayloadResult {
     recallTrace?: RecallTrace;
     /** 本轮召回正文、门牌与智能语境分析，供主动消息模板在同输入同配置时复用。 */
     palaceRecall?: PreparedPalaceRecall;
+    /** 本轮经决策模型按需筛选后实际生效的 MCP 服务器清单；未筛或云端即时对话时为全部已启用服务器。 */
+    activeMcpServers?: McpServerConfig[];
     /** 调试用：bilingual / mcd 是否实际注入 */
     flags: {
         bilingualActive: boolean;
@@ -352,6 +355,18 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     }
 
     input.signal?.throwIfAborted();
+    // ── 0. MCP 按服务器预筛（与记忆召回并行，避免拖慢主回复；云端即时对话由 Worker 负责，前端不筛） ──
+    const candidateMcpServers = !input.appPrompt ? getEnabledMcpServers(char.id) : [];
+    const mcpFilterPromise = !input.timelyByWorker && input.recallEntryPoint === 'chat_app' && candidateMcpServers.length > 0
+        ? filterMcpServersByDecision({
+            servers: candidateMcpServers,
+            messages: recentMsgsHint,
+            charName: char.name,
+            userName: userProfile?.name,
+            signal: input.signal,
+        })
+        : null;
+
     // ── 1. Memory Palace 向量召回 ─────────────────────────
     const recallTrace = await prepare('memory',()=>injectMemoryPalace(
         char,
@@ -480,9 +495,11 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     // 即时对话路径：MCP 说明由 worker 的 buildMcpFireBlock 独家供给（与凭据同源同拍），
     // 前端这份不注入——两份工具说明两套工具名，模型会两种都写一遍。
     // mcpChatActive 的取值不受影响：它还要告诉上层「这一轮算不算 MCP 模式」。
-    const mcpChatActive = !input.appPrompt && isMcpChatAvailable(char.id);
+    const activeMcpServers = mcpFilterPromise ? await mcpFilterPromise : candidateMcpServers;
+    input.signal?.throwIfAborted();
+    const mcpChatActive = !input.appPrompt && activeMcpServers.length > 0;
     if (mcpChatActive && !input.timelyByWorker) {
-        const block = buildMcpSystemBlock(userProfile?.name || '用户', char.id);
+        const block = buildMcpSystemBlock(userProfile?.name || '用户', char.id, activeMcpServers);
         if (block) {
             systemPrompt += block;
         }
@@ -609,6 +626,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             trace: recallTrace,
             inputKey: palaceRecallInputKey(char, recentMsgsHint, userProfile?.name, input.recallQueryHint),
         },
+        activeMcpServers,
         flags: { bilingualActive, mcdActive, luckinActive, luckinChatActive, mcpChatActive, htmlActive, svgActive, thinkingActive, sarModuleActive: !!sarModuleBlock, promptBuildSkipped: false },
     };
 }

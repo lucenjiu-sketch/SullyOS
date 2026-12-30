@@ -1,6 +1,6 @@
 import { safeFetchJson, type StreamHooks } from '../safeApi';
 import type { ApiCallMeta } from '../apiCallLog';
-import { callMcpTool, getMcpUseNativeTools } from '../mcpClient';
+import { callMcpTool, getMcpUseNativeTools, type McpServerConfig } from '../mcpClient';
 import {
     buildMcpOpenAITools,
     buildMcpRejectedToolsFallbackBody,
@@ -28,6 +28,8 @@ interface GroupMcpCompletionOptions {
     meta?: ApiCallMeta;
     /** 流式预览的增量回调。只在本群没有 MCP 工具时挂上：私聊的工具模式同样整包处理、不预览。 */
     streamHooks?: StreamHooks;
+    /** 可选：本轮经决策模型按需筛选后的 MCP 服务器列表；未传时使用本群全部启用服务器。 */
+    servers?: McpServerConfig[];
 }
 
 const mergeUsage = (total: Record<string, number>, usage: any) => {
@@ -42,7 +44,7 @@ const mergeUsage = (total: Record<string, number>, usage: any) => {
  * tools/call 循环和正文兼容兜底，最终仍返回标准 chat/completions 响应。
  */
 export async function completeGroupChatWithMcp(options: GroupMcpCompletionOptions): Promise<any> {
-    const { tools, resolve } = buildMcpOpenAITools(options.groupId);
+    const { tools, resolve } = buildMcpOpenAITools(options.groupId, options.servers);
     const usageTotal: Record<string, number> = {};
 
     const request = async (body: Record<string, any>, isContinuation = false, streamHooks?: StreamHooks): Promise<any> => {
@@ -68,7 +70,7 @@ export async function completeGroupChatWithMcp(options: GroupMcpCompletionOption
     // 没有对本群可见的服务器时完全沿用群聊原请求。
     if (!tools.length) return request(options.body, false, options.streamHooks);
 
-    const mcpBlock = buildMcpSystemBlock(options.userName, options.groupId);
+    const mcpBlock = buildMcpSystemBlock(options.userName, options.groupId, options.servers);
     const systemBlock = mcpBlock ? `${mcpBlock}\n${buildReplyScopeRule('user')}` : '';
     const baseBody: Record<string, any> = {
         ...options.body,

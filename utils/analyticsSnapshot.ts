@@ -680,22 +680,18 @@ function appLockStage(characters: CharacterProfile[]): string {
 }
 
 /**
- * 决策模型这一格：没填 Key 报「没配」，填了按三个用途开没开报一个写死的组合。
+ * 决策模型这一格：没填 Key 报「没配」，填了按各用途开没开报一个写死的组合。
  * 快照不能再加宽，所以用途和配没配压成一格（参照主动消息三项压成一格的做法）。
  */
 export function decisionModelUses(config: DecisionApiConfig | undefined): string {
     if (!config?.apiKey?.trim()) return '没配';
-    const study = isDecisionUseEnabled(config, 'study');
-    const context = isDecisionUseEnabled(config, 'smartContext');
-    const links = isDecisionUseEnabled(config, 'memoryLinks');
-    if (study && context && links) return '自习室+语境+关联';
-    if (study && context) return '自习室+语境';
-    if (study && links) return '自习室+关联';
-    if (context && links) return '语境+关联';
-    if (study) return '自习室';
-    if (context) return '语境';
-    if (links) return '关联';
-    return '全关';
+    const parts: string[] = [];
+    if (isDecisionUseEnabled(config, 'study')) parts.push('自习室');
+    if (isDecisionUseEnabled(config, 'smartContext')) parts.push('语境');
+    if (isDecisionUseEnabled(config, 'memoryLinks')) parts.push('关联');
+    if (isDecisionUseEnabled(config, 'mcpTools')) parts.push('MCP');
+    if (parts.length === 4) return '全开';
+    return parts.length ? parts.join('+') : '全关';
 }
 
 

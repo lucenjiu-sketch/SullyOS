@@ -51,8 +51,11 @@ export type FakedMcpCall = FakedMcpCallCore<McpServerConfig>;
  * 保证前台聊天和 amsg worker 后台 fire 看到的是同一套工具名。
  * charId：只聚合对该角色可见的服务器（通用 + 绑定了该角色的）。
  */
-export const buildMcpOpenAITools = (charId?: string): { tools: OpenAIMcpTool[]; resolve: Map<string, ResolvedMcpTool> } => {
-    const servers = getEnabledMcpServers(charId);
+export const buildMcpOpenAITools = (
+    charId?: string,
+    serversOverride?: McpServerConfig[],
+): { tools: OpenAIMcpTool[]; resolve: Map<string, ResolvedMcpTool> } => {
+    const servers = serversOverride !== undefined ? serversOverride : getEnabledMcpServers(charId);
     const resolve: Map<string, ResolvedMcpTool> = buildMcpNameMap(servers);
     const tools: OpenAIMcpTool[] = [];
     for (const [exposed, { server, tool }] of resolve) {
@@ -81,8 +84,12 @@ const buildToolDescription = (server: McpServerConfig, t: McpToolDef, multi: boo
  * 与瑞幸不同：这里的工具是用户自配的、内容未知，所以只讲纪律，不讲业务流程。
  * charId：只列对该角色可见的服务器，与 buildMcpOpenAITools 的过滤保持一致。
  */
-export const buildMcpSystemBlock = (userName: string = '用户', charId?: string): string => {
-    const servers = getEnabledMcpServers(charId);
+export const buildMcpSystemBlock = (
+    userName: string = '用户',
+    charId?: string,
+    serversOverride?: McpServerConfig[],
+): string => {
+    const servers = serversOverride !== undefined ? serversOverride : getEnabledMcpServers(charId);
     if (!servers.length) return '';
     const lines = servers.map(s => {
         const names = (s.tools || []).map(t => t.name).join('、');

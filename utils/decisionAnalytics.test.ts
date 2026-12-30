@@ -179,11 +179,13 @@ describe('切换决策模型用途', () => {
         trackDecisionUseToggle('study', false);
         trackDecisionUseToggle('smartContext', true);
         trackDecisionUseToggle('memoryLinks', false);
+        trackDecisionUseToggle('mcpTools', true);
         trackDecisionUseToggle(POISON.key as never, true);
         expect(reported()).toEqual([
             ['切换决策模型用途', { 用途: '自习室填空题', 状态: '关' }],
             ['切换决策模型用途', { 用途: '聊天智能语境', 状态: '开' }],
             ['切换决策模型用途', { 用途: '记忆关联', 状态: '关' }],
+            ['切换决策模型用途', { 用途: 'MCP工具', 状态: '开' }],
         ]);
         expectNoLeak();
     });

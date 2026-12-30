@@ -85,7 +85,7 @@ function normalizeVideo(video: CompanionVideoApiConfig): CompanionVideoApiConfig
 // 导入的旧备份或手改的存档里格式认不出时，退回第一种格式；Key 和地址只清掉首尾不可见字符。
 // 这份文件会打进 Worker，不能引用带浏览器依赖的 decisionApi.ts，所以用途白名单在这里另列一份；
 // 和 DECISION_USE_DEFAULTS 的键一致由 apiConfigNormalize.test.ts 钉住。
-export const DECISION_USE_KEYS: readonly DecisionUse[] = ['study', 'smartContext', 'memoryLinks'];
+export const DECISION_USE_KEYS: readonly DecisionUse[] = ['study', 'smartContext', 'memoryLinks', 'mcpTools'];
 
 const normalizeDecisionUses = (uses: unknown): DecisionApiConfig['uses'] => {
   if (!uses || typeof uses !== 'object') return undefined;

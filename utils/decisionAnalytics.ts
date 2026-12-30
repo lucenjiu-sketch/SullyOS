@@ -127,10 +127,58 @@ export function noteSmartContextDecisionRevised(): void {
     chatRevised = true;
 }
 
-const DECISION_USE_LABELS: Record<DecisionUse, '自习室填空题' | '聊天智能语境' | '记忆关联'> = {
+// ===== MCP 工具按需发送：会话档位 =====
+// 同聊天智能语境：每轮都可能问一次，只在内存计数，页面切到后台时报一次档位。
+
+let mcpAsked = 0;
+let mcpFailed = 0;
+let mcpBlocked = 0;
+let mcpFiltered = false;
+const mcpElapsedMs: number[] = [];
+let lastMcpReport: string | null = null;
+let mcpReporterInstalled = false;
+
+function reportMcpToolsDecisions(): void {
+    if (!mcpAsked) return;
+    const sorted = [...mcpElapsedMs].sort((a, b) => a - b);
+    const props = {
+        次数: bucketSessionMessages(mcpAsked),
+        失败占比: decisionShareBucket(mcpFailed, mcpAsked),
+        内容被拦占失败: decisionShareBucket(mcpBlocked, mcpFailed),
+        典型用时: decisionElapsedBucket(sorted[Math.floor(sorted.length / 2)]),
+        有省略: mcpFiltered ? '是' : '否',
+    };
+    const signature = JSON.stringify(props);
+    if (signature === lastMcpReport) return;
+    lastMcpReport = signature;
+    trackEvent('本次会话决策模型筛选MCP', props);
+}
+
+function installMcpToolsReporter(): void {
+    if (mcpReporterInstalled || typeof document === 'undefined') return;
+    mcpReporterInstalled = true;
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') reportMcpToolsDecisions();
+    });
+}
+
+/** 记一次真的发出去的 MCP 按需筛选请求。只加内存计数，不发任何上报。 */
+export function noteMcpToolsDecision(outcome: { elapsedMs: number; failed: boolean; filtered?: boolean; error?: DecisionApiError }): void {
+    mcpAsked += 1;
+    mcpElapsedMs.push(outcome.elapsedMs);
+    if (outcome.failed) {
+        mcpFailed += 1;
+        if (outcome.error?.contentBlocked) mcpBlocked += 1;
+    }
+    if (outcome.filtered) mcpFiltered = true;
+    installMcpToolsReporter();
+}
+
+const DECISION_USE_LABELS: Record<DecisionUse, '自习室填空题' | '聊天智能语境' | '记忆关联' | 'MCP工具'> = {
     study: '自习室填空题',
     smartContext: '聊天智能语境',
     memoryLinks: '记忆关联',
+    mcpTools: 'MCP工具',
 };
 
 /** 用户在决策模型设置里亲手点了某个用途的开关。快照只看得到此刻开没开，看不出开过又关。 */

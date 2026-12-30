@@ -439,7 +439,7 @@ export interface VisionApiConfig {
 
 /** 决策模型：只回答封闭题、返回带概率的答案，见 docs/decision-model.md。地址和模型留空用该格式的默认值。 */
 /** 决策模型的用途；各自的默认开关见 utils/decisionApi.ts 的 DECISION_USE_DEFAULTS。 */
-export type DecisionUse = 'study' | 'smartContext' | 'memoryLinks';
+export type DecisionUse = 'study' | 'smartContext' | 'memoryLinks' | 'mcpTools';
 
 export interface DecisionApiConfig {
   format: 'gemini' | 'openrouter';
