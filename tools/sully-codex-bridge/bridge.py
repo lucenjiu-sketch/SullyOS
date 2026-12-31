@@ -11,6 +11,7 @@ from codex_session import ChatOptions, Summary, connect, Failure
 
 ORIGIN = "https://sully-os-psi-virid.vercel.app"
 IB_ORIGIN = "https://internalbeyond-mobile-kappa.vercel.app"
+IB_ORIGINS = (IB_ORIGIN, "https://lucenjiu-sketch.github.io")
 
 
 def _adapt_detail(body):
@@ -126,7 +127,7 @@ def application(key, status=print, session=connect, *, interface=None, options=C
         origins = request.headers.getall("Origin", [])
         # Native clients may omit Origin. Never accept opaque or ambiguous sources.
         if origins:
-            if len(origins) != 1 or origins[0] not in (ORIGIN, IB_ORIGIN):
+            if len(origins) != 1 or origins[0] not in (ORIGIN, *IB_ORIGINS):
                 raise web.HTTPForbidden()
             headers["Access-Control-Allow-Origin"] = origins[0]
         return headers
@@ -197,10 +198,21 @@ def application(key, status=print, session=connect, *, interface=None, options=C
                     ticket = probe.begin()
                 started = time.monotonic()
                 first = None
-                cache_key = body.get("prompt_cache_key") if origin == IB_ORIGIN else None
+                is_ib = origin in IB_ORIGINS
+                cache_key = body.get("prompt_cache_key") if is_ib else None
                 slot_key = scope = None
-                if reuser is not None and reuser.enabled and origin == IB_ORIGIN and fmt == "text" and schema is None:
+                if reuser is None or not reuser.enabled:
+                    reuse_mode, reuse_reason = "disabled", "未开启续聊"
+                elif not is_ib:
+                    reuse_mode, reuse_reason = "disabled", "非 IB 来源"
+                elif fmt != "text" or schema is not None:
+                    reuse_mode, reuse_reason = "disabled", "结构化或辅助请求"
+                else:
                     slot_key, scope = reuser.make_keys(source, origin, model, settings, cache_key)
+                    if slot_key is None:
+                        reuse_mode, reuse_reason = "disabled", "缺少 prompt_cache_key"
+                    else:
+                        reuse_mode, reuse_reason = "rebuild", "首次建槽（无已有线程）"
                 reused = False
                 held_stack = None
                 held_rpc = None
@@ -240,8 +252,9 @@ def application(key, status=print, session=connect, *, interface=None, options=C
 
                 try:
                     if slot_key is not None:
-                        _, (held_stack, held_rpc), held_tid, delta_inputs, reused = await reuser.acquire(
-                            session, slot_key, scope, rows, images)
+                        _, (held_stack, held_rpc), held_tid, delta_inputs, reused, reuse_reason = (
+                            await reuser.acquire_with_reason(session, slot_key, scope, rows, images))
+                        reuse_mode = "reused" if reused else "rebuild"
                         held_gen = reuser.generation
                         try:
                             await consume(held_rpc, delta_inputs if reused else inputs, held_tid)
@@ -251,8 +264,9 @@ def application(key, status=print, session=connect, *, interface=None, options=C
                                 await reuser.discard(slot_key, held_stack)
                                 held_stack = held_rpc = held_tid = None
                                 reused = False
-                                _, (held_stack, held_rpc), held_tid, _, _ = await reuser.acquire(
-                                    session, slot_key, scope, rows, images)
+                                _, (held_stack, held_rpc), held_tid, _, _, _ = (
+                                    await reuser.acquire_with_reason(session, slot_key, scope, rows, images))
+                                reuse_mode, reuse_reason = "rebuild", "续聊首字前异常回退冷启动"
                                 held_gen = reuser.generation
                                 await consume(held_rpc, inputs, None)
                             else:
@@ -312,9 +326,11 @@ def application(key, status=print, session=connect, *, interface=None, options=C
             exc = Failure("连接中断或上游响应格式异常")
         finally:
             if ticket is not None:
+                cached_tokens = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
                 probe.finish(ticket, (source, origin is None), inputs, model, schema, settings, fmt,
-                             completed, usage.get("prompt_tokens"), ib=origin == IB_ORIGIN,
-                             cache_key=body.get("prompt_cache_key") if origin == IB_ORIGIN else None)
+                             completed, usage.get("prompt_tokens"), ib=origin in IB_ORIGINS,
+                             cache_key=body.get("prompt_cache_key") if origin in IB_ORIGINS else None,
+                             cached_tokens=cached_tokens, reuse_info=(reuse_mode, reuse_reason))
         status(str(exc))
         if stream is None:
             return error(exc, headers)

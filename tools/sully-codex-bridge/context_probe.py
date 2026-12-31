@@ -8,7 +8,7 @@ import re
 import secrets
 from typing import NamedTuple
 
-from context_diagnostics import Diagnostics, LIVE, ReplyFingerprint, ib_reference, recall_items
+from context_diagnostics import Diagnostics, LIVE, ReplyFingerprint, ib_reference, ib_summary_digest, recall_items
 
 BLOCK = 16
 SECTIONS = ("开头系统", "对话", "末尾系统", "中间系统")
@@ -57,6 +57,7 @@ class Snapshot:
     live_index: int | None
     recall: tuple[bytes, ...] | None
     ib_user: bytes | None = None
+    ib_summary: bytes | None = None
 
     def section(self, name):
         return [(r.role, r.digest) for r in self.rows if r.section == name]
@@ -141,8 +142,9 @@ class ContextProbe:
         if ib:
             user, hints, recall = (ib_reference(messages[-1]["content"], self.digest)
                                    if rows[-1].role == "user" else (None, {}, None))
+            summary_digest = ib_summary_digest(messages, self.digest)
             return Snapshot(scope, list(self.blocks(prompt)), rows, parts, len(prompt),
-                            hints, reply, plain, images, bubbles, None, recall, user)
+                            hints, reply, plain, images, bubbles, None, recall, user, summary_digest)
         live = [i for i, row in enumerate(rows) if row.section == "末尾系统"
                 and row.role == "system" and messages[i]["content"].lstrip().startswith(LIVE)]
         index = live[0] if len(live) == 1 else None
@@ -180,7 +182,7 @@ class ContextProbe:
             hasher.update(text)
 
     def finish(self, ticket, source, inputs, model, schema, settings, fmt, success, tokens=None,
-               *, ib=False, cache_key=None):
+               *, ib=False, cache_key=None, cached_tokens=None, reuse_info=None):
         hasher = self.pending.pop(ticket, None)
         if hasher is None:
             return
@@ -192,7 +194,7 @@ class ContextProbe:
             else:
                 reply, bubbles = hasher.finish()
                 self.observe(source, inputs, model, schema, settings, fmt, reply, tokens, bubbles,
-                             ib=ib, cache_key=cache_key)
+                             ib=ib, cache_key=cache_key, cached_tokens=cached_tokens, reuse_info=reuse_info)
         except Exception as exc:
             # Never log exception text or tracebacks containing private input.
             logging.warning("Context probe failed (%s)", type(exc).__name__)
@@ -203,7 +205,7 @@ class ContextProbe:
         self.record(UNKNOWN, [reason], "已跳过，下轮重新对照")
 
     def observe(self, source, inputs, model, schema, settings, fmt, reply=None, tokens=None, bubbles=(),
-                *, ib=False, cache_key=None):
+                *, ib=False, cache_key=None, cached_tokens=None, reuse_info=None):
         if not self.key:
             return
         prompt = inputs[0]["text"]
@@ -222,14 +224,22 @@ class ContextProbe:
         if images:
             self.with_images += 1
             image_note = f"图片 {len(images)} 张"
+        extra_notes = []
+        cache_note = format_cache_diag(reuse_info, tokens, cached_tokens)
+        if cache_note:
+            extra_notes.append(cache_note)
+        if ib:
+            extra_notes.append(format_ib_summary_state(old, current))
         if old is None:
-            return self.record(BASE, [], f"输入 {len(prompt):,} 字符，等待下次请求", image_note=image_note)
+            return self.record(BASE, [], f"输入 {len(prompt):,} 字符，等待下次请求",
+                               image_note=image_note, notes=extra_notes)
         if old.scope != scope:
             labels = ("连接切换", "模型切换", "思考设置", "输出格式", "前端切换", "IB 缓存标识变化")
             changes = [name for name, a, b in zip(labels, old.scope, scope) if a != b]
             if "前端切换" in changes and "IB 缓存标识变化" in changes:
                 changes.remove("IB 缓存标识变化")
-            return self.record(REBUILD, changes, "已换对照基准，等待下次请求", tokens=tokens, image_note=image_note)
+            return self.record(REBUILD, changes, "已换对照基准，等待下次请求",
+                               tokens=tokens, image_note=image_note, notes=extra_notes)
         outcome, reasons, only_tail = classify(old, current)
         if images or old.images:
             if images == old.images:
@@ -248,7 +258,9 @@ class ContextProbe:
                 changed = []
             else:
                 state, ready, reasons = compare_ib(old, current, outcome, reasons)
-        notes = self.diagnostics.compare(old, current, comparable, ib=ib, ib_state=state, ib_ready=ready)
+        notes = list(self.diagnostics.compare(old, current, comparable, ib=ib, ib_state=state, ib_ready=ready))
+        notes.append(format_first_diff(old, current))
+        notes.extend(extra_notes)
         self.record(outcome, reasons, compare(old, current), changed, only_tail, tokens, image_note, notes)
 
     def record(self, outcome, reasons, detail, changed=(), only_tail=False, tokens=None, image_note="", notes=()):
@@ -438,3 +450,68 @@ def compare(old, new):
         position = f"首差第 {common+1:,}–{end:,} 字符"
     return (f"相同开头 ≥{common:,} / {new.length:,} 字符 · {position}\n"
             f"正文重复约 {percent(repeated, total)} · {change}\n" + "   ".join(labels))
+
+
+def format_first_diff(old, new):
+    common = 0
+    for a, b in zip(old.prefix, new.prefix):
+        if a != b:
+            break
+        common += b[1]
+    prior, current = old.sequence(), new.sequence()
+    if prior == current:
+        loc = "消息相同"
+    elif current[:len(prior)] == prior:
+        loc = "仅末尾追加"
+    else:
+        i = next((j for j, pair in enumerate(zip(prior, current)) if pair[0] != pair[1]),
+                 min(len(old.rows), len(new.rows)))
+        if i < len(new.rows):
+            loc = f"第 {i+1} 条（{new.rows[i].section}/{new.rows[i].role}）起变动"
+        else:
+            loc = f"第 {i+1} 条起截短"
+    if old.prefix == new.prefix:
+        return f"前缀首差：文字相同（{loc}）"
+    end = min(common + BLOCK, min(old.length, new.length) + 1)
+    return f"前缀首差：第 {common+1:,}–{end:,} / {new.length:,} 字符（{loc}）"
+
+
+def format_ib_summary_state(old, current):
+    cur = current.ib_summary
+    if old is None:
+        return "IB 摘要：有" if cur is not None else "IB 摘要：无"
+    prev = old.ib_summary
+    if prev is None and cur is None:
+        return "IB 摘要：无"
+    if prev is None and cur is not None:
+        return "IB 摘要：新增"
+    if prev is not None and cur is None:
+        return "IB 摘要：已移除"
+    return "IB 摘要：未变" if prev == cur else "IB 摘要：已更新"
+
+
+def format_cache_diag(reuse_info, tokens, cached_tokens):
+    if reuse_info is None and cached_tokens is None:
+        return ""
+    valid_tokens = type(tokens) is int and tokens >= 0
+    valid_cached = valid_tokens and type(cached_tokens) is int and 0 <= cached_tokens <= tokens
+    if valid_cached:
+        cache_str = f"上游缓存 {cached_tokens:,}/{tokens:,}（{percent(cached_tokens, tokens)}）"
+    elif valid_tokens:
+        cache_str = f"上游缓存 未返回（输入 {tokens:,}）"
+    else:
+        cache_str = "上游缓存 未返回"
+    if reuse_info is None:
+        return cache_str
+    mode, reason = reuse_info
+    if mode == "reused":
+        if valid_cached and cached_tokens == 0:
+            verdict = "上游缓存未命中"
+        elif valid_cached:
+            verdict = "正常命中"
+        else:
+            verdict = "缓存用量缺失"
+        return f"线程：复用（续聊） · {cache_str} · 归因：{verdict}"
+    if mode == "rebuild":
+        return f"线程：新线程（连接器主动重建：{reason}） · {cache_str}"
+    return f"线程：未启用复用（{reason}） · {cache_str}"

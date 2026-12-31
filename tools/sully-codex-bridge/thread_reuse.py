@@ -109,7 +109,12 @@ class ThreadReuser:
                 await self._close_slot(slot)
 
     async def acquire(self, session_factory, slot_key, scope, rows, images):
-        """Return (slot_or_none, rpc, thread_id, delta_inputs_or_none, is_reuse).
+        slot, pair, tid, delta, reused, _ = await self.acquire_with_reason(
+            session_factory, slot_key, scope, rows, images)
+        return slot, pair, tid, delta, reused
+
+    async def acquire_with_reason(self, session_factory, slot_key, scope, rows, images):
+        """Return (slot_or_none, (stack, rpc), thread_id, delta_inputs_or_none, is_reuse, reason).
 
         If an existing slot strictly matches the prefix + last reply + images,
         returns the live slot and delta inputs (only the newly appended user turn).
@@ -125,14 +130,17 @@ class ThreadReuser:
             self._slots.pop(slot_key, None)
             stack = AsyncExitStack()
             rpc = await stack.enter_async_context(session_factory())
-            return None, (stack, rpc), None, None, False
+            return None, (stack, rpc), None, None, False, "同会话并发占用"
 
+        reason = "首次建槽（无已有线程）"
         if existing is not None:
-            delta = self._match_delta(existing, scope, rows, images, row_digests, image_digests)
-            if delta is not None and existing.alive():
-                existing.in_use = True
-                self._slots.move_to_end(slot_key)
-                return existing, (existing.stack, existing.rpc), existing.thread_id, delta, True
+            delta, reason = self._match_delta_detail(existing, scope, rows, images, row_digests, image_digests)
+            if delta is not None:
+                if existing.alive():
+                    existing.in_use = True
+                    self._slots.move_to_end(slot_key)
+                    return existing, (existing.stack, existing.rpc), existing.thread_id, delta, True, "命中复用"
+                reason = "旧临时进程已退出"
             # Prefix changed (edit/delete/truncate/config change) or dead process: destroy old thread.
             self._slots.pop(slot_key, None)
             await self._close_slot(existing)
@@ -143,35 +151,43 @@ class ThreadReuser:
         except BaseException:
             await stack.aclose()
             raise
-        return None, (stack, rpc), None, None, False
+        return None, (stack, rpc), None, None, False, reason
 
     def _match_delta(self, slot, scope, rows, images, row_digests, image_digests):
+        delta, _ = self._match_delta_detail(slot, scope, rows, images, row_digests, image_digests)
+        return delta
+
+    def _match_delta_detail(self, slot, scope, rows, images, row_digests, image_digests):
         if slot.scope != scope:
-            return None
+            return None, "配置或模型/思考设置变化"
         prev_len = len(slot.row_digests)
         # Expect: [exact previous rows..., exact previous assistant reply, >=1 new user rows]
+        if len(row_digests) < prev_len:
+            return None, f"历史消息变短（{prev_len}→{len(row_digests)}）"
         if len(row_digests) < prev_len + 2:
-            return None
+            return None, f"未按预期追加回复与新消息（{prev_len}→{len(row_digests)}）"
         if row_digests[:prev_len] != slot.row_digests:
-            return None
+            idx = next((i for i, (a, b) in enumerate(zip(slot.row_digests, row_digests)) if a != b), 0)
+            role = rows[idx]["role"] if idx < len(rows) else "?"
+            return None, f"第 {idx + 1} 条消息（{role}）前缀变动"
         if row_digests[prev_len] != ("assistant", slot.reply_digest):
-            return None
+            actual_role = rows[prev_len]["role"] if prev_len < len(rows) else "?"
+            if actual_role != "assistant":
+                return None, f"第 {prev_len + 1} 条非上轮回复（实际 {actual_role}）"
+            return None, "上轮回复内容不一致"
         delta_rows = rows[prev_len + 1:]
         if not delta_rows or any(r["role"] != "user" for r in delta_rows):
-            return None
+            return None, "末尾非纯用户消息追加"
 
         prev_img_len = len(slot.image_digests)
         if len(image_digests) < prev_img_len:
-            return None
+            return None, f"旧图数量减少（{prev_img_len}→{len(image_digests)}）"
         if image_digests[:prev_img_len] != slot.image_digests:
-            return None
+            return None, "原有图片内容或顺序变化"
         delta_images = images[prev_img_len:]
-        # Avoid [图片1] vs [图片N] index ambiguity when mixing old and new images in a delta turn.
-        if prev_img_len > 0 and delta_images:
-            return None
 
         prompt = json.dumps(delta_rows, ensure_ascii=False, separators=(",", ":"))
-        return [dict(type="text", text=prompt), *delta_images]
+        return [dict(type="text", text=prompt), *delta_images], "命中复用"
 
     async def commit(self, slot_key, scope, stack, rpc, thread_id, rows, images, reply_text, reused, generation=None):
         if (not self._enabled or not thread_id

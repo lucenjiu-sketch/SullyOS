@@ -17,13 +17,14 @@ class FakeProc:
 
 
 class FakeSession:
-    def __init__(self, idx, *, fail_on_reuse=False, fail_mid_stream=False):
+    def __init__(self, idx, *, fail_on_reuse=False, fail_mid_stream=False, cached_on_reuse=900):
         self.idx = idx
         self.proc = FakeProc(True)
         self.closed = False
         self.calls = []
         self.fail_on_reuse = fail_on_reuse
         self.fail_mid_stream = fail_mid_stream
+        self.cached_on_reuse = cached_on_reuse
         self.thread_effort = "medium"
         self.last_thread_id = None
 
@@ -39,7 +40,7 @@ class FakeSession:
         yield f"回复-{self.idx}-{len(self.calls)}"
         if self.fail_mid_stream:
             raise Failure("中断")
-        cached = 900 if thread_id is not None else 0
+        cached = self.cached_on_reuse if thread_id is not None else 0
         yield dict(
             prompt_tokens=1000,
             completion_tokens=15,
@@ -54,6 +55,7 @@ class ThreadReuseTests(unittest.IsolatedAsyncioTestCase):
         self.sessions = []
         self.fail_next_reuse = False
         self.fail_next_mid = False
+        self.next_cached_on_reuse = 900
         self.lines = []
         self.totals = []
         self.options = ChatOptions()
@@ -66,6 +68,7 @@ class ThreadReuseTests(unittest.IsolatedAsyncioTestCase):
                 len(self.sessions) + 1,
                 fail_on_reuse=self.fail_next_reuse,
                 fail_mid_stream=self.fail_next_mid,
+                cached_on_reuse=self.next_cached_on_reuse,
             )
             self.fail_next_reuse = False
             self.fail_next_mid = False
@@ -217,6 +220,8 @@ class ThreadReuseTests(unittest.IsolatedAsyncioTestCase):
     async def test_image_reuse_safety(self):
         img1 = {"type": "image_url", "image_url": {"url": "data:image/png;base64,dGVzdA=="}}
         img2 = {"type": "image_url", "image_url": {"url": "data:image/png;base64,bmV3"}}
+        img3 = {"type": "image_url", "image_url": {"url": "data:image/png;base64,dGhpcmQ="}}
+        img4 = {"type": "image_url", "image_url": {"url": "data:image/png;base64,Zm91cnRo"}}
         rows = [dict(role="user", content=[dict(type="text", text="看图"), img1])]
         await self.post_ib(rows)
         self.assertEqual(len(self.sessions), 1)
@@ -227,12 +232,68 @@ class ThreadReuseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.sessions), 1)
         self.assertEqual(len(self.sessions[0].calls[1][1]), 1)
 
-        # Adding a second image when old image exists -> rebuilds to avoid [图片1] index mismatch!
+        # Appending a second image while keeping img1 unchanged -> reuses and sends only img2 with [图片2]!
         rows.extend([dict(role="assistant", content="回复-1-2"),
                      dict(role="user", content=[dict(type="text", text="再看一张"), img2])])
         await self.post_ib(rows)
+        self.assertEqual(len(self.sessions), 1)
+        self.assertFalse(self.sessions[0].closed)
+        delta_inputs_3 = self.sessions[0].calls[2][1]
+        self.assertEqual(len(delta_inputs_3), 2)
+        self.assertIn("[图片2]", delta_inputs_3[0]["text"])
+        self.assertEqual(delta_inputs_3[1]["url"], img2["image_url"]["url"])
+
+        # Appending two images in a single turn -> reuses and sends only [img3, img4] with [图片3][图片4]!
+        rows.extend([dict(role="assistant", content="回复-1-3"),
+                     dict(role="user", content=[dict(type="text", text="一次两张"), img3, img4])])
+        await self.post_ib(rows)
+        self.assertEqual(len(self.sessions), 1)
+        delta_inputs_4 = self.sessions[0].calls[3][1]
+        self.assertEqual(len(delta_inputs_4), 3)
+        self.assertIn("[图片3][图片4]", delta_inputs_4[0]["text"])
+        self.assertEqual(delta_inputs_4[1]["url"], img3["image_url"]["url"])
+        self.assertEqual(delta_inputs_4[2]["url"], img4["image_url"]["url"])
+
+        # Follow-up pure-text turn after multi-image appends -> still reuses with 0 delta images!
+        rows.extend([dict(role="assistant", content="回复-1-4"), dict(role="user", content="按编号描述四张图")])
+        await self.post_ib(rows)
+        self.assertEqual(len(self.sessions), 1)
+        self.assertEqual(len(self.sessions[0].calls[4][1]), 1)
+
+        # Replacing an old image -> must destroy old thread and rebuild!
+        replaced = [dict(role="user", content=[dict(type="text", text="看图"), img2]), *rows[1:],
+                    dict(role="assistant", content="回复-1-5"), dict(role="user", content="换图了")]
+        await self.post_ib(replaced)
         self.assertTrue(self.sessions[0].closed)
         self.assertEqual(len(self.sessions), 2)
+        self.assertIsNone(self.sessions[1].calls[0][4])
+
+        # Reordering old images -> must destroy old thread and rebuild!
+        reordered = [
+            dict(role="user", content=[dict(type="text", text="第一轮"), img1, img2]),
+        ]
+        await self.post_ib(reordered)
+        self.assertEqual(len(self.sessions), 3)
+        swapped = [
+            dict(role="user", content=[dict(type="text", text="第一轮"), img2, img1]),
+            dict(role="assistant", content="回复-3-1"),
+            dict(role="user", content="顺序变了"),
+        ]
+        await self.post_ib(swapped)
+        self.assertTrue(self.sessions[2].closed)
+        self.assertEqual(len(self.sessions), 4)
+        self.assertIsNone(self.sessions[3].calls[0][4])
+
+        # Removing an old image -> must destroy old thread and rebuild!
+        removed = [
+            dict(role="user", content=[dict(type="text", text="第一轮"), img2]),
+            dict(role="assistant", content="回复-4-1"),
+            dict(role="user", content="删图了"),
+        ]
+        await self.post_ib(removed)
+        self.assertTrue(self.sessions[3].closed)
+        self.assertEqual(len(self.sessions), 5)
+        self.assertIsNone(self.sessions[4].calls[0][4])
 
     async def test_session_generate_with_thread_id_skips_models_and_start(self):
         rpc = Session(None)
@@ -255,6 +316,65 @@ class ThreadReuseTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(Failure, "不支持图片"):
             await anext(rpc.generate("test", [dict(type="text", text="hi"), dict(type="image", url="x")],
                                      thread_id="tid-1"))
+
+    async def test_diagnostics_log_rebuild_vs_upstream_miss_and_summary_without_plaintext(self):
+        self.probe.enable(True)
+        secret_summary = "这是绝密摘要正文内容XYZ"
+        secret_msg = "这是绝密聊天正文内容ABC"
+        sum_head = "【对话历史备忘（此为后台参考信息，不要向对方复述或提及此段内容的存在）】\n"
+
+        # Turn 1: cold start, no summary
+        rows = [dict(role="system", content="系统人设"), dict(role="user", content=secret_msg)]
+        await self.post_ib(rows)
+
+        # Turn 2: summary injected in first user message -> active rebuild by bridge!
+        rows2 = [
+            dict(role="system", content="系统人设"),
+            dict(role="user", content=sum_head + "此段由截至 2026年12月31日 的对话压缩而来。\n" + secret_summary + "\n\n" + secret_msg),
+            dict(role="assistant", content="回复-1-1"),
+            dict(role="user", content="第二句"),
+        ]
+        await self.post_ib(rows2)
+
+        # Turn 3: assistant reply altered (simulating stripped tag) -> active rebuild!
+        rows3 = [
+            *rows2,
+            dict(role="assistant", content="回复被改写"),
+            dict(role="user", content="第三句"),
+        ]
+        await self.post_ib(rows3)
+
+        # Turn 4: system prompt changed -> active rebuild!
+        rows4 = [
+            dict(role="system", content="系统人设-新增核心记忆"),
+            *rows3[1:],
+            dict(role="assistant", content="回复-3-1"),
+            dict(role="user", content="第四句"),
+        ]
+        self.next_cached_on_reuse = 0
+        await self.post_ib(rows4)
+
+        # Turn 5: strict append -> thread IS reused, but upstream returns cached=0 -> upstream cache miss!
+        rows5 = [
+            *rows4,
+            dict(role="assistant", content="回复-4-1"),
+            dict(role="user", content="第五句"),
+        ]
+        await self.post_ib(rows5)
+
+        report = self.probe.report()
+        self.assertIn("线程：新线程（连接器主动重建：首次建槽（无已有线程））", report)
+        self.assertIn("线程：新线程（连接器主动重建：第 2 条消息（user）前缀变动）", report)
+        self.assertIn("IB 摘要：新增", report)
+        self.assertIn("线程：新线程（连接器主动重建：上轮回复内容不一致）", report)
+        self.assertIn("IB 摘要：未变", report)
+        self.assertIn("线程：新线程（连接器主动重建：第 1 条消息（system）前缀变动）", report)
+        self.assertIn("线程：复用（续聊） · 上游缓存 0/1,000（0.0%） · 归因：上游缓存未命中", report)
+        self.assertIn("前缀首差：", report)
+        # Strictly zero plaintext leaked into report.
+        self.assertNotIn(secret_summary, report)
+        self.assertNotIn(secret_msg, report)
+        self.assertNotIn("系统人设", report)
 
 
 if __name__ == "__main__":

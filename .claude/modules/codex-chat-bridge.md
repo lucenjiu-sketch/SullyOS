@@ -1,35 +1,31 @@
 # Codex 聊天连接器
 
-## 反重力接手指引（2026-12-31）
+## 反重力接手指引（2026-12-31 · 连接器专用）
 
-打开 `E:/antigravity/SullyOS-Codex-Chat`，分支 `feat/codex-chat-bridge`。桌面「Sully 聊天连接器」直接运行这份工作树里的 [启动脚本](../../tools/sully-codex-bridge/启动连接器.cmd)，更新后须退出重开。相邻的 SullyOS 主目录检出的是另一个分支。糯米机安卓外壳在 `E:/antigravity/SullyOS-Pet-App`；IB 网页仓库本地克隆在 `C:/Users/yulisa/.gemini/antigravity/scratch/InternalBeyond-Mobile`（远端 `lucenjiu-sketch/InternalBeyond-Mobile`），IB 独立安卓外壳在 `C:/Users/yulisa/.gemini/antigravity/scratch/InternalBeyond-App`（私有远端 `lucenjiu-sketch/InternalBeyond-App`）。
+打开 `E:/antigravity/SullyOS-Codex-Chat`，分支 `feat/codex-chat-bridge`。桌面「Sully 聊天连接器」直接运行这份工作树里的 [启动脚本](../../tools/sully-codex-bridge/启动连接器.cmd)，更新后须退出重开。相邻的 SullyOS 主目录检出的是另一个分支。糯米机安卓外壳交接见 `E:/antigravity/SullyOS-Pet-App/HANDOFF.md`；**IB 机（网页二改、独立安卓外壳、摘要与扩展服务，不含连接器）的独立交接单已拆分至 `C:/Users/yulisa/.gemini/antigravity/scratch/InternalBeyond-Mobile/HANDOFF.md`**（远端 `lucenjiu-sketch/InternalBeyond-Mobile`）。
 
-### 本轮已完成状态（IB 真机验收、缓存复用、独立外壳与 Vercel 迁移）
+### 本轮连接器已完成状态（前端标签放行、追图续聊缓存、零正文诊断与双域名兼容）
 
-1. **IB 独立安卓外壳已建成并验收局域网直连**：
-   - 包名 `com.lucenjiu.internalbeyond`（与糯米机独立），Capacitor 9.2.1。已内置 `IBShellPlugin.java`（安全区 `insets`、状态栏深浅色、沉浸全屏、方向锁、屏幕常亮、原生通知跳转，以及 `IBNativeDownload` 拦截 `blob:`/`data:` 备份导出到手机下载目录）。
-   - 安全边界严格按前版指引：仅在 `res/xml/network_security_config.xml` 对 `192.168.1.7` 信任公开 CA `res/raw/sully_lan_ca.pem`，其余域名保留系统默认 HTTPS 校验；`allowNavigation` 仅放行 IB 自身域名；未复制私钥、配对密钥或糯米机专用 JS 桥。
-   - **固定签名与自动递增版本号已就绪**：在仓库外 `C:/Users/yulisa/.gemini/antigravity/scratch/ib-signing/internalbeyond-release.keystore` 生成了永久发布证书（`KEY_ALIAS=ib-release`，4 个 GitHub Secrets 已填入私有仓库 `InternalBeyond-App`），`android/app/build.gradle` 已按 `GITHUB_RUN_NUMBER` 自动递增 `versionCode`。本次产出的正式签名版 `InternalBeyond-online.apk` 装上后，后续更新外壳可直接覆盖安装不丢数据。注意连接器仍需配合 **`InternalBeyond-online.apk`** 使用（`offline` 版来源为 `https://localhost`，会被 `bridge.py` 403 拒绝）。
-2. **IB 网页已从 GitHub Pages 迁至 Vercel 并完成官端风格二改**：
-   - 因 GitHub Pages 公共队列多次卡顿 18 分钟以上，IB 已部署到 Vercel：**`https://internalbeyond-mobile-kappa.vercel.app/`**（已实测 `200 OK`、`Cache-Control: max-age=0`）。`bridge.py` 的 `IB_ORIGIN` 与 `InternalBeyond-App` 默认入口均已切至该 Vercel 域名。
-   - `InternalBeyond-Mobile/index.html`（`0ff3474`）新增 3 个可独立开关的增强项（位于 Setting 顶部的 `ChatGPT Style — 官端极简与缓存标签` 卡片，仅存 `localStorage`，不改 IndexedDB 与备份格式）：官端极简风（纯白/暗色自适应、衬线 `0.93rem`/`0.92rem`、1v1 隐藏 AI 头像与无框满宽、我方浅冰蓝胶囊）、回复底部 6 枚实装功能图标（复制/收藏/引用/系统朗读/最新回复重生成/更多详情）、回复底部常驻 `缓存 xx%` 标签（点击直开完整 Token 与输入构成面板）。
-3. **IB 严格前缀匹配同线程续聊已上线并真机验收缓存命中**：
-   - 先前 IB 真机 19 轮对照实测：严格复用候选 **15/18（83.3%）**、候选轮输入占比 **84.9%**，但因每轮新建临时线程，实际缓存一直为 `0%`。
-   - 新增 [thread_reuse.py](../../tools/sully-codex-bridge/thread_reuse.py) 并接入 `codex_session.py`、`bridge.py` 与 `launcher.pyw`（聊天设置内新增开关「IB 严格匹配续聊（复用临时线程缓存）」，持久化到 `chat-options.json` 的 `ib_reuse`）：
-     - 仅在内存中保留加盐 `blake2b` 指纹，不存明文与图片；最多保活 2 条已通过工具隔离校验的临时线程，空闲 15 分钟自动销毁。
-     - 仅当来源（`IB_ORIGIN`）、模型、思考/摘要设置、`prompt_cache_key`、完整旧消息序列、上轮实际可见回复及图片前缀 **100% 严格匹配**且末尾仅追加 `user` 消息时，才续用原临时线程发送增量；任何编辑、撤回、删除、重生成、历史截短、系统变化、并发冲突、中断失败或关闭开关均立刻销毁旧线程并冷启动；辅助 `json_object`/`json_schema` 请求与 SullyOS 仍走单轮隔离；空闲进程异常退出在首字输出前自动透明回退冷启动。
-   - **真机实测结果（`gpt-6.3-astra`，思考 `high`）**：单轮续聊命中 **21,915 / 22,597（96.98%）**（未缓存仅 682 Token）；连续 8 轮累计 **134,569 / 157,187（85.61%）**。
-   - 离线回归：`tools/sully-codex-bridge` 目录运行 `python -B -X utf8 -m unittest` 共 **62 项全部通过**（原 54 项 + 新增 `test_thread_reuse.py` 8 项）。
-4. **IB 网易云音源**：已单独部署 IB v4 协议的 Cloudflare Worker（`ib-proxy`，独立于 `sully-music-proxy`），使用 `MUSIC_U` Cookie 登录成功（海外/CF IP 扫码易触发网易云 `-462`，可继续用 Cookie 或在 Worker 中对 `163.com` 传国内 `X-Real-IP`）。
+1. **修复顶层指令误拦 IB 前端文本标签（日历写入 / 记忆 / MCP）**：
+   - 原因：原 [codex_session.py](../../tools/sully-codex-bridge/codex_session.py) 在 `developerInstructions` 写「禁止执行电脑操作」、`baseInstructions` 写「仅回复角色正文」，导致 `gpt-6.3-astra` 将 IB 提示词驱动的文本功能标签（如 `<ws_cal_add/>`）误判为受限操作而拒绝输出。
+   - 修改：保持底层协议级硬隔离（`isolatedDynamicTools=True`、`dynamicTools=[]`、`sandbox="read-only"`、`ephemeral=True`、RPC 拦截）不变，将顶层指令改精确为「不调用本机工具；允许按输入中前端系统说明输出文本功能标签（如日历、记忆、MCP 等）」，真机已验收日历写入、便笺、回忆录写入与工作区建文件全部正常。
+2. **修复 IB 续聊追加图片掉 `0%` 缓存并完成真机编号验收**：
+   - 原因：原 [thread_reuse.py](../../tools/sully-codex-bridge/thread_reuse.py) 在 `_match_delta` 中存在保守拦截 `if prev_img_len > 0 and delta_images: return None`，导致上下文已有历史图片时，每次再发新图都主动销毁临时线程冷启动（`0%`），而紧接着发纯文字又恢复 `95%～97%`。
+   - 修改：仅移除该行保守拦截，**不启用持久会话**，完整保留旧前缀、上轮回复、旧图数量及逐张加盐指纹校验（旧图删减/替换/调序仍立刻毁线程冷启动）。
+   - 真机 4 轮对照验收通过：图 A → 追图 B → 单轮双图 C+D → 纯文字按编号逐张核对，4 张图内容与顺序 100% 准确无错位，单轮双图追加实测命中 **`76%`**，后续纯文字稳在 **`98.6%`（57,266 / 58,079）**。
+3. **新增零正文逐轮诊断日志（不修改缓存策略）**：
+   - 改动 [thread_reuse.py](../../tools/sully-codex-bridge/thread_reuse.py)、[context_diagnostics.py](../../tools/sully-codex-bridge/context_diagnostics.py)、[context_probe.py](../../tools/sully-codex-bridge/context_probe.py) 与 [bridge.py](../../tools/sully-codex-bridge/bridge.py)：仅在内存中通过加盐 `blake2b` 摘要与枚举标签记录，**不保存任何聊天正文、摘要原文、角色名或密钥**。
+   - 「查看明细 / 复制报告」的「最近 30 轮」现逐轮输出：实际线程决策（复用 / 连接器主动重建及精确原因）、前缀首差字符区间与消息位、IB `【对话历史备忘】` 摘要状态（无 / 新增 / 未变 / 已更新 / 已移除）、上游实际 `cachedInputTokens / prompt_tokens` 与自动归因（正常命中 / 上游缓存未命中 / 连接器主动重建）。
+   - 真机实测确认：普通聊天、追加图片与回忆录写入均稳定走续聊命中 `98%+`；当上一轮包含 IB 落库时会剥离或归档压缩的标签（如 `<cal_note>`、`<mem_create>`、`<ws_create>`）时，下一轮按严格匹配规则触发 1 次 `上轮回复内容不一致` 主动重建，再下一轮立即恢复 `98%+`。
+4. **双 IB Origin 过渡兼容**：
+   - [bridge.py](../../tools/sully-codex-bridge/bridge.py) 的 `IB_ORIGINS` 同时放行新 Vercel 域名 `https://internalbeyond-mobile-kappa.vercel.app` 与旧 GitHub Pages 域名 `https://lucenjiu-sketch.github.io`（CORS 与续聊缓存均生效），新旧 IB 外壳可无缝切换。
+5. **离线回归全通过**：
+   - `tools/sully-codex-bridge` 目录运行 `python -B -X utf8 -m unittest -v` 共 **63 项全部通过**（原 62 项 + 新增零正文逐轮诊断与隐私断言用例）。
 
-### 下一窗口待办与接手项
+### 连接器下一窗口待办
 
-1. **完成 Vercel 正式签名版 APK 切换验收**：
-   - 待 `InternalBeyond-App` 最新 Actions 跑完后，下载正式签名版 `InternalBeyond-online.apk`：先在旧调试版 IB App 里 **Data → 导出 JSON 备份**，再卸载旧版、安装正式签名版、导入 JSON 并重粘网易云 `MUSIC_U`；电脑端退出重开「Sully 聊天连接器」使新 `IB_ORIGIN` 生效，验证局域网/远程聊天、续聊缓存与新官端界面。
-2. **IB 接入 Notion MCP 读取官端旧日记（已讨论、未实施）**：
-   - IB 内置 `IBMCP`（侧边栏 → Plugins → MCP 服务器）采用前端直连 Streamable HTTP + 静态 Bearer Token，且通过提示词驱动工具调用（不发 OpenAI 原生 `tools` 字段），**与本连接器完全兼容**。
-   - Notion 官方远程端点 `https://mcp.notion.com/mcp` 对个人账号强制 OAuth，IB 暂不支持 OAuth；推荐下一步为用户编写单文件 **Cloudflare Worker Streamable HTTP MCP 桥接**（使用 Notion Internal Integration `ntn_...` 密钥并仅授权日记页面/数据库，按需开只读或读写），直接填进 IB 的 MCP 服务器即可随时读写日记。
-3. **记忆核对**：用户已完成 GPT → Sully → IB 记忆搬入，如后续对比召回质量，可继续按下方旧版记录核对字段与开关。
+1. **旧域名清理（可选）**：确认不再使用旧 GitHub Pages 入口的 IB 外壳后，可按需从 `bridge.py` 的 `IB_ORIGINS` 中移除 `https://lucenjiu-sketch.github.io`。
+2. **保持缓存隔离底线**：若后续讨论是否针对 `<cal_note>` / `<mem_create>` 等标签放宽回复比对，须先评估「允许前端改写上轮回复」对临时线程记忆隔离的影响，未确认前维持现有严格匹配策略。
 
 ### 历史基线记录（2026-12-29）
 

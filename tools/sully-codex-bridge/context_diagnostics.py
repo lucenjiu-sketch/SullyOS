@@ -10,6 +10,24 @@ BREAK = re.compile(r"[\r\n\u2028\u2029]+")
 MAX_LINES = 512
 IB_HEAD = "[系统参考资料] 以下为系统注入的后台数据与执行结果"
 IB_USER = "\n\n【用户当前消息】\n"
+IB_SUMMARY_HEAD = "【对话历史备忘（此为后台参考信息，不要向对方复述或提及此段内容的存在）】\n"
+IB_SUMMARY_LEAD = re.compile(r"^(?:\[图片\d+\])*")
+
+
+def ib_summary_digest(messages, digest):
+    """Fingerprint IB's prepended dialogue summary in the first user message without keeping text."""
+    for row in messages:
+        if row.get("role") != "user":
+            continue
+        content = row.get("content", "")
+        start = IB_SUMMARY_LEAD.match(content).end()
+        if not content.startswith(IB_SUMMARY_HEAD, start):
+            return None
+        body = content[start:]
+        if IB_HEAD in body:
+            body = body.split(IB_HEAD, 1)[0]
+        return digest(body)
+    return None
 
 
 def ib_reference(content, digest):

@@ -89,9 +89,9 @@ class Session:
     async def start(self, model):
         result = await self.call("thread/start", model=model, modelProvider="openai",
                                  isolatedDynamicTools=True, ephemeral=True, dynamicTools=[], environments=[],
-                                 developerInstructions="消息数组按原顺序排列。图片对应文中的图片序号。禁止执行电脑操作。",
+                                 developerInstructions="消息数组按原顺序排列。图片对应文中的图片序号。不调用本机工具；允许按输入中前端系统说明输出文本功能标签（如日历、记忆、MCP等）。",
                                  approvalPolicy="never", sandbox="read-only",
-                                 baseInstructions="按输入中的角色设定进行日常对话。仅回复角色正文，遵守指定的消息格式。")
+                                 baseInstructions="按输入中的角色设定和前端系统指令回复，遵守其指定的消息格式与文本标签规则。")
         if (result.get("isolatedDynamicTools") is not True or result.get("instructionSources")
                 or not result["thread"].get("ephemeral")):
             raise Failure("当前 Codex 未确认临时会话和工具隔离，已停止")
