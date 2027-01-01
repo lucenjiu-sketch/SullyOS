@@ -213,3 +213,37 @@ pnpm vitest run utils/svgPrompt.test.ts utils/sanitize.test.ts utils/chatSearch.
 ```bash
 pnpm vitest run utils/sourceTextSearch.test.ts utils/applyAssistantPostProcessing.test.ts utils/applyAssistantPostProcessing.toolRounds.test.ts utils/chatRequestPayload.test.ts utils/awayMessage.test.ts utils/sanitize.test.ts
 ```
+
+---
+
+## 九、私聊输入框小字与预判（角色留小字 + 预判下一句 + 白框占位覆盖）
+
+### 当前有效行为与用户要求（2027-01-01 随 `fb2a495f9` 真机验收通过）
+- **按角色开关（默认关闭）**：位于私聊「＋ → 设置 → 输入框小字与预判」（紧邻「输入与发送」），存 `CharacterProfile.chatInputHintMode`，选后立即生效，4 档可选：
+  1. **`off`（关闭）**：保持默认「发消息」或白框原输入框文字，零额外提示词。
+  2. **`note`（角色留小字）**：通过 `[[INPUT_NOTE: 一句短话]]` 在私聊空白输入框灰字位展示角色悄悄留下的话（只看不填入）。**按久明确要求不加硬冷却期**，纯靠提示词引导平时克制、避免每轮模板化，而在吵架嘴硬心软、吃醋、撒娇等情绪反差场景下允许随时甚至连续几轮留小字。
+  3. **`predict`（预判下一句）**：每轮末尾顺带输出 `[[INPUT_PREDICT: 一句短话]]`（不额外发 API 请求），显示在空白输入框灰字位；输入框为空时右侧出现小巧的「✨ 填入」按钮（`[data-sully-input-hint-fill]`），点一下填入草稿**不自动发送**，自己打字即隐藏。
+  4. **`both`（两者都要）**：平时输出预判并支持一键填入；角色想留小字的那轮优先显示 `note`（同时出现两个标签时 `note` 优先，两者均从正文剥净）。
+- **生命周期与范围**：
+  - 仅在私聊主聊天（`scene === 'chat.private'`，不含首页精简聊天 `homePhone`、群聊、见面、共读室、云端主动消息）生效；
+  - 本机按角色临时缓存于 `localStorage` 键 `sully_chat_input_hints_v1`（已列入 `utils/userSpaceBackup.ts` 的 `DEVICE_STATE_KEYS` 不进备份；角色开关 `chatInputHintMode` 随 `characters` 正常进个人备份、分享角色卡经 `CARD_STRIPPED_FIELDS` 与 `tools/card-inspector.html` 剥离）；
+  - 用户发新消息（`sendText` 写库成功后）、点击「重新生成」、或新回复未产出提示字时立刻清掉旧提示；切换角色时保留各自未消费的提示。
+- **流式隐藏与正文无残留**：`[[INPUT_NOTE:...]]` / `[[INPUT_PREDICT:...]]` 复用 `utils/streamPreview.ts` 既有的 `[[` 流式隐藏规则；`utils/applyAssistantPostProcessing.ts` 在首轮及工具回连轮提取并剥离，`utils/sanitize.ts` 对气泡正文与通知横幅做终态兜底清洗（含未闭合残尾与全角冒号容错）。
+- **白框占位覆盖（不破坏装扮）**：
+  - `utils/chatInputHintCss.ts` 在 `components/chat/BlobRefStyle.tsx` 渲染白框 CSS 时按 PostCSS 精准重写（绝不回写用户保存/分享的 CSS）：仅当 `.sully-chat-input-wrap` 与 `.sully-chat-textarea` 挂有内部属性 `data-sully-input-hint` 时，暂时让白框中**带非空文字 `content`** 的 `::before`/`::after` 伪元素与隐藏原生 `::placeholder` 的规则让位，同时保护 `[data-sully-input-hint-fill]` 不被宽泛的 `.sully-chat-input-wrap button` 规则藏掉；
+  - 保留 `content: ""` 与 `url(...)` 的纯视觉边框/背景/贴纸装饰，也保留原本可见的自定义 `::placeholder` 配色；无小字/清掉后白框 100% 恢复原样。
+
+### 已知脆点与边界（已向久告知）
+- 手机单行输入框宽度有限，超过约 12～16 字会被截断显示省略号；
+- 极个别白框若将提示字直接画死在底图图片（PNG/SVG）中，灰字会叠在底图上；若白框在输入框外框用纯文字写了装饰符号（如 `♡`/`✦`），有小字期间该符号会随文字伪元素暂时让位，发完消息后恢复；
+- 预判下一句与留小字均为顺带输出，个别弱模型偶发掉格式或猜偏时由清洗层兜底、不污染气泡。
+
+### 关键文件与定位关键词
+- **关键词**：`chatInputHintMode`、`resolveChatInputHintMode`、`extractChatInputHint`、`stripChatInputHintTags`、`resolveChatInputHintCss`、`CHAT_INPUT_HINTS_STORAGE_KEY`、`INPUT_NOTE`、`INPUT_PREDICT`
+- **新建文件（上游零冲突）**：`utils/chatInputHint.ts`、`utils/chatInputHintCss.ts`、`utils/chatInputHint.test.ts`
+- **既有接线点**：`types.ts`、`utils/characterCard.ts`、`tools/card-inspector.html`、`utils/userSpaceBackup.ts`、`utils/chatPrompts.ts`、`utils/applyAssistantPostProcessing.ts`、`utils/sanitize.ts`、`components/chat/BlobRefStyle.tsx`、`components/chat/ChatInputArea.tsx`、`components/chat/ChatModals.tsx`、`apps/Chat.tsx`、`components/chat/chatRuntime.generated.css`、`components/chat/chatPreview.generated.css`
+
+### 验证方法
+```bash
+pnpm vitest run utils/chatInputHint.test.ts utils/chatInputCssCompatibility.test.ts utils/characterCard.test.ts utils/sanitize.test.ts utils/streamPreview.test.ts
+```

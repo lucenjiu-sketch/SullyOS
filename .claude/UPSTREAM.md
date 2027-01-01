@@ -39,12 +39,12 @@
 
 ## 二、自定义改动权威定位表（2026-12-28 源码校准）
 
-> 说明：以下清单于 2026-12-28 校准，2026-12-30 补入私人藏书室与决策模型按服务器筛选 MCP 工具，共 **21 组现存自定义功能**（最近一次上游同步至 `1b4c2504f`，2027-01-01，随 `24610181b` 真机验收合入 `master`）。
+> 说明：以下清单于 2026-12-28 校准，后续补入私人藏书室、决策模型按服务器筛选 MCP 工具与私聊输入框小字与预判，共 **22 组现存自定义功能**（最近一次上游同步至 `1b4c2504f`，2027-01-01，随 `24610181b` 真机验收合入 `master`）。
 
 ### 组合定位关键词（Bash / Git Bash 示例）
 
 ```bash
-git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePatch|isSelfTranslationStyle|isExternalTranslationStyle|isSubtitleTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|NONE_STYLE_OPTION|companionshipAnchor|touchSpaceTranslate|TouchSpaceOverlay|pendingTouchStrokes|imageGenEnabled|GeneratedImageBubble|kaomojiStore|KaomojiPanel|xhsCardImages|XhsCardMedia|musicDiscoverHelpers|comment_share|NeteaseDiscoverPage|FloatingPetChatView|AndroidPetShellSection|buildFloatingPetOverlayUrl|exportBlobViaPetShell|floatingPetReplySync|stripColoredTextTags|parseColoredTextSegments|HistoryRoleFilter|ReadingRoom|reading_room|reading_card|buildApiResponseCapture|CaptureResponseView|WORKERS_CI_BRANCH|roomPlateInjectionVisibility|resolveRoomPlateVisibility|SvgCard|extractSvgBlocks|htmlModePromptStyle|svgModeEnabled|CharacterCover|character_cover|cover_share|coverWorkId|HAIMIAN_COVER_WORKER_SOURCE|androidRealityBridge|PhoneStateAwarenessPanel|DeviceActionsPanel|DEVICE_ACTION|sourceTextSearchEnabled|sourceSearchTrace|SourceTextSearchModal|runSourceTextSearch|MemoryLibrary|startsInLibrary|saveLibraryPortrait|libraryPortraits|filterMcpServersByDecision|MCP_SERVER_INCLUDE_THRESHOLD|activeMcpServers' -- '*.ts' '*.tsx'
+git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePatch|isSelfTranslationStyle|isExternalTranslationStyle|isSubtitleTranslationStyle|chatTurnTranslation|DATE_STYLE_NONE_ID|NONE_STYLE_OPTION|companionshipAnchor|touchSpaceTranslate|TouchSpaceOverlay|pendingTouchStrokes|imageGenEnabled|GeneratedImageBubble|kaomojiStore|KaomojiPanel|xhsCardImages|XhsCardMedia|musicDiscoverHelpers|comment_share|NeteaseDiscoverPage|FloatingPetChatView|AndroidPetShellSection|buildFloatingPetOverlayUrl|exportBlobViaPetShell|floatingPetReplySync|stripColoredTextTags|parseColoredTextSegments|HistoryRoleFilter|ReadingRoom|reading_room|reading_card|buildApiResponseCapture|CaptureResponseView|WORKERS_CI_BRANCH|roomPlateInjectionVisibility|resolveRoomPlateVisibility|SvgCard|extractSvgBlocks|htmlModePromptStyle|svgModeEnabled|CharacterCover|character_cover|cover_share|coverWorkId|HAIMIAN_COVER_WORKER_SOURCE|androidRealityBridge|PhoneStateAwarenessPanel|DeviceActionsPanel|DEVICE_ACTION|sourceTextSearchEnabled|sourceSearchTrace|SourceTextSearchModal|runSourceTextSearch|MemoryLibrary|startsInLibrary|saveLibraryPortrait|libraryPortraits|filterMcpServersByDecision|MCP_SERVER_INCLUDE_THRESHOLD|activeMcpServers|chatInputHintMode|resolveChatInputHintMode|resolveChatInputHintCss|stripChatInputHintTags' -- '*.ts' '*.tsx'
 ```
 
 *(PowerShell 可用 `Select-String -Pattern` 对同一正则检索，详见 [ENVIRONMENT.md](./ENVIRONMENT.md)。)*
@@ -74,6 +74,7 @@ git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePat
 | 19 | **角色主动翻找历史原文（私聊 + 见面 + 共读 + 次数上限 + 气泡查看）** | `utils/sourceTextSearch.ts`, `utils/sourceTextSearch.test.ts`, `components/chat/SourceTextSearchModal.tsx` | `types.ts`, `apps/Character.tsx`, `utils/chatPrompts.ts`, `utils/applyAssistantPostProcessing.ts`, `utils/sanitize.ts`, `components/chat/MessageItem.tsx`, `components/chat/ChatMessageRows.tsx`, `apps/Chat.tsx`, `utils/characterCard.ts`, `tools/card-inspector.html`, `utils/sullyHelpSettings.ts` | [chat-enhancements.md](./modules/chat-enhancements.md#八角色主动翻找历史原文私聊触发--多来源检索--可点击查看) |
 | 20 | **私人藏书室（记忆宫殿双入口）** | `apps/memoryLibrary/`, `components/MemoryEditFields.tsx`, `utils/memoryPalace/libraryStart.ts` | `apps/MemoryPalaceApp.tsx`, `utils/appShortcutLaunch.ts`, `types.ts`, `utils/db.ts`, `utils/userSpaceBackup.ts`, `utils/independentUserRemap.ts`, `utils/analytics.ts`, `utils/analyticsSnapshot.ts`, `utils/sullyHelpSettings.ts` | [私人藏书室](./modules/memory-palace-enhancements.md#二私人藏书室) |
 | 21 | **决策模型按服务器筛选 MCP 工具按需发送** | `utils/mcpDecisionFilter.ts`, `utils/mcpDecisionFilter.test.ts` | `types.ts`, `utils/decisionApi.ts`, `utils/apiConfigNormalize.ts`, `components/settings/DecisionModelSettings.tsx`, `utils/analyticsSnapshot.ts`, `utils/analyticsSnapshot.test.ts`, `utils/decisionAnalytics.ts`, `utils/decisionAnalytics.test.ts`, `utils/sullyHelpSettings.ts`, `utils/mcpToolBridge.ts`, `utils/chatRequestPayload.ts`, `hooks/useChatAI.ts`, `utils/groupChat/mcp.ts`, `apps/GroupChat.tsx`, `features/collaboration/engine.ts` | [music-and-diagnostics.md](./modules/music-and-diagnostics.md#四决策模型按服务器筛选-mcp-工具按需发送) |
+| 22 | **私聊输入框小字与预判（角色留小字 + 预判下一句 + 白框占位覆盖）** | `utils/chatInputHint.ts`, `utils/chatInputHintCss.ts`, `utils/chatInputHint.test.ts` | `types.ts`, `utils/characterCard.ts`, `tools/card-inspector.html`, `utils/userSpaceBackup.ts`, `utils/chatPrompts.ts`, `utils/applyAssistantPostProcessing.ts`, `utils/sanitize.ts`, `components/chat/BlobRefStyle.tsx`, `components/chat/ChatInputArea.tsx`, `components/chat/ChatModals.tsx`, `apps/Chat.tsx`（及重新生成的 `chatRuntime.generated.css` / `chatPreview.generated.css`） | [chat-enhancements.md](./modules/chat-enhancements.md#九私聊输入框小字与预判角色留小字--预判下一句--白框占位覆盖) |
 
 ### 容易被单次搜索漏掉的隐蔽接线点（合并后必逐一核对）
 
@@ -104,8 +105,8 @@ git grep -l -E 'resolveRpPromptToggles|rpWorldUsageEnabled|buildRpBatchTogglePat
 
 ### 1. 平台与数据兼容核对
 - **Vercel Serverless Functions 上限（状态项，核实于 2027-01-01）**：`api/` 目录下实查为 **10 个 `.ts` 文件**（含自定义的 `api/imagegen/proxy.ts` 与 `api/novelai/generate.ts`；上游移除 2 个旧 MiniMax 接口后，较 Vercel Hobby 免费版 12 函数上限余留 **2 个空位**）。新增接口前仍须先核实当前套餐额度与文件数，优先复用现有端点。
-- **角色卡剥离字段（`utils/characterCard.ts` → `CARD_STRIPPED_FIELDS`）**：7 个 `rp*` 开关字段 + `imageGenEnabled` + `roomPlateInjectionVisibility` + `htmlModePromptStyle` + `svgModeEnabled` + `svgModeCustomPrompt` + `sourceTextSearchEnabled` + `sourceTextSearchMaxCalls` 必须保留在剥离名单内，且 `tools/card-inspector.html` 的 `LANGUAGE` 清单须与其完全一致（受 `utils/characterCard.test.ts` 守卫）。
-- **备份兼容性**：确认 `SUPPORTED_IMPORT_FORMAT_VERSIONS`、`utils/userSpaceBackup.ts` 中的共读室独立库 `reading-room.json` 导出/恢复钩子及 `OSContext.tsx` 旧版 `data.readingRoom` 恢复未被冲掉；自定义本机偏好（颜文字 `sullyos_kaomoji_v1`、触感偏好 `sullyos_touch_space_prefs`、悬浮桌宠偏好 `sullyos_floating_pet_*`、翻唱室配置 `sullyos_character_cover_*`、安卓现实桥配置 `sullyos_android_reality_bridge_v1`）与独立曲库 `sully-character-cover` 保持不污染上游主备份清单。
+- **角色卡剥离字段（`utils/characterCard.ts` → `CARD_STRIPPED_FIELDS`）**：7 个 `rp*` 开关字段 + `chatInputHintMode` + `imageGenEnabled` + `roomPlateInjectionVisibility` + `htmlModePromptStyle` + `svgModeEnabled` + `svgModeCustomPrompt` + `sourceTextSearchEnabled` + `sourceTextSearchMaxCalls` 必须保留在剥离名单内，且 `tools/card-inspector.html` 的 `LANGUAGE` 清单须与其完全一致（受 `utils/characterCard.test.ts` 守卫）。
+- **备份兼容性**：确认 `SUPPORTED_IMPORT_FORMAT_VERSIONS`、`utils/userSpaceBackup.ts` 中的共读室独立库 `reading-room.json` 导出/恢复钩子及 `OSContext.tsx` 旧版 `data.readingRoom` 恢复未被冲掉；自定义本机偏好（颜文字 `sullyos_kaomoji_v1`、触感偏好 `sullyos_touch_space_prefs`、悬浮桌宠偏好 `sullyos_floating_pet_*`、翻唱室配置 `sullyos_character_cover_*`、安卓现实桥配置 `sullyos_android_reality_bridge_v1`、输入框临时小字 `sully_chat_input_hints_v1`）与独立曲库 `sully-character-cover` 保持不污染上游主备份清单。
 
 ### 2. 核心回归测试推荐范围
 ```bash
@@ -134,6 +135,8 @@ pnpm vitest run \
   utils/androidRealityBridge.test.ts \
   utils/sourceTextSearch.test.ts \
   utils/mcpDecisionFilter.test.ts \
+  utils/chatInputHint.test.ts \
+  utils/chatInputCssCompatibility.test.ts \
   utils/sendSharedXhsNote.test.ts \
   utils/characterCard.test.ts \
   utils/outputLimit.test.ts
