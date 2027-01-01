@@ -74,3 +74,37 @@ pnpm vitest run utils/memoryPalace/roomPlateVisibility.test.ts utils/homeCompani
 pnpm vitest run utils/memoryPalace/libraryBook.test.ts utils/memoryPalace/memoryPalaceNavigation.test.ts utils/memoryPalace/memoryDateEdit.test.ts utils/appShortcutLaunch.test.ts
 pnpm vitest run utils/backupMediaComplete.test.ts utils/independentUserImport.test.ts
 ```
+
+---
+
+## 三、私聊自主查阅记忆宫殿与气泡下修正确认卡片
+
+### 当前有效行为与用户已确认的要求（2027-01-01 真机验收通过）
+- **按角色双开关（默认关闭）**：位于 **神经链接 → 角色详情 → 记忆 → 记忆设置**（紧邻「允许角色主动搜原文」），仅在角色已开启记忆宫殿且为本机主私聊时生效：
+  - **允许自主查阅记忆宫殿（`memoryPalaceAgentSearchEnabled`）**：开启后可设置每轮最多查阅次数（`1 次` / `2 次` 默认 / `3 次`，字段 `memoryPalaceAgentSearchMaxCalls`），到上限由前端硬拦截；
+  - **允许对话中提议修正记忆（`memoryPalaceAgentReviseEnabled`）**：开启后模型仅输出待确认建议，绝不静默改写或静默删除记忆。
+- **自主查阅（双轨检索 + 故障降级 + 可点击胶囊）**：
+  - 模型可输出 `[[SEARCH_MEMORY: 关键词]]` 或 `[[SEARCH_MEMORY: 房间 | 关键词]]` 触发本机回连；
+  - 检索采用「语义向量（复用 `hybridSearch`）+ 本地模糊关键词（复用 `filterEditableMemoryNodes`）」双轨融合，所有候选均回本地主库核对角色归属与房间筛选（含活跃记忆、事件盒摘要、盒内片段与已归档旧记忆）；未配置 Embedding 或接口异常时自动降级为纯本地关键词搜索；
+  - 查阅轨迹挂在本轮最后一条助手气泡的 `metadata.memorySearchTrace` 上，气泡下方展示可点击胶囊，点击打开挂在 `.sully-chat-root` 外的 `MemoryPalaceSearchModal` 查看每次查询与带回的记忆原文。
+- **气泡下修正确认卡片（原版对照 + 可编辑修改版 + 打勾才落库）**：
+  - 模型只能引用本轮真实召回的短编号（`R1..`，由 `chatRequestPayload.ts` 在开启修正开关时从本轮回执构建）或当轮 `SEARCH_MEMORY` 查到的短编号（`M1..`），经 `[[REVISE_MEMORY: 编号 | 完整新正文 | 简短理由]]` 提出建议，编造编号或无实质变化会被前端拦截；
+  - 卡片挂在本轮最后一条助手气泡的 `metadata.memoryRevisionProposals` 上，在气泡下方展示 **「原版记忆」** 与 **「模型修改版」**（带房间、日期、节点类型与修改理由），支持直接点击「编辑」修改模型稿或恢复模型版，二选一选择「保留原版」或「采用修改版」并点击 **✓ 确认** 后才正式执行；
+  - 点「确认修改」前会复核目标记忆是否仍存在及期间是否被手动改动（若冲突则先亮出记忆库最新版本让用户决定是否覆盖），写入统一走 `updateStoredMemoryNode`（同步重算向量、远端 Supabase 与神经链接关联；Embedding 未配或失败时不覆盖原记忆并保留草稿）；
+  - 未打勾前删除该轮回复或重新生成时，卡片随消息一起消失且记忆宫殿零改动；确认后的状态持久化在消息 `metadata` 中，已处理卡片自动折叠为可展开回看的对照条；
+  - 查阅轨迹与修正卡片本身均不拼入后续聊天历史上下文（省 token 且不污染对话），确认落库后的新版记忆在后续正常召回或再次查阅时自动生效。
+
+### 数据结构与备份 / 分享兼容
+- **字段位置**：角色配置存 `CharacterProfile.memoryPalaceAgentSearchEnabled` / `memoryPalaceAgentSearchMaxCalls` / `memoryPalaceAgentReviseEnabled`；气泡轨迹与卡片存 `Message.metadata.memorySearchTrace` / `memoryRevisionProposals`（纯文本 JSON，无新增数据库表与 `localStorage` 键）。
+- **备份与分享**：随个人整机与纯文字备份自动保留；角色卡分享时在 `utils/characterCard.ts`（`CARD_STRIPPED_FIELDS`）与 `tools/card-inspector.html`（`LANGUAGE`）同步剥离。
+- **范围边界**：仅本机主私聊生效（云端主动消息 2.0 / 云端即时对话 / 群聊 / 见面不注入）；流式预览已在 `utils/streamPreview.ts` 的 `BLOCK_RULES` 屏蔽跨行 `[[REVISE_MEMORY` 防止半截标签闪屏。
+
+### 关键文件与定位关键词
+- **关键词**：`memoryPalaceAgentSearchEnabled`、`memoryPalaceAgentSearchMaxCalls`、`memoryPalaceAgentReviseEnabled`、`memorySearchTrace`、`memoryRevisionProposals`、`MemoryPalaceSearchModal`、`MemoryRevisionCard`、`runMemoryPalaceAgentSearch`、`SEARCH_MEMORY`、`REVISE_MEMORY`
+- **新建文件（上游零冲突）**：`utils/memoryPalace/memoryAgentTools.ts`、`utils/memoryPalace/memoryAgentTools.test.ts`、`components/chat/MemoryPalaceSearchModal.tsx`、`components/chat/MemoryRevisionCard.tsx`
+- **既有上游接线点**：`types.ts`、`apps/Character.tsx`、`apps/Chat.tsx`、`hooks/useChatAI.ts`、`components/chat/MessageItem.tsx`（含 `React.memo` 比对）、`components/chat/ChatMessageRows.tsx`、`utils/chatPrompts.ts`、`utils/chatRequestPayload.ts`、`utils/applyAssistantPostProcessing.ts`、`utils/sanitize.ts`、`utils/streamPreview.ts`、`utils/characterCard.ts`、`tools/card-inspector.html`、`utils/sullyHelpSettings.ts`
+
+### 验证方法
+```bash
+pnpm vitest run utils/memoryPalace/memoryAgentTools.test.ts utils/applyAssistantPostProcessing.toolRounds.test.ts utils/applyAssistantPostProcessing.test.ts utils/chatRequestPayload.test.ts utils/sanitize.test.ts utils/streamPreview.test.ts utils/characterCard.test.ts
+```

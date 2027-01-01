@@ -38,7 +38,8 @@
 
 ## 📍 当前状态与关键目录
 
-- **定制全貌**：共 **22 组现存自定义功能**（详单见 [UPSTREAM.md](./UPSTREAM.md#二自定义改动权威定位表2026-12-28-源码校准)）；最近一次上游同步至 `1b4c2504f`（2027-01-01，随 `24610181b` 合入 `master` 并已真机验收）。
+- **定制全貌**：共 **23 组现存自定义功能**（详单见 [UPSTREAM.md](./UPSTREAM.md#二自定义改动权威定位表2026-12-28-源码校准)）；最近一次上游同步至 `1b4c2504f`（2027-01-01，随 `24610181b` 合入 `master` 并已真机验收）。
+- **[私聊自主查阅记忆宫殿与气泡下修正确认卡片](./modules/memory-palace-enhancements.md#三私聊自主查阅记忆宫殿与气泡下修正确认卡片)**：2027-01-01 随 `7e65cac5f` 真机验收合入 `master`；按角色在神经链接「记忆设置」提供双开关（默认关闭，需开启记忆宫殿），支持语义+关键词双轨降级查阅与上限拦截、气泡下原版/修改版对照与手动编辑、打勾确认后安全写回并重算向量。
 - **[私聊输入框小字与预判](./modules/chat-enhancements.md#九私聊输入框小字与预判角色留小字--预判下一句--白框占位覆盖)**：2027-01-01 随 `fb2a495f9` 合入 `master` 并完成真机验收；按角色 4 档开关（关闭 / 角色留小字 / 预判下一句 / 两者都要），支持「预判一键填入」与渲染期白框占位文字自动让位。
 - **[私人藏书室](./modules/memory-palace-enhancements.md#二私人藏书室)**：2026-12-30 随 `165595cf` 合入 `master` 并完成流畅度与界面精修（`978691f7`，已真机验收合入 `master`），原版记忆宫殿入口保留。
 - **[决策模型按服务器筛选 MCP 工具](./modules/music-and-diagnostics.md#四决策模型按服务器筛选-mcp-工具按需发送)**：2026-12-30 随 `ca924d10` 真机验收合入 `master`；在决策模型设置新增「MCP 工具按需发送」开关（默认开），覆盖私聊、群聊与协同工作，按服务器预筛、失败/超时回退全量，云端即时对话暂不动。
@@ -69,7 +70,7 @@
 | [ENVIRONMENT.md](./ENVIRONMENT.md) | Windows PowerShell / Git Bash / 历史 Termux 差异、构建与 OOM、三方对照、Vercel 流程 |
 | [modules/rp-prompts-and-date.md](./modules/rp-prompts-and-date.md) | 角色扮演规范 7 开关与 6 项一键开关；见面模式「无」文风与陪伴空间开关 |
 | [modules/chat-enhancements.md](./modules/chat-enhancements.md) | 按 `##` 分节读取：`#一` 外部 API 三样式翻译、`#二` 行内彩色字、`#三` 顶栏聊天搜索快捷入口与发送方筛选、`#四` 颜文字专区、`#五` 触感空间、`#六` 小红书卡片读图、`#七` 聊天与协同 SVG 矢量图渲染 + HTML 双套提示词、`#八` 角色主动翻找历史原文（私聊+见面+共读、次数上限、气泡查看）、`#九` 私聊输入框小字与预判（角色留小字、预判下一句、白框占位覆盖） |
-| [modules/memory-palace-enhancements.md](./modules/memory-palace-enhancements.md) | 按节读取：一、底色认知（房间门牌）4 块分模块发送开关及全入口/SAR/3D 小屋约束；二、[私人藏书室](./modules/memory-palace-enhancements.md#二私人藏书室)（切换与返回、书页编辑、照片保存、流畅度优化与外观定版） |
+| [modules/memory-palace-enhancements.md](./modules/memory-palace-enhancements.md) | 按节读取：一、底色认知（房间门牌）4 块分模块发送开关及全入口/SAR/3D 小屋约束；二、[私人藏书室](./modules/memory-palace-enhancements.md#二私人藏书室)（切换与返回、书页编辑、照片保存、流畅度优化与外观定版）；三、[私聊自主查阅记忆宫殿与气泡下修正确认卡片](./modules/memory-palace-enhancements.md#三私聊自主查阅记忆宫殿与气泡下修正确认卡片)（双轨降级查阅、原版/修改版对照编辑、打勾写回与并发保护） |
 | [modules/image-generation.md](./modules/image-generation.md) | AI 生图（OpenAI 兼容 + NovelAI 原生、代理防 SSRF、预设词边界、5 天清理） |
 | [modules/reading-room.md](./modules/reading-room.md) | 共读室当前全貌（独立库/备份、上下文与心象、多条记忆与增量游标、私聊纪念卡、午夜墨蓝×象牙素纸古典书卷外观偏好） |
 | [modules/floating-pet-android.md](./modules/floating-pet-android.md) | 悬浮桌宠快捷聊天（网页接线、趴底/自主溜达/抓点摇摆）、安卓独立外壳「糯米机」与安卓现实桥第一档（电量网络感知 + 手电筒/音量/闹钟倒计时） |
