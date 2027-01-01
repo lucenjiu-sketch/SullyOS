@@ -76,6 +76,7 @@ export const CARD_STRIPPED_FIELDS = [
   'rpAntiFillerEnabled',
   'rpOnlineStateEnabled',
   'rpWorldUsageEnabled',
+  'chatInputHintMode',
   'htmlModePromptStyle',
   'svgModeEnabled',
   'svgModeCustomPrompt',

@@ -19,6 +19,7 @@ import { DEFAULT_SUBTITLE_SETTINGS, isSelfTranslationStyle, isSubtitleTranslatio
 import SubtitleSettingsDialog from './SubtitleSettingsDialog';
 import SecretNote from './SecretNote';
 import { DEFAULT_RP_PROMPT_TOGGLES, RP_BATCH_TOGGLE_KEYS, type RpPromptToggles } from '../../utils/rpPromptToggles';
+import { CHAT_INPUT_HINT_MODE_OPTIONS, type ChatInputHintMode } from '../../utils/chatInputHint';
 import WaterlineCalibrationModal from './WaterlineCalibrationModal';
 import type { ChatInputPreferences } from '../../utils/chatInputPreferences';
 import { isTranslationLangPreset, normalizeTranslationLangLabel, TRANSLATION_LANG_MAX_LENGTH, TRANSLATION_LANG_PRESETS } from '../../utils/translationLang';
@@ -146,6 +147,9 @@ interface ChatModalsProps {
     rpToggles?: RpPromptToggles;
     onToggleRpPrompt?: (key: keyof RpPromptToggles) => void;
     onToggleRpPromptBatch?: () => void;
+    // 私聊输入框小字与预判（角色级开关，默认关闭；见 utils/chatInputHint.ts）
+    inputHintMode?: ChatInputHintMode;
+    onSetInputHintMode?: (mode: ChatInputHintMode) => void;
     // Voice TTS
     chatVoiceEnabled?: boolean;
     // AI Image Generation (per-character toggle)
@@ -317,6 +321,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     htmlModeEnabled, onToggleHtmlMode, htmlModePromptStyle = 'standard', onSetHtmlModePromptStyle, htmlModeCustomPrompt, setHtmlModeCustomPrompt,
     svgModeEnabled, onToggleSvgMode, svgModeCustomPrompt, setSvgModeCustomPrompt,
     rpToggles = DEFAULT_RP_PROMPT_TOGGLES, onToggleRpPrompt, onToggleRpPromptBatch,
+    inputHintMode = 'off', onSetInputHintMode,
     chatVoiceEnabled, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
     imageGenEnabled, onToggleImageGen, imageGenGlobalEnabled,
     onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited, onTranslateTurn, turnTranslating,
@@ -446,6 +451,35 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                     <ChatSettingsSection title="输入与发送" summary="表情联想、回车与自动回复">
                         <ChatInputSettings value={settingsInputPreferences} onChange={setSettingsInputPreferences} />
                     </ChatSettingsSection>
+                    {onSetInputHintMode && (
+                        <ChatSettingsSection
+                            title="输入框小字与预判"
+                            summary={`仅当前角色 · ${(CHAT_INPUT_HINT_MODE_OPTIONS.find(o => o.value === inputHintMode) || CHAT_INPUT_HINT_MODE_OPTIONS[0]).shortLabel}`}
+                        >
+                            <p className="text-xs text-slate-500 leading-relaxed sully-chat-dialog-note">
+                                仅对当前角色生效。开启后，角色回复会在空白输入框显示一行灰字；你回复下一条消息或重新生成后自动清掉。
+                            </p>
+                            <div className="grid grid-cols-2 gap-2 pt-1">
+                                {CHAT_INPUT_HINT_MODE_OPTIONS.map(option => {
+                                    const active = inputHintMode === option.value;
+                                    return (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            aria-pressed={active}
+                                            onClick={() => onSetInputHintMode(option.value)}
+                                            className={`rounded-xl border px-3 py-2.5 text-left transition-all ${active ? 'border-primary bg-primary/10 text-primary shadow-sm' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'} sully-chat-dialog-item`}
+                                        >
+                                            <div className="text-xs font-bold leading-snug sully-chat-dialog-item-title">{option.label}</div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <p className="text-xs text-slate-500 leading-relaxed rounded-xl bg-slate-50 px-3 py-2 sully-chat-dialog-callout">
+                                {(CHAT_INPUT_HINT_MODE_OPTIONS.find(o => o.value === inputHintMode) || CHAT_INPUT_HINT_MODE_OPTIONS[0]).desc}
+                            </p>
+                        </ChatSettingsSection>
+                    )}
                     <ChatSettingsSection title="消息显示" summary="系统日志显示设置">
                         <div className="pt-2 border-t border-slate-100">
                             <SettingSwitchRow label="隐藏系统日志" checked={settingsHideSysLogs} onToggle={() => setSettingsHideSysLogs(!settingsHideSysLogs)} />

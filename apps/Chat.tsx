@@ -154,6 +154,15 @@ import type { StoredMessageVoice, TtsAudioSource } from '../utils/messageVoiceSt
 import { streamElevenLabsSpeech, type StreamedVoice } from '../utils/elevenLabsStream';
 import { voiceLanguageAnalyticsValue, voiceLanguagePromptLabel } from '../utils/voiceLanguage';
 import { buildRpBatchTogglePatch, resolveRpPromptToggles, RP_TOGGLE_FIELD_BY_KEY } from '../utils/rpPromptToggles';
+import {
+    clearChatInputHint,
+    isHintKindAllowedForMode,
+    loadChatInputHint,
+    resolveChatInputHintMode,
+    subscribeChatInputHint,
+    type ChatInputHintEntry,
+    type ChatInputHintMode,
+} from '../utils/chatInputHint';
 import { fetchBlobForShare, shareOrDownloadBlob } from '../utils/shareExport';
 import { CollaborationStore } from '../features/collaboration/store';
 import { resolveTtsProvider } from '../utils/ttsProvider';
@@ -365,6 +374,16 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [settingsHideSysLogs, setSettingsHideSysLogs] = useState(false);
     const [inputPreferences, setInputPreferences] = useState(loadChatInputPreferences);
     const [settingsInputPreferences, setSettingsInputPreferences] = useState(loadChatInputPreferences);
+    const [activeInputHint, setActiveInputHint] = useState<ChatInputHintEntry | null>(() => loadChatInputHint(activeCharacterId));
+    useEffect(() => {
+        const sync = () => {
+            const mode = resolveChatInputHintMode(char);
+            const entry = loadChatInputHint(activeCharacterId);
+            setActiveInputHint(entry && isHintKindAllowedForMode(entry.kind, mode) ? entry : null);
+        };
+        sync();
+        return subscribeChatInputHint(sync);
+    }, [activeCharacterId, char?.chatInputHintMode]);
     const [linkCardQuestion, setLinkCardQuestion] = useState<'linkCards' | 'xhsCards' | null>(null);
     const linkCardAnswer = useRef<((convert: boolean) => void) | null>(null);
     useEffect(() => () => { linkCardAnswer.current?.(false); linkCardAnswer.current = null; }, []);
@@ -1902,6 +1921,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             if (fromInput) sendInputLockRef.current = false;
         }
 
+        clearChatInputHint(char.id);
+
         if (type === 'image') {
             // 相册是消息的附带记录：保留来源消息引用供收藏/去重使用，但相册写入失败
             // 不能阻断已经落库的聊天消息。
@@ -2174,6 +2195,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         trackEvent('重新生成回复');
 
         // 重 roll：不注入上一轮残留的情绪 buff 与意识流（innerState），两边独立重新生成。
+        clearChatInputHint(char.id);
         triggerAI(newHistory, {
             skipEmotionInjection: true,
             rerollPrompt: buildChatRerollPrompt(lastTurn),
@@ -4587,6 +4609,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     sendButtonStyle={osTheme.chatSendButtonStyle}
                     chromeStyle={osTheme.chatChromeStyle}
                     acnh={acnh}
+                    inputHint={homePhone ? null : activeInputHint}
                 />
             </div>
             </div>
@@ -4855,6 +4878,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 }}
                 onToggleRpPromptBatch={() => {
                     updateCharacter(char.id, buildRpBatchTogglePatch(resolveRpPromptToggles(char)));
+                }}
+                inputHintMode={resolveChatInputHintMode(char)}
+                onSetInputHintMode={(mode: ChatInputHintMode) => {
+                    updateCharacter(char.id, { chatInputHintMode: mode });
+                    const existing = loadChatInputHint(char.id);
+                    if (existing && !isHintKindAllowedForMode(existing.kind, mode)) {
+                        clearChatInputHint(char.id);
+                    }
                 }}
                 chatVoiceEnabled={!!char.chatVoiceEnabled}
                 imageGenEnabled={!!char.imageGenEnabled}

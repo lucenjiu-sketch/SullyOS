@@ -17,6 +17,13 @@ import { dialogueMaxTokens } from './characterApi';
 import { extractGeneratedImageSegments, hasGeneratedImageTag } from './imageGen';
 import { getActiveImageGenConfig, getActivePromptStyle } from './imageGenTypes';
 import { executeDeviceAction, extractDeviceActions, hasDeviceActionTag } from './androidRealityBridge';
+import {
+    clearChatInputHint,
+    extractChatInputHint,
+    resolveChatInputHintMode,
+    saveChatInputHint,
+    type ChatInputHintEntry,
+} from './chatInputHint';
 /**
  * applyAssistantPostProcessing — 抽自 hooks/useChatAI.ts 的 sendMessage 后处理管线
  *
@@ -930,9 +937,16 @@ export async function applyAssistantPostProcessing(
         (directives || []).flatMap(d=>d.type==='home_visit_reply'?[d.action]:[])));
     rawAiContent = await replyStep(() => consumeFriendFeedMainReply(char.id, rawAiContent,
         (directives || []).flatMap(d => d.type === 'friend_feed_reply' ? [d.action] : [])));
+    const inputHintMode = resolveChatInputHintMode(char);
+    let latestInputHint: ChatInputHintEntry | null = null;
+    const consumeInputHint = (text: string): string => {
+        const extracted = extractChatInputHint(text, inputHintMode);
+        if (extracted.hint) latestInputHint = extracted.hint;
+        return extracted.cleanedText;
+    };
     let aiContent = rawAiContent;
     aiContent = detachShortcuts(normalizeAiContent(aiContent));
-    aiContent = stripDisabledSourceTextSearch(stripDisabledMonthlyRecall(aiContent, char), char);
+    aiContent = consumeInputHint(stripDisabledSourceTextSearch(stripDisabledMonthlyRecall(aiContent, char), char));
     // 先于 lead-in / 二轮渲染消费：否则控制标签会作为普通气泡短暂闪给用户看。
     aiContent = await replyStep(async () => consumeScheduleChanges(aiContent, utteranceAt));
     // 在任何 lead-in/二轮渲染之前先剥掉仿卡片文本，防止它被 chunkText 拆成灰色普通气泡。
@@ -2251,7 +2265,7 @@ export async function applyAssistantPostProcessing(
         const roundContent = roundData.choices?.[0]?.message?.content || '';
         aiContent = detachShortcuts(normalizeAiContent(await replyStep(async () => consumeHomeVisitReply(char.id, await consumeFriendFeedMainReply(char.id, detachContracts(roundContent))))));
         // 首轮在 Step 1 剥过的，后面几轮同样要剥；历史里的占位符偶尔会被模型照抄进正文。
-        aiContent = stripDisabledSourceTextSearch(stripDisabledMonthlyRecall(aiContent, char), char).split(TOOL_ROUND_PLACEHOLDER).join('').trim();
+        aiContent = consumeInputHint(stripDisabledSourceTextSearch(stripDisabledMonthlyRecall(aiContent, char), char)).split(TOOL_ROUND_PLACEHOLDER).join('').trim();
         if (diaryCarry) {
             aiContent = `${diaryCarry}\n${aiContent}`;
             diaryCarry = '';
@@ -2292,5 +2306,14 @@ export async function applyAssistantPostProcessing(
         await replyStep(async () => DB.updateMessageMetadata(truncatedId, previous => ({ ...(previous || {}), outputLimitTruncated: true }))
             .catch(error => console.warn('[Chat] 「被截断」标记写入失败', { messageId: truncatedId, error })));
         setMessages(await replyStep(readRefreshTail));
+    }
+
+    // 私聊实时回复结束后更新输入框小字/预判；本轮未产出则清掉旧残留。
+    if (!skipSecondPassLLM) {
+        if (latestInputHint) {
+            saveChatInputHint(char.id, latestInputHint);
+        } else {
+            clearChatInputHint(char.id);
+        }
     }
 }

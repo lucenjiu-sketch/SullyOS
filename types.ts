@@ -3627,6 +3627,8 @@ export interface CharacterProfile {
   // 实时信息使用指引：实时世界感知块末尾的「### 【如何使用这些信息】」3 条话术。
   // 关掉后时间/节日/天气/热点数据仍照常注入，只去掉这 3 条教学提示。
   rpWorldUsageEnabled?: boolean;
+  // 私聊输入框小字与预判（角色级开关，默认关闭）：关闭 / 角色留小字 / 预判下一句 / 两者都要
+  chatInputHintMode?: 'off' | 'note' | 'predict' | 'both';
 
   // Chat & Date voice TTS settings
   chatVoiceEnabled?: boolean;

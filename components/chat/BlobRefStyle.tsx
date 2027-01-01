@@ -3,6 +3,7 @@ import {acquireChatCssImage} from './chatMedia';
 import {applyCssImageUrls, resolveCssImageUrls} from '../../utils/cssImageAssets';
 import {resolveAcidOrbitCss} from '../../utils/acidOrbitCompatibility';
 import {resolveChatInputCss} from '../../utils/chatInputCssCompatibility';
+import {resolveChatInputHintCss} from '../../utils/chatInputHintCss';
 
 // A global and a character stylesheet can both use the same design grid.
 // Resize the viewport as usual, but don't shrink the header, bubbles, shadows
@@ -41,7 +42,7 @@ function watchHaloStage(stage: HTMLElement) {
 /** Keep saved CSS and font rules stable while local images finish loading. */
 export default React.memo(function BlobRefStyle({css, hasInlineVoice = false}: {css: string; hasInlineVoice?: boolean}) {
     const styleRef = useRef<HTMLStyleElement>(null);
-    const displayCss = useMemo(() => resolveChatInputCss(resolveAcidOrbitCss(css), hasInlineVoice), [css, hasInlineVoice]);
+    const displayCss = useMemo(() => resolveChatInputHintCss(resolveChatInputCss(resolveAcidOrbitCss(css), hasInlineVoice)), [css, hasInlineVoice]);
     const usesHaloHeight = useMemo(() => displayCss.includes('var(--sully-halo-height,'), [displayCss]);
     useEffect(() => {
         const stage = styleRef.current?.parentElement;

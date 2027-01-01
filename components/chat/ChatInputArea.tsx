@@ -32,6 +32,7 @@ import { isSoftKeyboardOpen } from '../../utils/iosStandalone';
 import { onOutsideGesture } from '../../utils/outsideGesture';
 import { useAiReplyLabel } from '../../hooks/useAiReplyLabel';
 import { hasAndroidPetShell } from '../../utils/androidRealityBridge';
+import type { ChatInputHintEntry } from '../../utils/chatInputHint';
 
 const EMOJI_PAGE_SIZE = 40;
 const ACTION_PAGE_SIZE = 8;
@@ -115,6 +116,8 @@ interface ChatInputAreaProps {
     chromeStyle?: 'soft' | 'flat' | 'floating' | 'pixel';
     /** 动森彩蛋模式：输入栏换成木质草绿圆角。 */
     acnh?: boolean;
+    /** 私聊输入框临时小字（note）或预判下一句（predict）。 */
+    inputHint?: ChatInputHintEntry | null;
 }
 
 const ChatInputArea: React.FC<ChatInputAreaProps> = ({
@@ -142,6 +145,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     sendButtonStyle = 'circle',
     chromeStyle = 'soft',
     acnh = false,
+    inputHint = null,
 }) => {
     const input = useChatDraftText(draftSource);
     const chatImageInputRef = useRef<HTMLInputElement>(null);
@@ -172,6 +176,19 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     const canEndEditing = canSwitchToGenerate || autoReplyEnabled;
     const isGenerateButton = canSwitchToGenerate && !isInputFocused && !pendingTouchStrokes;
     const primaryButtonDisabled = isGenerateButton ? false : (!input.trim() && !pendingTouchStrokes);
+    const hasActiveInputHint = Boolean(inputHint?.text && !input && !selectionMode);
+    const isPredictInputHint = hasActiveInputHint && inputHint?.kind === 'predict';
+    const handleApplyPredictHint = () => {
+        if (!inputHint?.text) return;
+        const text = inputHint.text;
+        setInput(text);
+        requestAnimationFrame(() => {
+            const el = textareaRef.current;
+            if (!el) return;
+            el.focus({ preventScroll: true });
+            try { el.setSelectionRange(text.length, text.length); } catch { /* 部分 WebView 聚焦前不支持改选区，忽略 */ }
+        });
+    };
 
     useEffect(() => {
         if (showPanel === 'none' || cameraOpen || exportEmojis) return;
@@ -872,10 +889,14 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                     <button ref={actionsButtonRef} aria-label="聊天功能" aria-expanded={showPanel === 'actions'} onClick={() => togglePanel('actions')} className={`sully-chat-actions-button ${actionButtonClass}`}>
                         <Plus className="w-6 h-6" weight="bold" />
                     </button>
-                    <div className={`sully-chat-input-wrap flex-1 min-w-0 flex items-center px-1 transition-all ${useIOSStandaloneInputFix ? 'overflow-visible' : 'overflow-hidden'} ${inputWrapClass} ${isPixelStyle ? 'focus-within:bg-[#fff7ed]' : isDiscordStyle ? 'focus-within:bg-slate-800 focus-within:border-white/20' : 'border border-transparent focus-within:bg-white focus-within:border-primary/30'}`}>
+                    <div
+                        data-sully-input-hint={hasActiveInputHint ? inputHint!.kind : undefined}
+                        className={`sully-chat-input-wrap flex-1 min-w-0 flex items-center px-1 transition-all ${useIOSStandaloneInputFix ? 'overflow-visible' : 'overflow-hidden'} ${inputWrapClass} ${isPixelStyle ? 'focus-within:bg-[#fff7ed]' : isDiscordStyle ? 'focus-within:bg-slate-800 focus-within:border-white/20' : 'border border-transparent focus-within:bg-white focus-within:border-primary/30'}`}
+                    >
                         <textarea
                             ref={textareaRef}
                             {...disableCredentialAutofill}
+                            data-sully-input-hint={hasActiveInputHint ? inputHint!.kind : undefined}
                             rows={1}
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
@@ -890,9 +911,23 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                             autoCapitalize="sentences"
                             className={`sully-chat-textarea flex-1 min-w-0 bg-transparent px-4 py-3 ${useIOSStandaloneInputFix ? 'text-[16px]' : 'text-[15px]'} resize-none max-h-24 no-scrollbar ${isDiscordStyle ? 'text-white placeholder:text-slate-500' : isPixelStyle ? 'text-[#6a4c35] placeholder:text-[#9b8677]' : 'placeholder:text-slate-400'}`}
                             // iOS 包输入框用 16px 字号，占位文字只放 AI 标识这一句，窄屏也能单行放下。
-                            placeholder={IS_IOS_PACKAGE ? aiReplyLabel : '发消息'}
+                            placeholder={hasActiveInputHint ? inputHint!.text : (IS_IOS_PACKAGE ? aiReplyLabel : '发消息')}
                             style={{ height: 'auto' }}
                         />
+                        {isPredictInputHint && (
+                            <button
+                                type="button"
+                                data-sully-input-hint-fill="true"
+                                aria-label="填入预判内容"
+                                title={`填入「${inputHint!.text}」`}
+                                onMouseDown={e => e.preventDefault()}
+                                onClick={handleApplyPredictHint}
+                                className={`shrink-0 mr-1 inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold leading-none transition-transform active:scale-95 ${isDiscordStyle ? 'bg-sky-500/20 text-sky-200 border border-sky-400/30 hover:bg-sky-500/30' : isPixelStyle ? 'bg-[#f6ead7] text-[#8f674a] border border-[#8f674a]/30 hover:bg-[#efe0c8]' : 'bg-primary/10 text-primary border border-primary/25 hover:bg-primary/15'}`}
+                            >
+                                <Sparkle size={12} weight="fill" aria-hidden />
+                                <span>填入</span>
+                            </button>
+                        )}
                         {!compactHome && onToggleVoice && !voiceInMenuOnly && <button type="button" aria-label="语音输入" aria-haspopup="dialog" aria-expanded={showPanel === 'voice'} onClick={onToggleVoice}
                             className={`sully-chat-voice-button shrink-0 grid place-items-center w-9 h-9 rounded-full ${showPanel === 'voice' ? 'text-primary' : isPixelStyle ? 'text-[#8f674a]' : 'text-slate-400 hover:text-primary'}`}>
                             {/* regular 麦克风的轮廓高 232、中心在 (128,132)，按笑脸的 208/256 等高居中。 */}
