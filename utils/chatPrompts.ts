@@ -2,6 +2,13 @@ import { CHAT_BUBBLE_FORMAT_RULES } from './chatOutputStylePrompt';
 import { resolveCharacterUser } from './userPersona';
 import { isMonthlyRecallEnabled } from './monthlyRecall';
 import { buildSourceTextSearchPromptInstruction, isSourceTextSearchEnabled, resolveSourceTextSearchMaxCalls } from './sourceTextSearch';
+import {
+    buildMemoryPalaceRevisePromptInstruction,
+    buildMemoryPalaceSearchPromptInstruction,
+    isMemoryPalaceAgentReviseEnabled,
+    isMemoryPalaceAgentSearchEnabled,
+    resolveMemoryPalaceAgentSearchMaxCalls,
+} from './memoryPalace/memoryAgentTools';
 import { stripDateVoiceTranslations } from './dateVoiceText';
 import {weatherForCharacter} from './characterWeather';
 import {secretNoteContext} from './secretNote';
@@ -311,6 +318,8 @@ export interface PromptBuildOptions {
      * scheduleMessageTagEnabled 处的说明。
      */
     timelyByWorker?: boolean;
+    /** 本轮召回记忆的可引用编号清单（仅在开启「允许提议修正记忆」的本机私聊中注入）。 */
+    memoryPalaceRecalledRefBlock?: string;
 }
 
 /** 角色接入了彼方，且彼方没被停用。 */
@@ -482,6 +491,12 @@ export const ChatPrompts = {
             && !timelyByWorker
             && (!promptOptions?.scene || promptOptions.scene === 'chat.private');
         const sourceTextSearchMaxCalls = resolveSourceTextSearchMaxCalls(char);
+        const isLocalPrivateChat = !forFirePack
+            && !timelyByWorker
+            && (!promptOptions?.scene || promptOptions.scene === 'chat.private');
+        const memoryPalaceAgentSearchEnabled = isLocalPrivateChat && isMemoryPalaceAgentSearchEnabled(char);
+        const memoryPalaceAgentSearchMaxCalls = resolveMemoryPalaceAgentSearchMaxCalls(char);
+        const memoryPalaceAgentReviseEnabled = isLocalPrivateChat && isMemoryPalaceAgentReviseEnabled(char);
         // ── 分段计时（定位瓶颈用）──
         const perfT0 = performance.now();
         const timings: Record<string, number> = {};
@@ -552,6 +567,9 @@ export const ChatPrompts = {
                 userName: userProfile.name, includeUserClock: promptOptions?.includeUserClock === true,
             },
         }));
+        if (promptOptions?.memoryPalaceRecalledRefBlock) {
+            volatileState += promptOptions.memoryPalaceRecalledRefBlock;
+        }
 
         // ── 并发发起所有独立的异步取数（网络 + IndexedDB），下面按原顺序拼接 ──
         // 原来是 7 段串行 await，总耗时 = 各段之和；现在取 max。
@@ -914,7 +932,7 @@ ${rpToggles.style ? `   - 拒绝万能空话：不要套用“我会一直在”
    - 转账: 必须使用且只使用 \`[[ACTION:TRANSFER|to=user|amount=100]]\`（to 固定写 user，金额只写数字）；不要写成 \`[系统: 你向某人转账 100]\` 等系统日志文本。
    - **处理用户转账**: 当历史里出现 \`[[记录:TRANSFER|to=char|...|status=待处理]]\`（用户转给你、还没处理）时，你可以决定收下或退回。收下: \`[[ACTION:TRANSFER_ACCEPT]]\`；退回: \`[[ACTION:TRANSFER_RETURN]]\`。请结合人设和情境自然选择（比如害羞地退回、开心地收下），并配上一句话。
    - **【重要】\`[[记录:...]]\` 是系统日志**: 历史里以 \`[[记录:\` 开头的标签是已经发生的事实（谁转给谁、什么状态），只供你了解，**严禁**在回复里照抄输出。你要做动作时只能用 \`[[ACTION:...]]\`。
-${monthlyRecallEnabled && char.hideMonthlyRecallPrompt === false ? "   - 调取记忆: `[[RECALL: YYYY-MM]]`，请注意，当用户提及具体某个月份时，或者当你想仔细想某个月份的事情时，欢迎你随时使该动作\n" : ''}${sourceTextSearchEnabled ? buildSourceTextSearchPromptInstruction(sourceTextSearchMaxCalls) : ''}${(!promptOptions?.scene || promptOptions.scene === 'chat.private') ? '   - 双方明确想立约时才用一次：`[[ACTION:CONTRACT | 目标/打卡/胶囊/日程 | 标题 | YYYY-MM-DD/7次/YYYY-MM-DD HH:mm | 可选正文]]`。日程用你的当地时间，待对方确认。胶囊正文只写在标签内。\n' : ''}${inputHintPrompt}   - **添加纪念日**: 如果你觉得今天是个值得纪念的日子（或者你们约定了某天），你可以**主动**将它添加到用户的日历中。单独起一行输出: \`[[ACTION:ADD_EVENT | 标题(Title) | YYYY-MM-DD]]\`。如果双方谈到明确的未来时刻，可提出固定约定，按你当地的钟输出 \`[[ACTION:ADD_EVENT | 活动 | YYYY-MM-DD HH:mm]]\`。这是一项待确认提议，用户确认后才排入你的日程。没有明确时刻时仅记日期，不猜时间。
+${monthlyRecallEnabled && char.hideMonthlyRecallPrompt === false ? "   - 调取记忆: `[[RECALL: YYYY-MM]]`，请注意，当用户提及具体某个月份时，或者当你想仔细想某个月份的事情时，欢迎你随时使该动作\n" : ''}${sourceTextSearchEnabled ? buildSourceTextSearchPromptInstruction(sourceTextSearchMaxCalls) : ''}${memoryPalaceAgentSearchEnabled ? buildMemoryPalaceSearchPromptInstruction(memoryPalaceAgentSearchMaxCalls) : ''}${memoryPalaceAgentReviseEnabled ? buildMemoryPalaceRevisePromptInstruction(memoryPalaceAgentSearchEnabled) : ''}${(!promptOptions?.scene || promptOptions.scene === 'chat.private') ? '   - 双方明确想立约时才用一次：`[[ACTION:CONTRACT | 目标/打卡/胶囊/日程 | 标题 | YYYY-MM-DD/7次/YYYY-MM-DD HH:mm | 可选正文]]`。日程用你的当地时间，待对方确认。胶囊正文只写在标签内。\n' : ''}${inputHintPrompt}   - **添加纪念日**: 如果你觉得今天是个值得纪念的日子（或者你们约定了某天），你可以**主动**将它添加到用户的日历中。单独起一行输出: \`[[ACTION:ADD_EVENT | 标题(Title) | YYYY-MM-DD]]\`。如果双方谈到明确的未来时刻，可提出固定约定，按你当地的钟输出 \`[[ACTION:ADD_EVENT | 活动 | YYYY-MM-DD HH:mm]]\`。这是一项待确认提议，用户确认后才排入你的日程。没有明确时刻时仅记日期，不猜时间。
 ${scheduleMessageTagEnabled ? `   - **定时发送消息**: 如果你想在未来某个时间主动发消息（比如晚安、早安或提醒），请单独起一行输出: \`[schedule_message | YYYY-MM-DD HH:MM:SS | fixed | 消息内容]\`，分行可以多输出很多该类消息。` : ''}
 ${notionEnabled ? `   - **翻阅日记(Notion)**: 你的记忆本身是完整可靠的，回忆过去优先靠记忆${recallReference}，**不需要**靠翻日记来"想起"事情。只有当你**自己**特别想重温那天日记里写下的心情、措辞或私密小细节时，才翻阅: \`[[READ_DIARY: 日期]]\`。支持格式: \`昨天\`、\`前天\`、\`3天前\`、\`1月15日\`、\`2024-01-15\`。` : ''}${feishuEnabled ? `
    - **翻阅日记(飞书)**: 同上——回忆优先靠记忆${recallReference}，只有你自己想重温那天日记的内容时才用: \`[[FS_READ_DIARY: 日期]]\`。支持格式同上。` : ''}${notionNotesEnabled ? `

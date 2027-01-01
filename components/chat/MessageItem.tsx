@@ -43,6 +43,15 @@ import { trackEvent } from '../../utils/analytics';
 import { resolveBubbleCornerRadii, shouldHideBubbleTail } from '../../utils/bubbleAppearance';
 import { formatChatTimeDivider, formatChatTimestamp } from '../../utils/chatMessageGrouping';
 import { isReducedBlurActive } from '../../utils/blurPolicy';
+import {
+    formatMemorySearchPillSummary,
+    type MemoryPalaceSearchTraceEntry,
+    type MemoryRevisionProposal,
+} from '../../utils/memoryPalace/memoryAgentTools';
+import MemoryRevisionCard, {
+    type MemoryRevisionConfirmOutcome,
+    type MemoryRevisionConfirmPayload,
+} from './MemoryRevisionCard';
 import { isImageValue } from '../../utils/blobRef';
 import { ChatTokenImg, useChatMediaUrl } from './chatMedia';
 import { buildReplySnapshotContent } from '../../utils/applyAssistantPostProcessing';
@@ -1274,6 +1283,12 @@ interface MessageItemProps {
     /** 角色本机翻找历史原文的轨迹，挂在该轮最后一条助手气泡下方，点击可展开查看。 */
     sourceSearchTrace?: SourceTextSearchTraceEntry[];
     onOpenSourceSearchTrace?: (trace: SourceTextSearchTraceEntry[]) => void;
+    /** 角色本机自主查阅记忆宫殿的轨迹，挂在该轮最后一条助手气泡下方，点击可展开查看。 */
+    memorySearchTrace?: MemoryPalaceSearchTraceEntry[];
+    onOpenMemorySearchTrace?: (trace: MemoryPalaceSearchTraceEntry[]) => void;
+    /** 角色提出的记忆宫殿修正卡片列表，挂在该轮最后一条助手气泡下方，经用户打勾确认后才正式写入。 */
+    memoryRevisionProposals?: MemoryRevisionProposal[];
+    onConfirmMemoryRevision?: (payload: MemoryRevisionConfirmPayload) => Promise<MemoryRevisionConfirmOutcome>;
     /** HTML / 心象 / 音乐卡片的出现位置（聊天细节微调 chatModuleAlign 合并后的生效值）。缺省 = 居中 */
     moduleAlign?: 'anchor' | 'center';
     /** 流式预览无缝接棒时，正式消息首帧已经可见，不应再次从透明态淡入。 */
@@ -1359,6 +1374,10 @@ const MessageItem = React.memo(({
     toolTrace,
     sourceSearchTrace,
     onOpenSourceSearchTrace,
+    memorySearchTrace,
+    onOpenMemorySearchTrace,
+    memoryRevisionProposals,
+    onConfirmMemoryRevision,
     moduleAlign = 'center',
     suppressEntranceAnimation = false,
     onMcdSendCart,
@@ -2001,6 +2020,29 @@ const MessageItem = React.memo(({
                             <span className="min-w-0 truncate">{formatSourceSearchPillSummary(sourceSearchTrace)}</span>
                             <span className="shrink-0 text-[10px] text-primary-text font-semibold">查看</span>
                         </button>
+                    )}
+                    {memorySearchTrace && memorySearchTrace.length > 0 && !selectionMode && (
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenMemorySearchTrace?.(memorySearchTrace);
+                            }}
+                            className="sully-chat-tool-trace mt-1 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-indigo-200/80 bg-white/90 px-2.5 py-0.5 text-[10.5px] font-medium leading-snug text-slate-600 shadow-sm hover:bg-white active:scale-[0.98] transition-all select-none text-left"
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3 shrink-0 text-indigo-400" aria-hidden="true">
+                                <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                            </svg>
+                            <span className="min-w-0 truncate">{formatMemorySearchPillSummary(memorySearchTrace)}</span>
+                            <span className="shrink-0 text-[10px] text-primary-text font-semibold">查看</span>
+                        </button>
+                    )}
+                    {memoryRevisionProposals && memoryRevisionProposals.length > 0 && !selectionMode && onConfirmMemoryRevision && (
+                        <MemoryRevisionCard
+                            messageId={m.id}
+                            proposals={memoryRevisionProposals}
+                            onConfirm={onConfirmMemoryRevision}
+                        />
                     )}
                     {/* 这一轮最后那次输出被输出上限截断（见 utils/outputLimit.ts）。多选时同工具胶囊一样让位。 */}
                     {!isUser && m.type === 'text' && onPlayVoice && !selectionMode && <VoiceTranslationStatus messageId={m.id} onRetry={voiceData?.url ? undefined : () => onPlayVoice(m.id)} />}
@@ -4161,6 +4203,10 @@ const MessageItem = React.memo(({
            prev.toolTrace === next.toolTrace &&
            prev.sourceSearchTrace === next.sourceSearchTrace &&
            prev.onOpenSourceSearchTrace === next.onOpenSourceSearchTrace &&
+           prev.memorySearchTrace === next.memorySearchTrace &&
+           prev.onOpenMemorySearchTrace === next.onOpenMemorySearchTrace &&
+           prev.memoryRevisionProposals === next.memoryRevisionProposals &&
+           prev.onConfirmMemoryRevision === next.onConfirmMemoryRevision &&
            prev.moduleAlign === next.moduleAlign &&
            prev.previewExpanded === next.previewExpanded &&
            prev.previewTransferOpen === next.previewTransferOpen &&

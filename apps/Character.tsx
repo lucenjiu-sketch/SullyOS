@@ -19,6 +19,11 @@ import {
     SOURCE_TEXT_SEARCH_MAX_CALL_OPTIONS,
     type SourceTextSearchMaxCalls,
 } from '../utils/sourceTextSearch';
+import {
+    MEMORY_PALACE_AGENT_SEARCH_MAX_CALL_OPTIONS,
+    resolveMemoryPalaceAgentSearchMaxCalls,
+    type MemoryPalaceAgentSearchMaxCalls,
+} from '../utils/memoryPalace/memoryAgentTools';
 import SegmentedControl from '../components/os/SegmentedControl';
 import { loadCallPreferences } from '../utils/callPreferences';
 import { isProactiveCallAllowed } from '../utils/charInvites';
@@ -1997,6 +2002,49 @@ ${isInitialGeneration ? `
                                        />
                                    </div>
                                )}
+                               <div className="flex items-center justify-between gap-4 px-4 py-3">
+                               <span className="min-w-0">
+                                   <span className="block text-sm font-semibold text-slate-700">允许自主查阅记忆宫殿</span>
+                                   <span className="mt-1 block text-xs leading-relaxed text-slate-500">
+                                       私聊中允许角色主动按关键词或意思翻查记忆宫殿（含事件盒与已归档记忆），向量接口不可用时自动降级本地搜索。仅本机私聊生效{formData.memoryPalaceEnabled !== true ? '（需先开启记忆宫殿）' : ''}。
+                                   </span>
+                               </span>
+                               <Switch
+                                   aria-label="允许自主查阅记忆宫殿"
+                                   checked={formData.memoryPalaceAgentSearchEnabled === true}
+                                   onChange={next => handleChange('memoryPalaceAgentSearchEnabled', next)}
+                               />
+                               </div>
+                               {formData.memoryPalaceAgentSearchEnabled === true && (
+                                   <div className="px-4 pb-3 pt-1 space-y-2">
+                                       <div className="flex items-center justify-between gap-2">
+                                           <span className="text-xs font-semibold text-slate-600">每轮最多查阅宫殿次数</span>
+                                           <span className="text-[11px] text-slate-400">到达上限后前端自动拦截，防多扣 token</span>
+                                       </div>
+                                       <SegmentedControl<MemoryPalaceAgentSearchMaxCalls>
+                                           aria-label="每轮最多查阅宫殿次数"
+                                           value={resolveMemoryPalaceAgentSearchMaxCalls(formData)}
+                                           onChange={next => handleChange('memoryPalaceAgentSearchMaxCalls', next)}
+                                           options={MEMORY_PALACE_AGENT_SEARCH_MAX_CALL_OPTIONS.map(count => ({
+                                               value: count,
+                                               label: `${count} 次`,
+                                           }))}
+                                       />
+                                   </div>
+                               )}
+                               <div className="flex items-center justify-between gap-4 px-4 py-3">
+                               <span className="min-w-0">
+                                   <span className="block text-sm font-semibold text-slate-700">允许对话中提议修正记忆</span>
+                                   <span className="mt-1 block text-xs leading-relaxed text-slate-500">
+                                       发现记忆宫殿记录有误或过期时，在气泡下方弹出原版/修改版对照卡片，支持手动编辑并在你打勾确认后才正式写入。仅本机私聊生效{formData.memoryPalaceEnabled !== true ? '（需先开启记忆宫殿）' : ''}。
+                                   </span>
+                               </span>
+                               <Switch
+                                   aria-label="允许对话中提议修正记忆"
+                                   checked={formData.memoryPalaceAgentReviseEnabled === true}
+                                   onChange={next => handleChange('memoryPalaceAgentReviseEnabled', next)}
+                               />
+                               </div>
                                <div className="flex items-center justify-between gap-4 px-4 py-3">
                                <span className="min-w-0">
                                    <span className="block text-sm font-semibold text-slate-700">隐藏 RECALL 指令提示</span>

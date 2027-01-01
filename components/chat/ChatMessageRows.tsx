@@ -4,6 +4,7 @@ import type { ChatSendProgress } from '../../utils/chatSendProgress';
 import { computeTimeSegmentStarts, startsNewMessageGroup } from '../../utils/chatMessageGrouping';
 import { formatAmsgToolTrace } from '../../utils/amsgToolTrace';
 import type { SourceTextSearchTraceEntry } from '../../utils/sourceTextSearch';
+import type { MemoryPalaceSearchTraceEntry, MemoryRevisionProposal } from '../../utils/memoryPalace/memoryAgentTools';
 import { ChatImageGroup } from './ChatImage';
 import MessageItem from './MessageItem';
 
@@ -11,7 +12,7 @@ type ItemProps = React.ComponentProps<typeof MessageItem>;
 type Props = Omit<ItemProps,
     'msg' | 'locationPinCharId' | 'isFirstInGroup' | 'isLastInGroup' | 'isLatestMessage'
     | 'isSelected' | 'isThinkingSelected' | 'isShowingTarget' | 'voiceData' | 'voiceLoading'
-    | 'isVoicePlaying' | 'startsTimeSegment' | 'startsDay' | 'toolTrace' | 'sourceSearchTrace' | 'suppressEntranceAnimation' | 'sendPhase'
+    | 'isVoicePlaying' | 'startsTimeSegment' | 'startsDay' | 'toolTrace' | 'sourceSearchTrace' | 'memorySearchTrace' | 'memoryRevisionProposals' | 'suppressEntranceAnimation' | 'sendPhase'
     | 'isGeneratingImage'
 > & {
     messages: Message[];
@@ -64,6 +65,16 @@ export default memo(function ChatMessageRows({
             && (m.metadata as any).sourceSearchTrace.length > 0
             ? ((m.metadata as any).sourceSearchTrace as SourceTextSearchTraceEntry[])
             : undefined;
+        const memorySearchTrace = !shared.selectionMode
+            && Array.isArray((m.metadata as any)?.memorySearchTrace)
+            && (m.metadata as any).memorySearchTrace.length > 0
+            ? ((m.metadata as any).memorySearchTrace as MemoryPalaceSearchTraceEntry[])
+            : undefined;
+        const memoryRevisionProposals = !shared.selectionMode
+            && Array.isArray((m.metadata as any)?.memoryRevisionProposals)
+            && (m.metadata as any).memoryRevisionProposals.length > 0
+            ? ((m.metadata as any).memoryRevisionProposals as MemoryRevisionProposal[])
+            : undefined;
         return (
             <div
                 key={m.id || i}
@@ -96,6 +107,8 @@ export default memo(function ChatMessageRows({
                     startsDay={dayStarts[i]}
                     toolTrace={showToolTrace ? toolTraceText : undefined}
                     sourceSearchTrace={sourceSearchTrace}
+                    memorySearchTrace={memorySearchTrace}
+                    memoryRevisionProposals={memoryRevisionProposals}
                     suppressEntranceAnimation={suppressEntranceAnimation}
                     sendPhase={m.role === 'user' && sendProgress?.messageId === m.id ? sendProgress.phase : undefined}
                     isGeneratingImage={Boolean(generatingImageMsgIds?.[m.id])}

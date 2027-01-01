@@ -20,6 +20,8 @@ import type { CharacterProfile, UserProfile, GroupProfile, Emoji, EmojiCategory,
 import { ChatPrompts, detectChatModeTransition } from './chatPrompts';
 import { ContextBuilder } from './context';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
+import { recordRecallReceipt } from './memoryPalace/recallReceipts';
+import { buildRecalledMemoryReferenceBlock, isMemoryPalaceAgentReviseEnabled } from './memoryPalace/memoryAgentTools';
 import { palaceRecallInputKey, renderSmartContextGuidance, type PreparedPalaceRecall } from './memoryPalace/smartContext';
 import { BILINGUAL_TAIL_REMINDER, buildChatOutputStylePrompt } from './chatOutputStylePrompt';
 import type { HtmlPromptStyle } from './htmlPrompt';
@@ -154,6 +156,8 @@ export interface BuildChatPayloadResult {
     recallTrace?: RecallTrace;
     /** 本轮召回正文、门牌与智能语境分析，供主动消息模板在同输入同配置时复用。 */
     palaceRecall?: PreparedPalaceRecall;
+    /** 本轮召回记忆的短编号 → 真实 memoryId 映射（开启提议修正记忆时供后处理核对编号）。 */
+    memoryPalaceRecalledRefMap?: Record<string, string>;
     /** 本轮经决策模型按需筛选后实际生效的 MCP 服务器清单；未筛或云端即时对话时为全部已启用服务器。 */
     activeMcpServers?: McpServerConfig[];
     /** 调试用：bilingual / mcd 是否实际注入 */
@@ -356,13 +360,28 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         : null;
 
     // ── 1. Memory Palace 向量召回 ─────────────────────────
+    const shouldGroundMemoryRefs = isMemoryPalaceAgentReviseEnabled(char)
+        && input.timelyByWorker !== true
+        && !input.appPrompt
+        && (!input.scene || input.scene === 'chat.private');
+    let capturedRecalledIds: string[] = [];
+    const recallReceiptHook = shouldGroundMemoryRefs
+        ? (ids: string[]) => {
+            capturedRecalledIds = ids;
+            if (input.onRecallReceipt) input.onRecallReceipt(ids);
+            else recordRecallReceipt(char.id, ids);
+        }
+        : input.onRecallReceipt;
     const recallTrace = await prepare('memory',()=>injectMemoryPalace(
         char,
         recentMsgsHint,
         input.recallQueryHint,
         userProfile?.name,
-        { entryPoint: input.recallEntryPoint ?? 'chat_payload', onRecallReceipt: input.onRecallReceipt },
+        { entryPoint: input.recallEntryPoint ?? 'chat_payload', onRecallReceipt: recallReceiptHook },
     ));
+    const recalledMemoryRef = shouldGroundMemoryRefs && capturedRecalledIds.length > 0
+        ? await buildRecalledMemoryReferenceBlock(char.id, capturedRecalledIds, userProfile?.name)
+        : { promptBlock: '', refMap: {} };
 
     input.signal?.throwIfAborted();
     // ── 2. 从播放快照解析音乐共听 ──
@@ -417,6 +436,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             observation: observation ? { automatic: observation.automatic, lastInteractionTs } : undefined,
             returningFromMode: returningFromMode || undefined,
             appRules: input.appPrompt?.rules,
+            memoryPalaceRecalledRefBlock: recalledMemoryRef.promptBlock || undefined,
         },
     ));
     input.signal?.throwIfAborted();
@@ -594,6 +614,9 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             trace: recallTrace,
             inputKey: palaceRecallInputKey(char, recentMsgsHint, userProfile?.name, input.recallQueryHint),
         },
+        ...(Object.keys(recalledMemoryRef.refMap).length > 0
+            ? { memoryPalaceRecalledRefMap: recalledMemoryRef.refMap }
+            : {}),
         activeMcpServers,
         flags: { bilingualActive, mcdActive, luckinChatActive, mcpChatActive, htmlActive, svgActive, thinkingActive, sarModuleActive: !!sarModuleBlock, promptBuildSkipped: false },
     };

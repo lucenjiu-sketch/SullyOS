@@ -99,6 +99,9 @@ export const CARD_STRIPPED_FIELDS = [
   'monthlyRecallEnabled', // 自主月度查阅与 API 消耗偏好由接收方决定
   'sourceTextSearchEnabled', // 角色主动翻找本地原文开关与 API 消耗偏好由接收方决定
   'sourceTextSearchMaxCalls', // 单轮搜原文次数上限由接收方决定
+  'memoryPalaceAgentSearchEnabled', // 角色主动查阅记忆宫殿开关与 API 消耗偏好由接收方决定
+  'memoryPalaceAgentSearchMaxCalls', // 单轮查阅记忆宫殿次数上限由接收方决定
+  'memoryPalaceAgentReviseEnabled', // 角色在对话中提议修正记忆宫殿的开关由接收方决定
 
   // 4) 运行时状态残留
   'activeBuffs',

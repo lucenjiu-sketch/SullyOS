@@ -9,6 +9,7 @@ import * as agenticTools from './agenticTools';
 import { buildDuplicateToolMessage, buildToolResultMessage, toolCallFingerprint } from './agenticToolFeedback';
 import { applyAssistantPostProcessing, type PostProcessCtx } from './applyAssistantPostProcessing';
 import { DB } from './db';
+import { MemoryNodeDB } from './memoryPalace/db';
 import { NotionManager } from './realtimeContext';
 import { XhsMcpClient } from './xhsMcpClient';
 import { appendInstantTraceEntry } from './instantTraceLog';
@@ -399,5 +400,77 @@ describe('原有行为保留', () => {
     expect(search).not.toHaveBeenCalled();
     expect(saved).toEqual(['你好']);
     expect(appendInstantTraceEntry).not.toHaveBeenCalled();
+  });
+});
+
+describe('自主查阅记忆宫殿与提议修正卡片', () => {
+  it('SEARCH_MEMORY 触发回连并带回 M1，下一轮 REVISE_MEMORY 生成待确认卡片挂在气泡 metadata 上', async () => {
+    const ctx = makeCtx();
+    ctx.char.memoryPalaceEnabled = true;
+    ctx.char.memoryPalaceAgentSearchEnabled = true;
+    ctx.char.memoryPalaceAgentSearchMaxCalls = 1;
+    ctx.char.memoryPalaceAgentReviseEnabled = true;
+
+    const charId = ctx.char.id;
+    vi.spyOn(MemoryNodeDB, 'getByCharId').mockResolvedValue([
+      {
+        id: 'mem-move-1',
+        charId,
+        content: '小明目前住在朝阳区。',
+        room: 'user_room',
+        tags: ['住址'],
+        importance: 8,
+        mood: 'neutral',
+        embedded: true,
+        createdAt: new Date('2026-03-10T12:00:00Z').getTime(),
+        lastAccessedAt: new Date('2026-03-10T12:00:00Z').getTime(),
+        accessCount: 2,
+      },
+    ]);
+    let savedMeta: Record<string, any> | undefined;
+    vi.spyOn(DB, 'updateMessageMetadata').mockImplementation(async (_id, updater) => {
+      savedMeta = updater(savedMeta) as Record<string, any>;
+    });
+
+    // 第 2 轮故意再写一个 SEARCH_MEMORY 验证上限=1 被拦截，同时附带 REVISE_MEMORY: M1
+    replyQueue(
+      '原来你搬家啦，我把记错的地方标出来给你确认一下。\n[[SEARCH_MEMORY: 再查一次]]\n[[REVISE_MEMORY: M1 | 小明已经从朝阳区搬到海淀区了。 | 你刚说已经搬家]]',
+    );
+
+    await applyAssistantPostProcessing('我先翻翻记忆。\n[[SEARCH_MEMORY: 用户房 | 朝阳]]', ctx);
+
+    expect(requests).toHaveLength(1);
+    expect(lastUserContent(0)).toContain('[M1]');
+    expect(lastUserContent(0)).toContain('小明目前住在朝阳区。');
+    expect(saved).toEqual(['我先翻翻记忆。', '原来你搬家啦，我把记错的地方标出来给你确认一下。']);
+    expect(saved.join('\n')).not.toContain('SEARCH_MEMORY');
+    expect(saved.join('\n')).not.toContain('REVISE_MEMORY');
+    expect(savedMeta?.memorySearchTrace).toHaveLength(1);
+    expect(savedMeta?.memorySearchTrace?.[0]?.hits?.[0]?.memoryId).toBe('mem-move-1');
+    expect(savedMeta?.memoryRevisionProposals).toHaveLength(1);
+    expect(savedMeta?.memoryRevisionProposals?.[0]).toMatchObject({
+      refId: 'M1',
+      memoryId: 'mem-move-1',
+      originalContent: '小明目前住在朝阳区。',
+      proposedContent: '小明已经从朝阳区搬到海淀区了。',
+      reason: '你刚说已经搬家',
+      status: 'pending',
+    });
+  });
+
+  it('开关关闭或云端回放时，SEARCH_MEMORY 与 REVISE_MEMORY 只剥离不执行、不弹卡片', async () => {
+    const fetchSpy = replyQueue('不应请求');
+    const getNodesSpy = vi.spyOn(MemoryNodeDB, 'getByCharId');
+    const updateMetaSpy = vi.spyOn(DB, 'updateMessageMetadata');
+
+    await applyAssistantPostProcessing(
+      '正常回复。\n[[SEARCH_MEMORY: 朝阳]]\n[[REVISE_MEMORY: R1 | 随便改 | 理由]]',
+      makeCtx(),
+    );
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(getNodesSpy).not.toHaveBeenCalled();
+    expect(updateMetaSpy).not.toHaveBeenCalled();
+    expect(saved).toEqual(['正常回复。']);
   });
 });

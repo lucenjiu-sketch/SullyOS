@@ -13,6 +13,25 @@ import {
     type SourceTextSearchResult,
     type SourceTextSearchTraceEntry,
 } from './sourceTextSearch';
+import { MemoryNodeDB } from './memoryPalace/db';
+import type { EmbeddingConfig, MemoryNode, RemoteVectorConfig } from './memoryPalace/types';
+import {
+    extractMemoryPalaceSearchCalls,
+    extractMemoryRevisionCalls,
+    formatMemoryPalaceSearchFeedback,
+    isMemoryPalaceAgentReviseEnabled,
+    isMemoryPalaceAgentSearchEnabled,
+    resolveMemoryPalaceAgentSearchMaxCalls,
+    resolveMemoryRevisionProposals,
+    runMemoryPalaceAgentSearch,
+    stripDisabledMemoryPalaceAgentTags,
+    stripMemoryPalaceAgentTags,
+    stripMemoryPalaceSearchTags,
+    stripMemoryRevisionTags,
+    type MemoryPalaceSearchResult,
+    type MemoryPalaceSearchTraceEntry,
+    type MemoryRevisionRawCall,
+} from './memoryPalace/memoryAgentTools';
 import { dialogueMaxTokens } from './characterApi';
 import { extractGeneratedImageSegments, hasGeneratedImageTag } from './imageGen';
 import { getActiveImageGenConfig, getActivePromptStyle } from './imageGenTypes';
@@ -676,6 +695,12 @@ export interface PostProcessCtx {
     markOutputLimitTruncation?: boolean;
     /** 调用方在工具轮里已经把开场白落库了：这一轮说过话，最后没字也不补「嗯...」。 */
     leadInShown?: boolean;
+    /** 本机记忆宫殿向量配置（用于角色主动查阅记忆宫殿时的语义+关键词双轨检索；缺省自动降级为本地关键词）。 */
+    memoryPalaceEmbedding?: EmbeddingConfig;
+    /** 可选远端向量配置（与宫殿检索共用）。 */
+    remoteVectorConfig?: RemoteVectorConfig;
+    /** 本轮召回记忆的短编号（如 R1）→ 真实 memoryId 映射，用于核对模型提出的修改建议。 */
+    memoryPalaceRecalledRefMap?: Record<string, string>;
     /**
      * 调用方已经知道这段正文来自一次被截断的输出（手上没有原始响应时用）：云端生成的消息由 Worker 判定后
      * 随最后一条推送带回，离开后消息的后几段拿不到首轮响应。为 true 且这一轮没有回连换掉输出时，
@@ -693,6 +718,7 @@ const SECOND_PASS_TAGS: ReadonlyArray<[kind: string, re: RegExp]> = [
     ['RECALL', /\[\[RECALL:\s*\d{4}[-/年]\d{1,2}\]\]/g],
     ['SEARCH', /\[\[SEARCH:\s*.+?\]\]/g],
     ['SEARCH_HISTORY', /\[\[SEARCH_HISTORY[:：]\s*[^\]]+?\]\]/gi],
+    ['SEARCH_MEMORY', /\[\[SEARCH_MEMORY[:：]\s*[^\]]+?\]\]/gi],
     ['READ_DIARY', /\[\[READ_DIARY:\s*.+?\]\]/g],
     ['FS_READ_DIARY', /\[\[FS_READ_DIARY:\s*.+?\]\]/g],
     ['READ_NOTE', /\[\[READ_NOTE:\s*.+?\]\]/g],
@@ -944,9 +970,27 @@ export async function applyAssistantPostProcessing(
         if (extracted.hint) latestInputHint = extracted.hint;
         return extracted.cleanedText;
     };
+    const memorySearchEnabled = !skipSecondPassLLM && isMemoryPalaceAgentSearchEnabled(char);
+    const memorySearchMaxCalls = resolveMemoryPalaceAgentSearchMaxCalls(char);
+    const memoryReviseEnabled = !skipSecondPassLLM && isMemoryPalaceAgentReviseEnabled(char);
+    const memoryRevisionRawCalls: MemoryRevisionRawCall[] = [];
+    const consumeMemoryRevisions = (text: string): string => {
+        if (!text) return '';
+        if (!memoryReviseEnabled) return stripMemoryRevisionTags(text);
+        const extracted = extractMemoryRevisionCalls(text);
+        if (extracted.length > 0) memoryRevisionRawCalls.push(...extracted);
+        return stripMemoryRevisionTags(text);
+    };
     let aiContent = rawAiContent;
     aiContent = detachShortcuts(normalizeAiContent(aiContent));
-    aiContent = consumeInputHint(stripDisabledSourceTextSearch(stripDisabledMonthlyRecall(aiContent, char), char));
+    aiContent = consumeMemoryRevisions(
+        consumeInputHint(
+            stripDisabledMemoryPalaceAgentTags(
+                stripDisabledSourceTextSearch(stripDisabledMonthlyRecall(aiContent, char), char),
+                char,
+            ),
+        ),
+    );
     // 先于 lead-in / 二轮渲染消费：否则控制标签会作为普通气泡短暂闪给用户看。
     aiContent = await replyStep(async () => consumeScheduleChanges(aiContent, utteranceAt));
     // 在任何 lead-in/二轮渲染之前先剥掉仿卡片文本，防止它被 chunkText 拆成灰色普通气泡。
@@ -1234,12 +1278,47 @@ export async function applyAssistantPostProcessing(
     const sourceSearchExcludeFromId = resolveSourceSearchExcludeFromId(contextMsgs);
     let sourceSearchExecutedCount = 0;
     const sourceSearchTrace: SourceTextSearchTraceEntry[] = [];
+    /** 本轮自主查阅记忆宫殿的执行次数（受角色上限硬约束）、气泡可点击轨迹与可引用编号表。 */
+    let memorySearchExecutedCount = 0;
+    const memorySearchTrace: MemoryPalaceSearchTraceEntry[] = [];
+    const groundedMemoryNodesByRefId = new Map<string, MemoryNode>();
+    const memoryNodeIdToRefId = new Map<string, string>();
+    let nextMemorySearchRefSeq = 0;
+    const assignMemorySearchRefId = (node: MemoryNode): string => {
+        const existing = memoryNodeIdToRefId.get(node.id);
+        if (existing) {
+            groundedMemoryNodesByRefId.set(existing, node);
+            return existing;
+        }
+        nextMemorySearchRefSeq += 1;
+        const refId = `M${nextMemorySearchRefSeq}`;
+        memoryNodeIdToRefId.set(node.id, refId);
+        groundedMemoryNodesByRefId.set(refId, node);
+        return refId;
+    };
+    if (memoryReviseEnabled && ctx.memoryPalaceRecalledRefMap && Object.keys(ctx.memoryPalaceRecalledRefMap).length > 0) {
+        try {
+            const entries = Object.entries(ctx.memoryPalaceRecalledRefMap);
+            const loadedNodes = await replyStep(async () => Promise.all(
+                entries.map(async ([refId, nodeId]) => [refId.toUpperCase(), await MemoryNodeDB.getById(nodeId)] as const),
+            ));
+            for (const [refId, node] of loadedNodes) {
+                if (!node || node.charId !== char.id) continue;
+                groundedMemoryNodesByRefId.set(refId, node);
+                if (!memoryNodeIdToRefId.has(node.id)) memoryNodeIdToRefId.set(node.id, refId);
+            }
+        } catch (error) {
+            ctx.replyRun?.check();
+            console.warn('[MemoryAgentRevise] 读取本轮召回记忆核对表失败', { charId: char.id, error });
+        }
+    }
 
     // 同一渠道共用一个状态栏，小红书还共用同一个浏览器会话、同一份笔记缓冲（序号要对得上），
     // 所以渠道内串行、渠道之间并行。
     const TOOL_CHANNEL: Record<string, string> = {
         recall: 'recall',
         source_text_search: 'recall',
+        memory_palace_search: 'recall',
         web_search: 'search',
         notion_read_diary: 'diary',
         feishu_read_diary: 'diary',
@@ -1252,6 +1331,7 @@ export async function applyAssistantPostProcessing(
     const TOOL_PURPOSE: Record<string, string> = {
         recall: '调阅记忆',
         source_text_search: '翻找历史原文',
+        memory_palace_search: '查阅记忆宫殿',
         web_search: '联网搜索',
         notion_read_diary: '翻阅日记',
         feishu_read_diary: '翻阅日记',
@@ -1340,6 +1420,38 @@ export async function applyAssistantPostProcessing(
                     result: r,
                     remainingCalls,
                     maxCalls: sourceSearchMaxCalls,
+                };
+            }
+            case 'memory_palace_search': {
+                const queryText = typeof args.query === 'string' ? args.query.trim() : '';
+                setRecallStatus(`正在查阅记忆宫殿: ${queryText || '...'}...`);
+                memorySearchExecutedCount += 1;
+                const r = await runMemoryPalaceAgentSearch(
+                    { query: queryText, scope: args.scope },
+                    {
+                        charId: char.id,
+                        userName: userProfile.name,
+                        enabled: memorySearchEnabled,
+                        embeddingConfig: ctx.memoryPalaceEmbedding,
+                        remoteVectorConfig: ctx.remoteVectorConfig,
+                        assignRefId: assignMemorySearchRefId,
+                    },
+                );
+                memorySearchTrace.push({
+                    query: r.query || queryText,
+                    scope: r.scope,
+                    hitCount: r.hitCount,
+                    hits: r.hits,
+                    searchMode: r.searchMode,
+                    status: r.ok ? 'found' : (r.reason === 'error' ? 'error' : 'not_found'),
+                    ...(r.message ? { errorMessage: r.message } : {}),
+                });
+                const remainingCalls = Math.max(0, memorySearchMaxCalls - memorySearchExecutedCount);
+                return {
+                    result: r,
+                    remainingCalls,
+                    maxCalls: memorySearchMaxCalls,
+                    reviseEnabled: memoryReviseEnabled,
                 };
             }
             case 'web_search': {
@@ -1470,6 +1582,16 @@ export async function applyAssistantPostProcessing(
                 callHistory.push({ name, fingerprint, ran: payload.result.reason !== 'disabled' && payload.result.reason !== 'error' });
                 return formatSourceTextSearchFeedback(payload);
             }
+            if (name === 'memory_palace_search') {
+                const payload = outcome.result as {
+                    result: MemoryPalaceSearchResult;
+                    remainingCalls: number;
+                    maxCalls: number;
+                    reviseEnabled: boolean;
+                };
+                callHistory.push({ name, fingerprint, ran: payload.result.reason !== 'disabled' && payload.result.reason !== 'error' });
+                return formatMemoryPalaceSearchFeedback({ ...payload, userName: userProfile.name });
+            }
             callHistory.push({ name, fingerprint, ran: !neverRan(outcome.result) });
             return buildToolResultMessage({ name, result: outcome.result, history: [...callHistory], canCallMoreTools });
         });
@@ -1498,7 +1620,7 @@ export async function applyAssistantPostProcessing(
         // 只给云端回放的空回复兜底用（见 Step 6）。
         const recallMatch = aiContent.match(/\[\[RECALL:\s*(\d{4})[-/年](\d{1,2})\]\]/);
         const searchMatch = aiContent.match(/\[\[SEARCH:\s*(.+?)\]\]/);
-        aiContent = stripSourceTextSearchTags(aiContent.replace(/\[\[SEARCH:.*?\]\]/g, '')).trim();
+        aiContent = stripMemoryPalaceAgentTags(stripSourceTextSearchTags(aiContent.replace(/\[\[SEARCH:.*?\]\]/g, ''))).trim();
 
         // 5.6 Handle Diary Writing (写日记到 Notion)
         const diaryStartMatch = aiContent.match(/\[\[DIARY_START:\s*(.+?)\]\]\n?([\s\S]*?)\[\[DIARY_END\]\]/);
@@ -2185,12 +2307,32 @@ export async function applyAssistantPostProcessing(
                 arguments: JSON.stringify({ query: req.query, scope: req.scope }),
             },
         }));
-        const strippedSourceContent = stripSourceTextSearchTags(aiContent);
-        const baseScan = skipSecondPassLLM ? null : classifyLLMOutput(strippedSourceContent);
-        const scan = (!skipSecondPassLLM && sourceToolCalls.length > 0)
+        const rawMemoryCalls = memorySearchEnabled ? extractMemoryPalaceSearchCalls(aiContent) : [];
+        const remainingMemoryCalls = Math.max(0, memorySearchMaxCalls - memorySearchExecutedCount);
+        const allowedMemoryCalls = rawMemoryCalls.slice(0, remainingMemoryCalls);
+        if (rawMemoryCalls.length > allowedMemoryCalls.length) {
+            console.warn('[MemoryAgentSearch] 本轮查阅记忆宫殿次数已达上限，超出标签已拦截剥离', {
+                charId: char.id,
+                requested: rawMemoryCalls.length,
+                allowed: allowedMemoryCalls.length,
+                maxCalls: memorySearchMaxCalls,
+            });
+        }
+        const memoryToolCalls: ToolCall[] = allowedMemoryCalls.map((req, idx) => ({
+            id: `memory_search_${round}_${idx}`,
+            type: 'function',
+            function: {
+                name: 'memory_palace_search',
+                arguments: JSON.stringify({ query: req.query, scope: req.scope }),
+            },
+        }));
+        const localSearchToolCalls = [...sourceToolCalls, ...memoryToolCalls];
+        const strippedLocalSearchContent = stripMemoryPalaceSearchTags(stripSourceTextSearchTags(aiContent));
+        const baseScan = skipSecondPassLLM ? null : classifyLLMOutput(strippedLocalSearchContent);
+        const scan = (!skipSecondPassLLM && localSearchToolCalls.length > 0)
             ? (baseScan && baseScan.kind === 'tool-request'
-                ? { ...baseScan, toolCalls: [...baseScan.toolCalls, ...sourceToolCalls] }
-                : { kind: 'tool-request' as const, prefix: strippedSourceContent, toolCalls: sourceToolCalls })
+                ? { ...baseScan, toolCalls: [...baseScan.toolCalls, ...localSearchToolCalls] }
+                : { kind: 'tool-request' as const, prefix: strippedLocalSearchContent, toolCalls: localSearchToolCalls })
             : baseScan;
         if (!scan || scan.kind !== 'tool-request') {
             if (scan) aiContent = dropRepeatedSideEffects(aiContent);
@@ -2265,7 +2407,14 @@ export async function applyAssistantPostProcessing(
         const roundContent = roundData.choices?.[0]?.message?.content || '';
         aiContent = detachShortcuts(normalizeAiContent(await replyStep(async () => consumeHomeVisitReply(char.id, await consumeFriendFeedMainReply(char.id, detachContracts(roundContent))))));
         // 首轮在 Step 1 剥过的，后面几轮同样要剥；历史里的占位符偶尔会被模型照抄进正文。
-        aiContent = consumeInputHint(stripDisabledSourceTextSearch(stripDisabledMonthlyRecall(aiContent, char), char)).split(TOOL_ROUND_PLACEHOLDER).join('').trim();
+        aiContent = consumeMemoryRevisions(
+            consumeInputHint(
+                stripDisabledMemoryPalaceAgentTags(
+                    stripDisabledSourceTextSearch(stripDisabledMonthlyRecall(aiContent, char), char),
+                    char,
+                ),
+            ),
+        ).split(TOOL_ROUND_PLACEHOLDER).join('').trim();
         if (diaryCarry) {
             aiContent = `${diaryCarry}\n${aiContent}`;
             diaryCarry = '';
@@ -2274,11 +2423,26 @@ export async function applyAssistantPostProcessing(
         finalOutputData = roundData;
     }
 
-    // 本轮执行过翻找历史原文：把可查看的轨迹挂在这一轮最后一条助手气泡的 metadata 上。
-    if (sourceSearchTrace.length > 0 && turnLastAssistantId !== undefined) {
+    // 本轮执行过翻找历史原文 / 自主查阅记忆宫殿 / 提出记忆修正建议：统一挂在这一轮最后一条助手气泡的 metadata 上。
+    const memoryRevisionProposals = memoryReviseEnabled
+        ? resolveMemoryRevisionProposals(memoryRevisionRawCalls, {
+            charId: char.id,
+            userName: userProfile.name,
+            groundedNodesByRefId: groundedMemoryNodesByRefId,
+        })
+        : [];
+    if (
+        (sourceSearchTrace.length > 0 || memorySearchTrace.length > 0 || memoryRevisionProposals.length > 0)
+        && turnLastAssistantId !== undefined
+    ) {
         const traceMsgId = turnLastAssistantId;
-        await replyStep(async () => DB.updateMessageMetadata(traceMsgId, previous => ({ ...(previous || {}), sourceSearchTrace }))
-            .catch(error => console.warn('[SourceTextSearch] 翻找原文轨迹写入失败', { messageId: traceMsgId, error })));
+        await replyStep(async () => DB.updateMessageMetadata(traceMsgId, previous => ({
+            ...(previous || {}),
+            ...(sourceSearchTrace.length > 0 ? { sourceSearchTrace } : {}),
+            ...(memorySearchTrace.length > 0 ? { memorySearchTrace } : {}),
+            ...(memoryRevisionProposals.length > 0 ? { memoryRevisionProposals } : {}),
+        }))
+            .catch(error => console.warn('[PostProcess] 检索轨迹/记忆修正卡片写入失败', { messageId: traceMsgId, error })));
         setMessages(await replyStep(readRefreshTail));
     }
 

@@ -480,6 +480,7 @@ interface UseChatAIProps {
     realtimeConfig: RealtimeConfig; // 实时配置（amsg2 工具排程要用，两个调用点都必传）
     translationConfig?: { enabled: boolean; sourceLang: string; targetLang: string; selfTranslate?: boolean };
     memoryPalaceConfig?: { embedding: { baseUrl: string; apiKey: string; model: string; dimensions: number }; lightLLM: DialogueApiConfig };
+    remoteVectorConfig?: import('../utils/memoryPalace/types').RemoteVectorConfig;
     /** 从 OSContext 传入，用于 palace 自动归档写 char.memories + hideBeforeMessageId */
     updateCharacter: (id: string, partial: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)) => void;
     updateUserProfile: (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)) => void;
@@ -504,6 +505,7 @@ export const useChatAI = ({
     realtimeConfig,  // 新增
     translationConfig,
     memoryPalaceConfig,
+    remoteVectorConfig,
     updateCharacter,
     updateUserProfile,
     mcdMiniAppRef,
@@ -2402,6 +2404,9 @@ export const useChatAI = ({
                 // 最后那次输出话说到一半被输出上限截断时，在这一轮最后一条正文气泡上标出来。
                 markOutputLimitTruncation: true,
                 leadInShown: amsg2LeadIns.length > 0 || displayedMcpLeadIns.size > 0,
+                memoryPalaceEmbedding: memoryPalaceConfig?.embedding,
+                remoteVectorConfig,
+                memoryPalaceRecalledRefMap: payload.memoryPalaceRecalledRefMap,
             }));
             // 这一轮只做了动作、没有留下新回复时，旧回复照留。
             if (replaces.length && replyRun.hasAssistantMessage) {

@@ -3442,6 +3442,12 @@ export interface CharacterProfile {
   sourceTextSearchEnabled?: boolean;
   /** 角色单轮回复最多触发搜原文的次数上限（1~3，默认 2）。 */
   sourceTextSearchMaxCalls?: 1 | 2 | 3;
+  /** 允许角色在私聊中主动查阅记忆宫殿（语义+关键词双轨），默认关闭（需开启记忆宫殿）。 */
+  memoryPalaceAgentSearchEnabled?: boolean;
+  /** 角色单轮回复最多触发查阅记忆宫殿的次数上限（1~3，默认 2）。 */
+  memoryPalaceAgentSearchMaxCalls?: 1 | 2 | 3;
+  /** 允许角色在私聊中提议修正记忆宫殿条目（仅弹确认卡片，经用户打勾后落库），默认关闭（需开启记忆宫殿）。 */
+  memoryPalaceAgentReviseEnabled?: boolean;
   
   writerPersona?: string;
   writerPersonaGeneratedAt?: number;

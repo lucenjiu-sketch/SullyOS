@@ -79,6 +79,16 @@ import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem'
 import GeneratedImageModal from '../components/chat/GeneratedImageModal';
 import SourceTextSearchModal from '../components/chat/SourceTextSearchModal';
 import type { SourceTextSearchTraceEntry } from '../utils/sourceTextSearch';
+import MemoryPalaceSearchModal from '../components/chat/MemoryPalaceSearchModal';
+import type {
+    MemoryRevisionConfirmOutcome,
+    MemoryRevisionConfirmPayload,
+} from '../components/chat/MemoryRevisionCard';
+import {
+    applyMemoryRevisionProposal,
+    type MemoryPalaceSearchTraceEntry,
+    type MemoryRevisionProposal,
+} from '../utils/memoryPalace/memoryAgentTools';
 import { generateAndStoreImage, selectAutoGenerateCandidateIds, type AutoGenTrackerState } from '../utils/imageGen';
 import { deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import type { GeneratedImageMeta } from '../utils/imageGenTypes';
@@ -652,6 +662,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 selfTranslate: isSelfTranslationStyle(translationStyle) }
             : undefined,
         memoryPalaceConfig,
+        remoteVectorConfig,
         mcdMiniAppRef,
         luckinChatRef,
         updateCharacter,
@@ -1055,7 +1066,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // --- AI 生图：点击生图 / 重 roll（保留旧图）/ 改词 / 切封面 / 删单张 / 可选自动生图 ---
     const [activeGenImageMsgId, setActiveGenImageMsgId] = useState<number | null>(null);
     const [activeSourceSearchTrace, setActiveSourceSearchTrace] = useState<SourceTextSearchTraceEntry[] | null>(null);
-    useEffect(() => { setActiveSourceSearchTrace(null); }, [char?.id]);
+    const [activeMemorySearchTrace, setActiveMemorySearchTrace] = useState<MemoryPalaceSearchTraceEntry[] | null>(null);
+    useEffect(() => {
+        setActiveSourceSearchTrace(null);
+        setActiveMemorySearchTrace(null);
+    }, [char?.id]);
     const [generatingImageMsgIds, setGeneratingImageMsgIds] = useState<Record<number, boolean>>({});
     const autoGenTrackerRef = useRef<AutoGenTrackerState>({ initializedForCharId: null, seenIds: new Set() });
 
@@ -4036,6 +4051,89 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // Memoize ChatInputArea callbacks
     const handleOpenGeneratedImage = useCallback((msg: Message) => setActiveGenImageMsgId(msg.id), []);
     const handleOpenSourceSearchTrace = useCallback((trace: SourceTextSearchTraceEntry[]) => setActiveSourceSearchTrace(trace), []);
+    const handleOpenMemorySearchTrace = useCallback((trace: MemoryPalaceSearchTraceEntry[]) => setActiveMemorySearchTrace(trace), []);
+    const handleConfirmMemoryRevision = useCallback(async (
+        payload: MemoryRevisionConfirmPayload,
+    ): Promise<MemoryRevisionConfirmOutcome> => {
+        const targetMsg = messages.find((m) => m.id === payload.messageId);
+        const proposals = Array.isArray((targetMsg?.metadata as any)?.memoryRevisionProposals)
+            ? ((targetMsg?.metadata as any).memoryRevisionProposals as MemoryRevisionProposal[])
+            : [];
+        const proposal = proposals.find((item) => item.proposalId === payload.proposalId);
+        if (!proposal) {
+            return { ok: false, reason: 'not_found', message: '找不到对应的记忆修正卡片，请刷新后再试。' };
+        }
+        if (proposal.status !== 'pending') {
+            return { ok: true };
+        }
+
+        const trimmedFinal = (payload.finalContent ?? proposal.proposedContent).trim();
+        if (payload.decision === 'accepted') {
+            const result = await applyMemoryRevisionProposal(proposal, {
+                finalContent: trimmedFinal,
+                forceOverwrite: payload.forceOverwrite === true,
+                embeddingConfig: memoryPalaceConfig?.embedding,
+                remoteVectorConfig,
+            });
+            if (!result.ok) {
+                return {
+                    ok: false,
+                    reason: result.reason,
+                    message: result.message,
+                    latestContent: result.latestContent,
+                };
+            }
+        }
+
+        const resolvedAt = Date.now();
+        let nextProposalsSnapshot: MemoryRevisionProposal[] | null = null;
+        try {
+            await DB.updateMessageMetadata(payload.messageId, (prev: any) => {
+                const list: MemoryRevisionProposal[] = Array.isArray(prev?.memoryRevisionProposals)
+                    ? prev.memoryRevisionProposals
+                    : proposals;
+                nextProposalsSnapshot = list.map((item) => {
+                    if (item.proposalId !== payload.proposalId) return item;
+                    return {
+                        ...item,
+                        status: payload.decision,
+                        ...(payload.decision === 'accepted' ? { editedContent: trimmedFinal } : {}),
+                        resolvedAt,
+                    };
+                });
+                return {
+                    ...(prev || {}),
+                    memoryRevisionProposals: nextProposalsSnapshot,
+                };
+            });
+        } catch (error) {
+            console.error('[MemoryAgentRevise] 更新修正卡片状态失败', {
+                messageId: payload.messageId,
+                proposalId: payload.proposalId,
+                error,
+            });
+            return {
+                ok: false,
+                reason: 'error',
+                message: payload.decision === 'accepted'
+                    ? '记忆宫殿已更新，但保存卡片状态失败，请刷新页面核对。'
+                    : '保存卡片状态失败，请重试。',
+            };
+        }
+
+        if (nextProposalsSnapshot) {
+            setMessages((prev) => prev.map((m) => (
+                m.id === payload.messageId
+                    ? { ...m, metadata: { ...(m.metadata || {}), memoryRevisionProposals: nextProposalsSnapshot } }
+                    : m
+            )));
+        }
+        addToast(
+            payload.decision === 'accepted' ? '已更新记忆宫殿' : '已保留记忆原版',
+            payload.decision === 'accepted' ? 'success' : 'info',
+        );
+        return { ok: true };
+    }, [addToast, memoryPalaceConfig?.embedding, messages, remoteVectorConfig]);
     const handleSendCallback = () => {
         if (pendingTouch) {
             const combined = buildTouchMessage(draft.read(), pendingTouch);
@@ -4390,6 +4488,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     onRestoreLibraryCard={restoreLibraryCard}
                     onOpenGeneratedImage={handleOpenGeneratedImage}
                     onOpenSourceSearchTrace={handleOpenSourceSearchTrace}
+                    onOpenMemorySearchTrace={handleOpenMemorySearchTrace}
+                    onConfirmMemoryRevision={handleConfirmMemoryRevision}
                     onRetryXhsCard={xhsServer ? retryXhsCard : undefined}
                     thinkingChainOptions={thinkingChainOptions}
                 />
@@ -4617,6 +4717,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             <SourceTextSearchModal
                 entries={activeSourceSearchTrace}
                 onClose={() => setActiveSourceSearchTrace(null)}
+            />
+            <MemoryPalaceSearchModal
+                entries={activeMemorySearchTrace}
+                userName={userProfile.name}
+                onClose={() => setActiveMemorySearchTrace(null)}
             />
 
             {/* 记忆整理结果 — 弹窗（高级感） */}
