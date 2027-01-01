@@ -128,8 +128,8 @@ pnpm vitest run utils/touchSpaceTranslate.test.ts
 ## 六、私聊小红书卡片读图与自动清理
 
 ### 当前有效行为与用户要求
-- **卡片内最多 4 张压缩图（久选样式 A）**：配置小红书 Lite / MCP 后，发链接经同域代理 `/api/imagegen/proxy?xhs=1&url=...` 抓取帖子前 4 张图，按私聊标准压缩到最长边 600px JPEG 存入本地图片池（`blobref:`），记入 `xhsNote.imageRefs`。
-- **复用现有代理端点**：复用 `api/imagegen/proxy.ts`（及 `netlify/functions/imagegen-proxy.ts`）以遵守 Vercel Hobby 函数上限（2026-12-21 实查 `api/` 已 12/12 占满，切勿盲目新建第 13 个函数文件）。
+- **卡片内最多 4 张压缩图（久选样式 A）**：配置小红书 Lite / MCP 后，发链接或点击失败卡片「重新获取」时，经 `utils/sendSharedXhsNote.ts`（`attachXhsCardImages`）调用同域代理 `/api/imagegen/proxy?xhs=1&url=...` 抓取帖子前 4 张图，按私聊标准压缩到最长边 600px JPEG 存入本地图片池（`blobref:`），记入 `xhsNote.imageRefs`。
+- **复用现有代理端点**：复用 `api/imagegen/proxy.ts`（及 `netlify/functions/imagegen-proxy.ts`）以节省 Vercel Hobby 函数额度（2027-01-01 实查 `api/` 为 10/12，仍优先复用现有端点）。
 - **展示与容错**：1～4 张图在卡片顶部以单图/2栏/1+2/2×2 拼图展示，点图全屏查看切图（`createPortal` 挂 `document.body`），卡片下方照旧跳原帖；抓图失败退回原封面/纯文字，不阻塞发送。
 - **省 token 与空间策略**：
   - 仅在距上下文末尾 **6 条内**（约 3 个来回）向对话模型附带压缩图，聊远后只发文字摘要；
@@ -140,11 +140,11 @@ pnpm vitest run utils/touchSpaceTranslate.test.ts
 - **关键词**：`xhsCardImages`、`XhsCardMedia`、`cleanupExpiredXhsCardImages`、`imageRefs`
 - **新建文件**：`utils/xhsCardImages.ts`、`utils/xhsCardImages.test.ts`、`components/chat/XhsCardMedia.tsx`
 - **个人文件复用**：`api/imagegen/proxy.ts`、`netlify/functions/imagegen-proxy.ts`
-- **既有接线点**：`utils/xhsMcpClient.ts`、`apps/Chat.tsx`、`components/chat/MessageItem.tsx`（含 `React.memo` 比对 `xhsNote?.imageRefs?.length`）、`utils/chatPrompts.ts`、`utils/messageFormat.ts`、`utils/visionApi.ts`、`context/OSContext.tsx`
+- **既有接线点**：`utils/xhsMcpClient.ts`、`utils/sendSharedXhsNote.ts`、`components/chat/MessageItem.tsx`（含 `React.memo` 比对 `xhsNote?.imageRefs?.length`）、`utils/chatPrompts.ts`、`utils/messageFormat.ts`、`utils/visionApi.ts`、`context/OSContext.tsx`
 
 ### 验证方法
 ```bash
-pnpm vitest run utils/xhsCardImages.test.ts
+pnpm vitest run utils/xhsCardImages.test.ts utils/sendSharedXhsNote.test.ts
 ```
 
 ---
