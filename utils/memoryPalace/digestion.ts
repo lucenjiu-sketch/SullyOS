@@ -34,8 +34,7 @@ import { isMemoryAddedAfter } from './memoryDate';
 import { fulfillAnticipation, disappointAnticipation, createAnticipation } from './anticipation';
 import { vectorizeAndStore } from './vectorStore';
 import { safeFetchJson } from '../safeApi';
-import { withReasoningEffort } from '../reasoningEffort';
-import { throwIfAborted } from '../abortSignal';
+import { withMemoryLlmParams } from './requestParams';
 import { describeOutputLimit } from '../outputLimit';
 import { isExplicitEmptyArray, safeParseJsonArray } from './jsonUtils';
 import { getCloudGenJob } from '../cloudGen/registry';
@@ -461,8 +460,7 @@ async function callDigestLLM(
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify(withReasoningEffort({ model: llmConfig.model, messages, ...params, stream: false }, llmConfig)),
-                __sullyFixedOutputLimit: true,
+                body: JSON.stringify(withMemoryLlmParams({ model: llmConfig.model, messages, ...params, stream: false }, llmConfig)),
             },
             2, 120_000, digestApiMeta(charId, charName)
         );
@@ -710,8 +708,6 @@ export async function executeActions(
                             importance: 6,
                             mood: 'confused',
                             embedded: false,
-                            boxId: 'digest_self_confuse',
-                            boxTopic: '自我反刍困惑',
                             createdAt: node.createdAt,
                             lastAccessedAt: Date.now(),
                             accessCount: 0,
@@ -1077,7 +1073,7 @@ async function digestUnderLock({ charId, charName, charPersona, llmConfig, trigg
     /** 云端那次刚审过的 */
     reviewed?: ReadonlySet<string>;
 }): Promise<DigestResult | null> {
-    throwIfAborted(llmConfig.signal);
+    llmConfig.signal?.throwIfAborted();
     // 收集材料
     const snapshotAt = Date.now();
     const material = await gatherDigestMaterial(charId, reviewed);
@@ -1115,7 +1111,7 @@ async function digestUnderLock({ charId, charName, charPersona, llmConfig, trigg
     let executed: ExecutedDigestion;
     try {
         const actions = await callDigestLLM(charId, charName, charPersona, material, llmConfig, userName);
-        throwIfAborted(llmConfig.signal); // 停止后不写回；开始写回以后就把这一轮做完
+        llmConfig.signal?.throwIfAborted(); // 停止后不写回；开始写回以后就把这一轮做完
         // 执行动作：状态机改现有节点；概括类产出汇集为门牌蒸馏候选
         executed = await executeActions(actions, charId, material);
     } catch (err) {
@@ -1147,8 +1143,6 @@ export async function savePersonalityMemory(
         importance: 7,
         mood: 'peaceful',
         embedded: false,
-        boxId: 'system_personality_detect',
-        boxTopic: '人格风格自我认知',
         createdAt: now,
         lastAccessedAt: now,
         accessCount: 0,
@@ -1161,7 +1155,7 @@ export async function savePersonalityMemory(
  * 首次启用记忆宫殿时自动调用一次。结果要等用户确认才生效，这里不写库，
  * 确认后由 savePersonalityMemory 记进 self_room。
  *
- * @returns 推断出的 PersonalityStyle，失败时返回 'emotional' 作为默认值
+ * @returns 推断出的 PersonalityStyle；调用失败或回复里找不到结果时抛错
  */
 export async function detectPersonalityStyle(
     charId: string,
@@ -1205,7 +1199,7 @@ ${memoryContext}
 严格 JSON 格式回复：
 {"style": "emotional", "ruminationTendency": 0.3, "reasoning": "理由"}`;
 
-    console.log(`🎭 [PersonalityDetect] ${charId} → 调用 LLM（model=${llmConfig.model}, max_tokens=8000）`);
+    console.log(`🎭 [PersonalityDetect] ${charId} → 调用 LLM（model=${llmConfig.model}）`);
     try {
         const data = await safeFetchJson(
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
@@ -1216,7 +1210,7 @@ ${memoryContext}
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify(withReasoningEffort({
+                body: JSON.stringify(withMemoryLlmParams({
                     model: llmConfig.model,
                     messages: [
                         { role: 'system', content: systemPrompt },
@@ -1227,7 +1221,6 @@ ${memoryContext}
                     max_tokens: 8000,
                     stream: false,
                 }, llmConfig)),
-                __sullyFixedOutputLimit: true,
             },
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '人格审视' }
         );
@@ -1292,21 +1285,16 @@ ${memoryContext}
             throw new Error(`模型回复中没有认知风格与反刍倾向${describeOutputLimit(data)}。请重试，或更换模型。`);
         }
 
-        {
-            const style: PersonalityStyle = VALID_STYLES.includes(parsed.style) ? parsed.style : 'emotional';
-            const rawRum = parseFloat(parsed.ruminationTendency);
-            const ruminationTendency = isNaN(rawRum) ? 0.3 : Math.max(0, Math.min(1, Math.round(rawRum * 10) / 10));
-            const reasoning = parsed.reasoning || '';
+        const style: PersonalityStyle = VALID_STYLES.includes(parsed.style) ? parsed.style : 'emotional';
+        const rawRum = parseFloat(parsed.ruminationTendency);
+        const ruminationTendency = isNaN(rawRum) ? 0.3 : Math.max(0, Math.min(1, Math.round(rawRum * 10) / 10));
+        const reasoning = parsed.reasoning || '';
 
-            console.log(`🎭 [PersonalityDetect] ${charId} → ${PERSONALITY_LABELS[style]}，反刍倾向 ${ruminationTendency}`);
+        console.log(`🎭 [PersonalityDetect] ${charId} → ${PERSONALITY_LABELS[style]}，反刍倾向 ${ruminationTendency}`);
 
-            return { style, ruminationTendency, reasoning };
-        }
+        return { style, ruminationTendency, reasoning };
     } catch (err: any) {
         console.warn(`🎭 [PersonalityDetect] ${charId} LLM 调用失败:`, err?.message || err, err?.stack || '');
         throw err;
     }
-
-    console.warn(`🎭 [PersonalityDetect] ${charId} LLM 未返回有效 JSON（回复中找不到 {...} 片段）`);
-    throw new Error('模型回复中没有认知风格与反刍倾向。请重试，或更换模型。');
 }

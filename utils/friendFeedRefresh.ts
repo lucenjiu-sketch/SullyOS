@@ -1,11 +1,11 @@
 import {FRIEND_FEED_OUTPUT_TOKENS, FRIEND_REPLY_OUTPUT_TOKENS, withFriendFeedOutputBudget} from './friendFeedLimits';
+import { taskMaxTokens } from './outputLimit';
 import {readDedicatedFriendFeedResponse} from './friendFeedOutput';
 import type {APIConfig, RealtimeConfig, UserProfile} from '../types';
 import {DB} from './db';
 import {createLocalId} from './localId.js';
 import {mutateFriendFeed, readFriendFeed, PUBLIC_FRIEND_FEED, friendPostsForCharacter} from './friendFeed';
 import {friendCommentPool, weightedFriendPick} from './friendFeedCommunity';
-export {weightedFriendPick} from './friendFeedCommunity';
 import {resolveFriendFeedSettings, type FriendRefreshKind} from './friendFeedSettings';
 import {syncWeibo,syncWeiboHome,readWeiboConnection,weiboSyncMessage,type WeiboSyncResult} from './friendFeedWeibo';
 import {prepareFriendFeedEmotionTask, landFriendFeedEmotionAction, releaseFriendFeedEmotionTask} from './friendFeedEmotion';
@@ -14,7 +14,6 @@ import {resolveFriendFeedApi} from './friendFeedApi';
 import {withReasoningEffort} from './reasoningEffort';
 import {safeFetchJson} from './safeApi';
 import {packageHas} from './iosPackage';
-import {throwIfAborted} from './abortSignal';
 import {GenerationTurn} from './generationRuns';
 import {reuseCloudGeneration, runCloudGeneration} from './cloudGen/run';
 import {listCloudGenJobs} from './cloudGen/registry';
@@ -92,7 +91,7 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
     const lease = createLocalId(), warnings: string[] = [];
     const weibo=commentPostId?undefined:await refreshFriendWeibo(onStatus);
     if(weibo)warnings.push(...weibo.warnings);
-    throwIfAborted(gen.signal);
+    gen.signal.throwIfAborted();
     /** 微博已经同步的，角色那一步没成也照常返回微博结果。 */
     const failed=(error:unknown)=>{
         if(!weibo?.attempted||gen.signal.aborted)throw error;
@@ -141,7 +140,7 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
             if (!api?.baseUrl || !api.model) throw Error('请在哔哔的 API 设置中配置独立 API，或检查角色 / 全局 API；已有内容已保留');
             task = await prepareFriendFeedEmotionTask(charId, random, undefined, source, kind, commentPostId);
             if (!task) return {warnings, message: '已刷新，该角色刚刚参与过，请稍后再试'};
-            const maxTokens = commentPostId ? FRIEND_REPLY_OUTPUT_TOKENS : FRIEND_FEED_OUTPUT_TOKENS;
+            const maxTokens = taskMaxTokens(api, commentPostId ? FRIEND_REPLY_OUTPUT_TOKENS : FRIEND_FEED_OUTPUT_TOKENS);
             const prompt = withFriendFeedOutputBudget(task.prompt, maxTokens);
             const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task, gen.signal)).fullMessages;
             // 本机请求和云端任务共用这一份

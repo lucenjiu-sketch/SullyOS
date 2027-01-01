@@ -29,7 +29,13 @@ const a={id:'a',name:'艾文',vrState:{enabled:true,intervalMinutes:120},memoryP
 const b={id:'b',name:'旁边那位',vrState:{enabled:true,intervalMinutes:120}} as any;
 const deps={char:a,characters:[a,b],userProfile:{name:'用户'} as any,apiConfig:{baseUrl:'https://model.invalid/v1',apiKey:'fake',model:'test'} as any,groups:[],updateCharacter:vi.fn(),forcedRoom:'sar' as const,manual:true};
 const answer=(text:string)=>vi.mocked(safeFetchJson).mockResolvedValue({choices:[{message:{content:text}}]});
-beforeEach(()=>{vi.restoreAllMocks();localStorage.clear();mocks.messages=[];mocks.board={id:'board',messages:[],updatedAt:0};vi.clearAllMocks();saveFishingMarketState({...ensureActorAccounts(createFishingMarketState(42),[{id:'a',name:'艾文',kind:'character'},{id:'b',name:'旁边那位',kind:'character'},{id:'user',name:'用户',kind:'user'}]),lastPulseAt:Date.now()});});
+beforeEach(()=>{vi.restoreAllMocks();localStorage.clear();mocks.messages=[];mocks.board={id:'board',messages:[],updatedAt:0};vi.clearAllMocks();saveFishingMarketState(ensureActorAccounts(createFishingMarketState(42),[{id:'a',name:'艾文',kind:'character'},{id:'b',name:'旁边那位',kind:'character'},{id:'user',name:'用户',kind:'user'}]));});
+it('旧调用指定信号坠落处时直接返回落幕，不调模型或写卡', async () => {
+    expect(await runVRSession({ ...deps, forcedRoom: 'signal' })).toMatchObject({ ok: false, room: 'signal', reason: 'signal-ended' });
+    expect(buildChatRequestPayload).not.toHaveBeenCalled();
+    expect(safeFetchJson).not.toHaveBeenCalled();
+    expect(mocks.messages).toHaveLength(0);
+});
 it('a board encounter uses one character call and saves the committed scene and reaction in activity cards',async()=>{
     let state=ensureActorAccounts(readFishingMarketState(),[{id:'wanderer:0',name:'临时售票员',kind:'wanderer'}]);
     state=createRequest(state,{id:'wanderer:0',name:'临时售票员',kind:'wanderer'},undefined,'替风扇鼓掌',7,'需要一位热心观众',Date.now(),'favor');
@@ -127,7 +133,7 @@ it('one fishing call keeps the rolled catch, sends actual chat and announces per
     expect(mocks.messages.filter(m=>m.type==='text')).toMatchObject([{charId:'a',content:'快看，我钓到了！'}]);
     expect(mocks.messages.some(m=>m.charId==='b'&&m.content.includes('首次解锁'))).toBe(true);
     const payload=JSON.parse((vi.mocked(safeFetchJson).mock.calls[0][1] as any).body);expect(payload.messages[0].content).toContain('ORIGINAL PERSONA');expect(payload.messages.at(-1).content).toContain('程序判定的唯一鱼获');
-    expect(payload.messages.at(-1).content).toContain('previouslyOwned');expect(s.listings).toHaveLength(0);expect(s.lastPulseAt).toBeDefined();
+    expect(payload.messages.at(-1).content).toContain('previouslyOwned');expect(s.listings).toHaveLength(0);
 });
 it('release and share are independent; duplicate species never repeats unlock announcements',async()=>{
     vi.spyOn(Math,'random').mockReturnValue(0);

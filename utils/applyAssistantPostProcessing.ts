@@ -86,6 +86,8 @@ import { listLockableApps, type AppLockExecResult } from './appLock';
 import { applyAppLockDirectives } from './appLockActions';
 import { trackAppLockResults } from './appLockAnalytics';
 import { extractAppLockDirectives, formatAppLockTag, type AppLockKind } from './appLockParse';
+import { extractCharInviteDirectives, formatCharInviteTag, type CharInviteDirective } from './charInviteParse';
+import { deliverCharInvites } from './charInvites';
 import {consumeFriendFeedMainReply} from './friendFeedMain';
 import {consumeHomeVisitReply} from './homeVisitReply';
 import { parseCustomAppShortcutTags, saveCustomAppShortcutCards, type CustomAppShortcutTags } from './customApps/shortcuts';
@@ -335,12 +337,12 @@ async function xhsComment(conf: { mcpUrl: string }, noteId: string, content: str
 }
 
 async function xhsLike(conf: { mcpUrl: string }, feedId: string, xsecToken: string, signal?: AbortSignal): Promise<{ success: boolean; message: string }> {
-    const r = await XhsMcpClient.likeFeed(conf.mcpUrl, feedId, xsecToken, undefined, signal);
+    const r = await XhsMcpClient.likeFeed(conf.mcpUrl, feedId, xsecToken, signal);
     return { success: r.success, message: r.error || (r.success ? '点赞成功' : '点赞失败') };
 }
 
 async function xhsFavorite(conf: { mcpUrl: string }, feedId: string, xsecToken: string, signal?: AbortSignal): Promise<{ success: boolean; message: string }> {
-    const r = await XhsMcpClient.favoriteFeed(conf.mcpUrl, feedId, xsecToken, undefined, signal);
+    const r = await XhsMcpClient.favoriteFeed(conf.mcpUrl, feedId, xsecToken, signal);
     return { success: r.success, message: r.error || (r.success ? '收藏成功' : '收藏失败') };
 }
 
@@ -371,6 +373,8 @@ export type PostProcessDirective =
     // 应用内锁：字段同 appLockParse 的 AppLockDirective，拼回标签时交给 formatAppLockTag。
     | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
     | { type: 'app_unlock'; kind?: AppLockKind; target?: string }
+    | { type: 'invite_call'; note?: string }
+    | { type: 'invite_meet'; place: string; note?: string }
     // 自定义 App 的快捷方式。Worker 不核对，拼回标签后和本地回复走同一套核对、去重、落卡片。
     | { type: 'app_shortcut'; appId: string; shortcutId: string; args: Record<string, string> }
     | { type: 'schedule_message'; time: string; text: string }
@@ -446,6 +450,12 @@ function reconstructDirectiveTags(directives: PostProcessDirective[] | undefined
             case 'app_unlock':
                 parts.push(formatAppLockTag({ op: 'unlock', kind: d.kind, target: d.target }));
                 break;
+            case 'invite_call':
+                parts.push(formatCharInviteTag({ kind: 'call', note: d.note }));
+                break;
+            case 'invite_meet':
+                parts.push(formatCharInviteTag({ kind: 'meet', place: d.place, note: d.note }));
+                break;
             case 'music_action': {
                 const tail = d.args && d.args.length > 0 ? `|${d.args.join('|')}` : '';
                 parts.push(`[[MUSIC_ACTION:${d.verb}${tail}]]`);
@@ -516,7 +526,7 @@ export interface PostProcessApiCall {
     headers: Record<string, string>;
     /** 当前生效的 API (拿 model / 兜底其他配置用) */
     /** maxTokens、reasoningEffort：二轮请求的输出上限和推理强度跟首轮同一份设置。 */
-    effectiveApi: { baseUrl: string; apiKey: string; model: string; maxTokens?: number; reasoningEffort?: APIConfig['reasoningEffort'] };
+    effectiveApi: { baseUrl: string; model: string; maxTokens?: number; reasoningEffort?: APIConfig['reasoningEffort'] };
 }
 
 export interface PostProcessMusicHooks {
@@ -832,7 +842,6 @@ export async function applyAssistantPostProcessing(
     const agenticCtx: AgenticToolCtx = {
         signal: ctx.replyRun?.signal,
         char,
-        userProfile,
         realtimeConfig,
         xhsCaches: ctx.xhsCaches,
         lastXhsNotesRef,
@@ -883,7 +892,9 @@ export async function applyAssistantPostProcessing(
             } else {
                 // 剩下两种才是真没落地。两种原因分开讲：一种是标签认出来了但今天的表里
                 // 没有对得上的时段，一种是标签本身就没写对，用户能做的事不一样。
-                const failureNote = result.rejectedCount > 0
+                const failureNote = result.rejectedReason === 'generating'
+                    ? '日程正在重新生成，角色对日程的修改已跳过'
+                    : result.rejectedCount > 0
                     ? '日程修改未找到匹配的时段，已跳过'
                     : '日程修改的格式无法识别，已跳过';
                 if (notifyScheduleChangeFailed) notifyScheduleChangeFailed(failureNote);
@@ -1458,11 +1469,18 @@ export async function applyAssistantPostProcessing(
      * 一轮正文的副作用与展示。aiContent 是这一轮的正文；回连标签在这里只剥不执行。
      * isLastRound 决定这一轮没话时补不补一句。
      */
+    const pendingInvites: CharInviteDirective[] = [];
+    let malformedInvites = 0;
     const processRoundText = async (roundThinkingChain: string | null, isLastRound: boolean): Promise<void> => {
         roundLastTextId = undefined;
         // 应用锁排在这一轮所有副作用的最前面：下面的小红书卡片也带继承标记、先于正文落库，
         // 锁排在它后面的话，卡片落库后中断，重试会当成副作用已跑完、不再重放，锁就丢了。
         aiContent = await replyStep(async () => consumeAppLocks(aiContent));
+        // 来电和见面邀请先收着，整条回复说完再发（见循环后面的 deliverCharInvites）。
+        const invites = extractCharInviteDirectives(aiContent);
+        aiContent = invites.cleanedText;
+        pendingInvites.push(...invites.directives);
+        malformedInvites += invites.malformedCount;
         // 只给云端回放的空回复兜底用（见 Step 6）。
         const recallMatch = aiContent.match(/\[\[RECALL:\s*(\d{4})[-/年](\d{1,2})\]\]/);
         const searchMatch = aiContent.match(/\[\[SEARCH:\s*(.+?)\]\]/);
@@ -2247,6 +2265,21 @@ export async function applyAssistantPostProcessing(
         const traceMsgId = turnLastAssistantId;
         await replyStep(async () => DB.updateMessageMetadata(traceMsgId, previous => ({ ...(previous || {}), sourceSearchTrace }))
             .catch(error => console.warn('[SourceTextSearch] 翻找原文轨迹写入失败', { messageId: traceMsgId, error })));
+        setMessages(await replyStep(readRefreshTail));
+    }
+
+    // 排在所有气泡后面：角色先把话说完，电话才响，卡片也接在那句话下面。
+    // 云端回复中断重试时，它不跟着别的副作用一起跳过（activeMsgRuntime.prepareInboxRetry）。
+    if (pendingInvites.length || malformedInvites) {
+        await replyStep(async () => deliverCharInvites({
+            char,
+            directives: pendingInvites,
+            malformedCount: malformedInvites,
+            // 来电按这条消息说出口的时刻判断还响不响；本机生成的刚说完，就是现在
+            spokenAt: skipSecondPassLLM ? utteranceAt.getTime() : Date.now(),
+            fromCloud: !!skipSecondPassLLM,
+            save: card => persistMessage({ ...card, charId: char.id, role: 'assistant', metadata: { ...(mcdInheritMeta || {}), ...card.metadata } }),
+        }));
         setMessages(await replyStep(readRefreshTail));
     }
 

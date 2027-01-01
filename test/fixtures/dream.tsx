@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {OSPreviewProvider} from '../../context/OSContext';
 import DreamTheater from '../../apps/DreamTheater';
 import {isLostDream} from '../../utils/dreamWeave';
+import {DB} from '../../utils/db';
 import type {CharacterProfile, DreamScript, LostDream} from '../../types';
 import {DreamCanvas} from '../../apps/dream/DreamCanvas';
 import {scenes, type World, type Scene, type Printing} from '../../apps/dream/dreamLayout';
@@ -33,8 +34,8 @@ const film: DreamScript = {
 };
 const old: DreamScript = {archetype:'ocean', title:'旧日潮汐', buff:{label:'微凉'}, fragments:[{kind:'word',text:'海'},{kind:'line',text:'它空了。'}]};
 const demo = {id:'dream-qa',name:'阿眠',scheduleFeatureEnabled:true, memories:[], dreamLogs:[
-    {id:'old',timestamp:1,archetype:old.archetype,title:old.title,script:old,fragmentsCount:2},
-    {id:'film',timestamp:2,archetype:film.archetype,title:'星期三的影子',script:{...film,title:'星期三的影子'},fragmentsCount:film.fragments.length},
+    {id:'old',timestamp:1,archetype:old.archetype,title:old.title,script:old},
+    {id:'film',timestamp:2,archetype:film.archetype,title:'星期三的影子',script:{...film,title:'星期三的影子'}},
 ]} as CharacterProfile;
 const base = location.origin + '/__dream_preview';
 const original = window.fetch.bind(window);
@@ -49,6 +50,7 @@ window.fetch = async(input, init) => {
     const archetype = prompt.match(/"archetype": "([a-z]+)"/)?.[1];
     const script = isLostDream(archetype) ? film : old;
     document.body.dataset.request = archetype;
+    document.body.dataset.requestCount = String(Number(document.body.dataset.requestCount || 0) + 1);
     return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({...script,archetype})}}]}),{headers:{'content-type':'application/json'}});
 };
 function App() {
@@ -64,7 +66,8 @@ function App() {
         },
         addToast:(s:string)=>{document.body.dataset.toast=s},registerBackHandler:()=>()=>{}} as any;
     return <OSPreviewProvider value={os}>
-        <output hidden data-logs={char.dreamLogs?.length} data-buffs={char.activeBuffs?.length || 0}/>
+        <output hidden data-logs={char.dreamLogs?.length} data-buffs={char.activeBuffs?.length || 0}
+            data-printing={JSON.stringify(char.dreamLogs?.[0]?.script?.printing)}/>
         <DreamTheater key={rev} char={char} onExit={()=>setRev(r=>r+1)}/>
     </OSPreviewProvider>;
 }
@@ -74,6 +77,13 @@ const stages: Record<LostDream, [World,World]> = {
     loop:['tide','night'], reflection:['static','bloom'], rewind:['cinema','tide'],
     nested:['static','night'], crosstalk:['tide','cinema'], vanish:['night','paper'], eclipse:['static','tide'],
 };
+// 每份样张各自开场。前六份走完六种底色，另两份和第一份比较夜色的不同构图。
+const samples: Pick<Printing,'world'|'lead'>[] = [
+    {world:'night',lead:'orbit'}, {world:'paper',lead:'margin'},
+    {world:'tide',lead:'rain'}, {world:'cinema',lead:'pass'},
+    {world:'bloom',lead:'spiral'}, {world:'static',lead:'double'},
+    {world:'night',lead:'scatter'}, {world:'night',lead:'mirror'},
+];
 function Scenes() {
     const [hash,setHash] = useState(location.hash);
     React.useEffect(()=>{
@@ -83,19 +93,30 @@ function Scenes() {
     },[]);
     const [name,variant] = hash.slice(1).split('-');
     const theme = isLostDream(name) ? name : 'loop';
-    return <View key={hash} theme={theme} second={variant==='1'}/>;
+    return <View key={hash} theme={theme} second={name!=='layout' && variant==='1'}
+        sample={name==='layout' ? Number(variant) : undefined}/>;
 }
-function View({theme,second}: {theme:LostDream;second:boolean}) {
+function View({theme,second,sample}: {theme:LostDream;second:boolean;sample?:number}) {
     const [revealed,setRevealed] = useState(1);
-    const route: Scene[] = [...scenes[theme]];
-    if(second) [route[0],route[1]] = [route[1],route[0]];
-    const print: Printing = {theme, seed:second ? 7131 : 1182, route, lead:second ? 'mirror' : 'scatter',
-        world:stages[theme][Number(second)], eclipse:theme==='eclipse'};
-    return <div className="dt-shell absolute inset-0 flex flex-col overflow-hidden text-white">
-        <DreamCanvas script={{...film,archetype:theme}} printing={print} revealed={revealed}
+    // 和正式播放一致，同场内只改变已读进度，不在每次点击时重建剧本和分镜。
+    const script = React.useMemo(()=>({...film,archetype:theme}),[theme]);
+    const print = React.useMemo<Printing>(()=>{
+        const route: Scene[] = [...scenes[theme]];
+        if(second) [route[0],route[1]] = [route[1],route[0]];
+        return {theme, seed:second ? 7131 : 1182, route, lead:second ? 'mirror' : 'scatter',
+            world:stages[theme][Number(second)], eclipse:theme==='eclipse',
+            ...(sample===undefined ? {} : samples[sample])};
+    },[theme,second,sample]);
+    return <div data-sample={sample} className="dt-shell absolute inset-0 flex flex-col overflow-hidden text-white">
+        <DreamCanvas script={script} printing={print} revealed={revealed}
             onAdvance={()=>setRevealed(n=>n%film.fragments.length+1)} onWake={()=>setRevealed(1)} onExit={()=>setRevealed(1)}/>
     </div>;
 }
 const root=createRoot(document.getElementById('root')!);
-root.render(location.search==='?scenes' ? <Scenes/> : <App/>);
+if (location.search==='?scenes') root.render(<Scenes/>);
+else {
+    // 正式流程在生成结束后会核实角色还在，预览角色也要写入独立测试空间。
+    await DB.saveCharacter(demo);
+    root.render(<App/>);
+}
 import.meta.hot?.dispose(()=>{window.fetch=original;root.unmount()});

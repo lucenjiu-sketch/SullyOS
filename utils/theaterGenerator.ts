@@ -1,4 +1,5 @@
 import { startContractActivity } from './contractActivity';
+import { taskMaxTokens, type OutputLimitSource } from './outputLimit';
 /**
  * 日程小剧场（窥视演出）生成器。
  *
@@ -7,7 +8,7 @@ import { startContractActivity } from './contractActivity';
  * 不知道自己被观看（纯纪录片式窥视），逐行播放，像看一段小短剧。
  *
  * 注入面与见面（DateApp）/ 日程对齐，复用同一批零件：
- *   - 人设全量：ContextBuilder.buildCoreContext(char, user, true)
+ *   - 人设全量：ContextBuilder.buildCharacterRequest
  *   - 该时段的硬事实：activity / location / description
  *   - 当天意识流底色：flowNarrative（按时段）或 slot.innerThought
  *   - 情绪 buff：char.buffInjection
@@ -22,14 +23,13 @@ import { ContextBuilder } from './context';
 import { contractSlotsForDay, overlayContractSlots } from './contractAppointments';
 import { DB } from './db';
 import { resolveCharTimeZone } from './timezone';
-import { throwIfAborted } from './abortSignal';
 import { safeFetchJson, extractContent } from './safeApi';
 import { isScheduleFeatureOn } from './scheduleGenerator';
 import { getFlowNarrativeKey } from './scheduleInjection';
 import { DATE_STYLE_PRESETS } from './datePrompts';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
 
-interface ApiConfig {
+interface ApiConfig extends OutputLimitSource {
     baseUrl: string;
     apiKey: string;
     model: string;
@@ -52,7 +52,6 @@ function pickStyleHint(char: CharacterProfile): string {
 }
 
 function buildTheaterPrompt(
-    baseContext: string,
     char: CharacterProfile,
     user: UserProfile,
     slot: ScheduleSlot,
@@ -96,9 +95,7 @@ function buildTheaterPrompt(
 这段戏**多数时候跟 ${uname} 无关**。趁没人时，把 ta 独处时真实、私密、甚至有点怪的内心活动写细：忽然冒出来的奇怪念头、对某件小事莫名的执念、自我吐槽 / 自我和解、一人分饰两角的内心小剧场、被一段回忆突然击中……要**非常具体**，让人觉得"原来 ta 私下是这样"。这些都要**贴着当前主题（${slot.activity}）自然流淌**。
 `;
 
-    return `${baseContext}
-
-## Task: 生成一段「窥视小剧场」
+    return `## Task: 生成一段「窥视小剧场」
 
 现在，「${uname}」正在悄悄窥视「${char.name}」此刻的生活片段。
 
@@ -221,10 +218,10 @@ export async function generateSlotTheater(
 
         const backdrop = pickNarrativeBackdrop(schedule, slot);
         const styleHint = pickStyleHint(char);
-        const prompt = buildTheaterPrompt('', char, userProfile, slot, backdrop, styleHint);
+        const prompt = buildTheaterPrompt(char, userProfile, slot, backdrop, styleHint);
 
         const messages = await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.scheduleTheater' }, [{ role: 'user', content: prompt }]);
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
@@ -233,14 +230,13 @@ export async function generateSlotTheater(
                 messages,
                 temperature: 0.9,
                 // 12–18 行、每行可写得有质感，2600 容易把最后一拍截断；放宽到 4600 留足尾巴。
-                max_tokens: 4600,
+                max_tokens: taskMaxTokens(apiConfig, 4600),
             }),
             signal,
-            __sullyFixedOutputLimit: true,
         }, 0, 0, { appName: '日程系统', charId: char.id, charName: char.name, purpose: '小剧场生成' });
         const lines = parseTheaterLines(extractContent(data));
         if (lines.length === 0) throw new Error('模型未返回小剧场内容。请重试。');
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
 
         const theater: SlotTheater = { lines, generatedAt: Date.now() };
 

@@ -44,13 +44,11 @@ describe('圣诞特别时光的统计边界', () => {
         ].sort());
     });
 
-    it('守夜只报模式和祈愿方式，不上传祈愿正文、笔迹或回音', () => {
+    it('守夜只报两种回放入口和明信片导出，不上传祈愿正文、笔迹或回音', () => {
         expect(calls('ChristmasVigilEvent.tsx')).toEqual([
-            "trackEvent('进入圣诞特别活动',{模式:online&&apiReady?'模型生成':'离线守夜'})",
             "trackEvent('进入圣诞特别活动',{模式:'重看记录'})",
             "trackEvent('进入圣诞特别活动',{模式:'直达守夜窗'})",
-            "trackEvent('完成圣诞特别活动守夜',{模式:bundle.source==='llm'?'模型记忆':'基础守夜',祈愿方式:payload.card.userPrayerText?'写字留痕':payload.card.userDrewFrost?'无言指痕':'静坐留白',})",
-            "trackEvent('圣诞守夜带着记录回私聊')", "trackEvent('导出圣诞守夜霜窗明信片')",
+            "trackEvent('导出圣诞守夜霜窗明信片')",
         ].sort());
     });
 });
@@ -123,6 +121,7 @@ const SCALE = {
     storageQuotaBytes: 1024 * 1024 * 1024,
     persistedStorage: false,
     standalone: false,
+    browserEngine: 'Safari 18',
 };
 
 interface FakeScript {
@@ -629,6 +628,7 @@ describe('规模档位', () => {
             storageQuotaBytes: 2_147_483_648,
             persistedStorage: true,
             standalone: true,
+            browserEngine: 'Safari 18',
         });
 
         const payload = JSON.stringify(tracked[0][1]);
@@ -683,6 +683,20 @@ describe('规模档位', () => {
         const a = await loadModule(true);
         a.trackDataScaleOnce({ ...SCALE, standalone: false });
         expect((tracked[0][1] as any)['全屏运行']).toBe('否');
+    });
+
+    it('带上构建日期，只到天', async () => {
+        installFakeDom({ withUmami: true });
+        const a = await loadModule(true);
+        a.trackDataScaleOnce({ ...SCALE });
+        expect((tracked[0][1] as any)['构建日期']).toBe('1970-01-01');
+    });
+
+    it('带上浏览器内核的版本档位', async () => {
+        installFakeDom({ withUmami: true });
+        const a = await loadModule(true);
+        a.trackDataScaleOnce({ ...SCALE, browserEngine: 'Chromium 92-97' });
+        expect((tracked[0][1] as any)['浏览器内核']).toBe('Chromium 92-97');
     });
 
     it('节流标记不落 localStorage —— 统计不给自己记账', async () => {

@@ -47,7 +47,7 @@ import { isAmsg2EnabledForChar } from './amsg2Tasks';
 import { getCharNameById } from './charNameRegistry';
 import { getLocalDateKey } from './localDate';
 import { groupTopicSummaryText } from './groupChat/topicBoxes';
-import { getDailyScheduleForChar } from './dailySchedule';
+import { getScheduleKnownToChar } from './scheduleGenerating';
 import { formatRelativeAge } from './groupChat/relativeTime';
 import { isBlobRef } from './blobRef';
 import { getXhsCardImageRefs, shouldAttachXhsCardImages } from './xhsCardImages';
@@ -56,6 +56,7 @@ import { resolveRpPromptToggles } from './rpPromptToggles';
 import { normalizeVoiceTags } from './sanitize';
 import { buildAppLockStatus } from './appLockPrompt';
 import { getAppLockPromptContext } from './appLockPromptContext';
+import { buildCharInviteTeaching } from './charInvitePrompt';
 
 // 语音格式指导按当前 TTS 服务商二选一：用 MiniMax 才注入 MiniMax 那套（含 <#秒#> 停顿标记），
 // 用鱼声则注入鱼声版（去掉 MiniMax 专属标记，改用标点 / 省略号控制停顿）。
@@ -418,20 +419,11 @@ export const ChatPrompts = {
         categories: EmojiCategory[],
         currentMsgs: Message[],
         realtimeConfig?: RealtimeConfig,
-        evolvedNarrative?: string,
-        userListeningContext?: {
-            songName: string;
-            artists: string;
-            lyricWindow: string[];
-            activeIdx: number;
-        } | null,
-        isListeningTogether?: boolean,
-        musicCfg?: MusicCfg,
         promptOptions?: PromptBuildOptions,
     ): Promise<string> => {
         const parts = await ChatPrompts.buildSystemPromptParts(
             char, userProfile, groups, emojis, categories, currentMsgs,
-            realtimeConfig, evolvedNarrative, userListeningContext, isListeningTogether, musicCfg,
+            realtimeConfig, undefined, undefined, undefined, undefined,
             // 本接口只返回文本，不能把深度条目移交给会被丢弃的 history 返回值。
             undefined, { ...promptOptions, history: undefined },
         );
@@ -502,7 +494,7 @@ export const ChatPrompts = {
         //    总开关关闭时跳过查询与注入，确保不额外调用任何 LLM 依赖链
         const scheduleFeatureOn = !forFirePack && isScheduleFeatureOn(char);
         const schedulePromise: Promise<DailySchedule | null> = scheduleFeatureOn
-            ? getDailyScheduleForChar(char).catch(e => {
+            ? getScheduleKnownToChar(char).catch(e => {
                 console.error('Failed to load daily schedule:', e);
                 return null;
             })
@@ -809,8 +801,8 @@ ${groupLogStr}\n`;
         // 应用内锁：只给私聊。群聊、家园、彼方、见面这些场景的回复没人解析锁标签，教了就是空头支票；
         // 主动消息模板不烤，锁的剩余时长由 Worker 到点渲染（docs/app-lock.md「角色看到什么」）。
         // 教学跟着可锁名单走、几轮不变，进稳定段；状态每轮现读，和音乐、日程一起进实时段。
-        const appLockOn = char.appLockEnabled === true && !forFirePack
-            && promptOptions?.appRules === undefined && promptOptions?.scene === 'chat.private';
+        const plainPrivateChat = !forFirePack && promptOptions?.appRules === undefined && promptOptions?.scene === 'chat.private';
+        const appLockOn = char.appLockEnabled === true && plainPrivateChat;
         let appLockTeaching = '';
         if (appLockOn) {
             const now = Date.now();
@@ -1196,15 +1188,16 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
         }
 
         baseSystemPrompt += appLockTeaching;
+        // 来电与见面邀请同样只有私聊认得标签（docs/character-invites.md）；云端快照由 activeMsgClient 自己接上。
+        if (plainPrivateChat) baseSystemPrompt += buildCharInviteTeaching(char);
 
         // 特殊模式结束后的第一轮必须把输出格式重新锚定到 ChatApp。
-        // 主聊天路径会从完整 DB 历史算好 returningFromMode；直接调用 ChatPrompts 的旧路径
-        // 则用 currentMsgs 兜底。不能再看固定的倒数第二条：用户可能连续发多个气泡，界面
-        // 状态也会隐藏 date/call/story 消息，而 API 历史仍会携带它们。
+        // returningFromMode 由调用方从完整 DB 历史算好传入：界面状态会隐藏 date/call/story
+        // 消息，而 API 历史仍会携带它们。
         // fire_pack 不烤：打包时确实刚挂电话，但那条主动消息可能是第二天凌晨才发出去的，
         // 角色照着这句接一句「刚才电话里说的那个……」就穿帮了。
         const returningFromMode = !forFirePack && promptOptions?.appRules === undefined
-            ? (promptOptions?.returningFromMode || detectChatModeTransition(currentMsgs))
+            ? promptOptions?.returningFromMode
             : null;
         if (returningFromMode) {
             const modeLabel: Record<ChatModeTransition, string> = {
@@ -1262,7 +1255,6 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
         char: CharacterProfile,
         userProfile: UserProfile,
         emojis: Emoji[],
-        processedExcludeIds?: Set<number>,
         options?: {
             useVisionDescriptions?: boolean;
             stickerVision?: boolean;
@@ -1278,11 +1270,7 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
         // Filter Logic
         // 新版上下文范围由 chatContextRange 先按「自适应/拉杆最大范围」取窗；
         // 这里再次校验统一边界，兼容只提供内存快照的入口。
-        let effectiveHistory = selectCharacterContextMessages(messages, char, options?.contextHighWaterMark);
-        // Memory Palace: 过滤已被记忆宫殿处理过的消息（由向量记忆替代，节省 token）
-        if (processedExcludeIds && processedExcludeIds.size > 0) {
-            effectiveHistory = effectiveHistory.filter(m => !processedExcludeIds.has(m.id));
-        }
+        const effectiveHistory = selectCharacterContextMessages(messages, char, options?.contextHighWaterMark);
         const orderedHistory = options?.protectPendingChatTurn ? protectPendingChatTurn(effectiveHistory) : effectiveHistory;
         const expandedHistory = expandHomeContextHistory(orderedHistory.slice(-limit));
         const historySlice = options?.protectPendingChatTurn ? protectPendingChatTurn(expandedHistory) : expandedHistory;
@@ -1481,7 +1469,7 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                         content = baseText;
                     }
                 }
-                else if (m.type === 'contract_card' || (m.type as string) === 'webpage_card') {
+                else if (m.type === 'contract_card' || m.type === 'invite_card' || (m.type as string) === 'webpage_card') {
                     content = `${timeStr} ${normalizeMessageContent(m, char?.name || '你', userProfile?.name || '用户')}`;
                 }
                 else if (m.type === 'app_shortcut_card') {

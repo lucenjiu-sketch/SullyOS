@@ -11,9 +11,8 @@ import {
     type ShopStaff,
     type DollhouseState,
 } from '../types';
-import { isExpense, parseLedgerAmount } from '../utils/bankLedger';
+import { parseLedgerAmount } from '../utils/bankLedger';
 import { getLocalDateKey } from '../utils/localDate';
-import { sumMoney, roundMoney } from '../utils/format';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { useGeneration } from '../hooks/useGeneration';
 import { useAppShortcut } from '../utils/appShortcutLaunch';
@@ -21,7 +20,8 @@ import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { trackEvent } from '../utils/analytics';
 import { ContextBuilder } from '../utils/context';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
-import { dialogueMaxTokens, resolveDialogueApi } from '../utils/characterApi';
+import { resolveDialogueApi } from '../utils/characterApi';
+import { taskMaxTokens } from '../utils/outputLimit';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
 import { useCropPicker } from '../components/os/ImageCropDialog';
@@ -118,9 +118,6 @@ export default function BankApp() {
             if (!oldRoom && room) await DB.saveBankDollhouse(room);
             const migrated = migrateBankStateToV3(saved, charsRef.current, today);
             const next = openCafeDay(migrated, txs, charsRef.current, today, Date.now());
-            next.todaySpent = sumMoney(
-                txs.filter((t) => t.dateStr === today && isExpense(t)).map((t) => t.amount),
-            );
             await DB.saveBankState(next);
             if (!live) return;
             if (room) setDollhouse(room);
@@ -237,10 +234,7 @@ export default function BankApp() {
             await update((prev) => {
                 const next = openCafeDay(prev, txRef.current, charsRef.current, today, Date.now());
                 bonus = prev.shop.patisserieStudio?.rewardDate !== today && next.shop.patisserieStudio?.rewardDate === today ? dailyReceiptReward : 0;
-                return {
-                    ...next,
-                    todaySpent: roundMoney(prev.todaySpent + (txType === 'expense' ? amount : 0)),
-                };
+                return next;
             });
             setReceipt({ note: newTx.note, message: buildReceiptReaction(newTx), bonus });
             trackEvent('存钱罐小票结果', { 结果: '已出小票' });
@@ -266,13 +260,7 @@ export default function BankApp() {
 
         txRef.current = txRef.current.filter((t) => t.id !== id);
         setTransactions(txRef.current);
-        await update((p) => ({
-            ...openCafeDay(p, txRef.current, charsRef.current, today, Date.now()),
-            todaySpent:
-                tx.dateStr === today && isExpense(tx)
-                    ? Math.max(0, roundMoney(p.todaySpent - tx.amount))
-                    : p.todaySpent,
-        }));
+        await update((p) => openCafeDay(p, txRef.current, charsRef.current, today, Date.now()));
         addToast('记录已删除', 'success');
     };
     const handleAddGoal = async () => {
@@ -356,7 +344,7 @@ export default function BankApp() {
             if (saved && alive.current) setState(saved);
         }).catch(error => console.warn('[bank] 店铺刷新失败', error));
     } });
-    async function handleRefreshGuestbook(preferredCharId?: string) {
+    async function handleRefreshGuestbook() {
         if (guestbookGeneration.running) return;
         if (state.shop.actionPoints < guestbookRefreshCost) {
             addToast(`甜点币不足（需 ${guestbookRefreshCost} 币），先去茶席出餐或记一笔账吧`, 'error');
@@ -365,7 +353,6 @@ export default function BankApp() {
         const visitor = pickGuestbookVisitor(
             characters,
             state.shop.activeVisitor?.charId,
-            preferredCharId,
         );
         if (!visitor) {
             addToast('请先创建至少一位角色再来邀请串门', 'error');
@@ -418,7 +405,7 @@ export default function BankApp() {
                     body: JSON.stringify({
                         model: api.model,
                         messages,
-                        max_tokens: Math.max(800, dialogueMaxTokens(api)),
+                        max_tokens: taskMaxTokens(api, 8000),
                         stream: api.stream ?? false,
                     }),
                     signal: gen.signal,
@@ -443,7 +430,6 @@ export default function BankApp() {
             await update((p) => {
                 if (p.shop.actionPoints < guestbookRefreshCost) return p;
                 committed = true;
-                const charEntry = newEntries.find((e) => e.isChar);
                 return {
                     ...p,
                     shop: {
@@ -453,11 +439,7 @@ export default function BankApp() {
                             0,
                             maxGuestbookEntries,
                         ),
-                        activeVisitor: {
-                            charId: char.id,
-                            message: charEntry?.content || newEntries[0].content,
-                            timestamp: Date.now(),
-                        },
+                        activeVisitor: { charId: char.id },
                     },
                 };
             }, true);
@@ -518,7 +500,6 @@ export default function BankApp() {
             data-android={Capacitor.getPlatform() === 'android' || undefined}
             data-theme={studio?.posterTheme || DEFAULT_POSTER_THEME}
             data-tab={activeTab}
-            data-pet-scene={{game:"在咖啡馆照看店铺",studio:"在料理台做甜点",manage:"在处理店务",report:"在看账本"}[activeTab]}
             data-layout={layout}
             style={posterStyle(studio?.posterTheme)}
         >

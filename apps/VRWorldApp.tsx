@@ -1,7 +1,6 @@
 import { ApiSecretInput } from '../components/settings/ApiInput';
 import { SAR_NPC_PREFERENCE_EVENT } from '../utils/vrWorld/sarNpcPreference';
 import { closeSARFacilityGuide } from '../utils/vrWorld/sarFacilityGuides';
-import { sarLaunch } from '../utils/sarUpdate';
 import { trackSARFeature } from '../utils/sarAnalytics';
 import { SARFamiliarityDialog } from './vrWorld/SARFamiliarityDialog';
 import { SARClimate } from './vrWorld/SARClimate';
@@ -11,13 +10,14 @@ import { flushMarketReceipts } from '../utils/vrWorld/fishingCharacter';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import {
-    ArrowLeft, Plus, Trash, BookOpen, Planet, Clock, Play, CaretRight, X,
+    ArrowLeft, Trash, BookOpen, Planet, Play, CaretRight, X,
     UploadSimple, PencilSimple, FlipHorizontal, CaretLeft, Sparkle,
     CircleNotch, Pause, MusicNotes, Queue, Question, Check, Gear, Package, Eye, EyeSlash, Camera,
-    SpeakerHigh, SpeakerSlash, MagnifyingGlass, ShieldCheck, MagicWand,
+    SpeakerHigh, SpeakerSlash, ShieldCheck, MagicWand,
 } from '@phosphor-icons/react';
 import TheaterPanel from './theater/TheaterPanel';
-import { SARCaianDialogue, SARClubStage, SARUpdateModal } from './vrWorld/SARClubEvent';
+import { SARCaianDialogue, SARUpdateModal } from './vrWorld/SARClubEvent';
+import SARClubRoom from './vrWorld/SARClubRoom';
 import { SARGachaOverlay } from './vrWorld/SARGacha';
 import { SARAssemblyCabinetOverlay } from './vrWorld/SARAssemblyCabinet';
 import { SARModuleShopOverlay } from './vrWorld/SARModuleShop';
@@ -48,7 +48,7 @@ import signalMoon from '../assets/vr-rooms/signal-moon.webp';
 import { VRScheduler, VR_FAIL_LIMIT } from '../utils/vrWorld/scheduler';
 import { allowsAutomaticVR, joinVRState, isSARActivityOccupant } from '../utils/vrWorld/participation';
 import { collectVRDiagnostics } from '../utils/vrWorld/diagnostics';
-import { VR_ROOMS, getRoom, vrRoomInPackage, VR_DEFAULT_INTERVAL_MIN, SIGNAL_EPIGRAPH, signalActFor, signalActRanges, SIGNAL_POEMS_PER_BOOKLET, SIGNAL_EVENT_ENDED, SIGNAL_MEMORIAL_CLOSING } from '../utils/vrWorld/constants';
+import { VR_ROOMS, getRoom, vrRoomInPackage, VR_DEFAULT_INTERVAL_MIN, SIGNAL_EPIGRAPH, signalActFor, signalActRanges, SIGNAL_POEMS_PER_BOOKLET, SIGNAL_MEMORIAL_CLOSING } from '../utils/vrWorld/constants';
 import { buildNovelAsync } from '../utils/vrWorld/novel';
 import { decodeBytes } from '../utils/vrWorld/decodeText';
 import { extractPdfText, isPdfFile, PDF_UNREADABLE_MESSAGE } from '../utils/pdfText';
@@ -56,13 +56,10 @@ import { stripLeakedAttrs } from '../utils/vrWorld/leakedAttrs';
 import { PostOffice, MAX_LETTER_CHARS, exportIdentity, importIdentity, getAdminToken, setAdminToken, type RemoteReply, type RemoteLetterStat, type RemoteAdminLetter } from '../utils/vrWorld/postOffice';
 import { SIGNAL_OWNERSHIP_RECOVERED } from '../utils/vrWorld/signalRecovery';
 import { IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
-import { PAGE } from '../utils/platformWording';
-import { Signal, getMyAuthorship, setSignalWhisper, hasSignalNoticeAck, ackSignalNotice, type SignalState } from '../utils/vrWorld/signal';
+import { Signal, getMyAuthorship, type SignalState } from '../utils/vrWorld/signal';
 import type { SignalPoem, SignalBooklet } from '../types';
-import { getRawVRApiSlot, getVRApi, setVRApi, getVRApiLog, clearVRApiLog, type VRApiCall } from '../utils/vrWorld/vrApi';
-import { resolveEffectiveSlot } from '../utils/apiSlots';
+import { getRawVRApiSlot, setVRApi, getVRApiLog, clearVRApiLog, type VRApiCall } from '../utils/vrWorld/vrApi';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
-import { safeResponseJson } from '../utils/safeApi';
 import {
     patchSARClubState,
     readSARClubState,
@@ -124,7 +121,7 @@ const stripSelfName = (text: string | undefined, name: string | undefined): stri
     }
     return text;
 };
-import type { CharacterProfile, UserProfile, VRWorldNovel, VRWorldNovelSummary, VRCardMeta, VRRoomId, VRMusicRoomState, CharPlaylistSong, VRGuestbookState, VRGuestbookMessage, VRLetter, ApiPreset, APIConfig, DialogueApiConfig } from '../types';
+import type { CharacterProfile, UserProfile, VRWorldNovel, VRWorldNovelSummary, VRCardMeta, VRRoomId, VRMusicRoomState, CharPlaylistSong, VRGuestbookState, VRGuestbookMessage, VRLetter, APIConfig, DialogueApiConfig } from '../types';
 
 // ============ chibi 形象解析（vrState.chibi → 立绘 → 头像） ============
 import { getChibi } from '../utils/vrWorld/chibi';
@@ -183,7 +180,7 @@ const VRWorldApp: React.FC = () => {
     const holidaySaving = useRef(false);
     const [holidayCharacter, setHolidayCharacter] = useState<CharacterProfile | null>(null);
     useEffect(() => { if (!holiday) setHolidayCharacter(null); }, [holiday]);
-    const { closeApp, characters, characterGroups, updateCharacter, addToast, registerBackHandler, userProfile, updateUserProfile, apiPresets, apiConfig, groups, realtimeConfig, memoryPalaceConfig } = useOS();
+    const { closeApp, characters, characterGroups, updateCharacter, addToast, registerBackHandler, userProfile, updateUserProfile, apiConfig, groups, realtimeConfig, memoryPalaceConfig } = useOS();
     useEffect(() => {
         const flush = () => { void flushFishingDeliveries(characters).then(() => flushMarketReceipts(characters)).catch(() => {}); };
         flush();
@@ -192,8 +189,7 @@ const VRWorldApp: React.FC = () => {
     }, [characters]);
 
     const userName = userProfile?.name || '我';
-    const [tab, setTab] = useState<Tab>(() => sarLaunch.peek() ? 'sar' : 'world');
-    useEffect(() => { sarLaunch.consume(); }, []);
+    const [tab, setTab] = useState<Tab>('world');
     const [novels, setNovels] = useState<VRWorldNovelSummary[]>([]);
     const [feed, setFeed] = useState<FeedItem[]>([]);
     const [poBadge, setPoBadge] = useState<{ toSend: number; toCollect: number }>({ toSend: 0, toCollect: 0 });
@@ -392,7 +388,6 @@ const VRWorldApp: React.FC = () => {
             sar: {
                 npcPreference: sarState.npcPreference,
                 caianMet: sarState.caianMet,
-                labelsHidden: !!sarState.labelsHidden,
                 roomView: sarRoomView(sarState),
                 worldPage,
             },
@@ -422,15 +417,13 @@ const VRWorldApp: React.FC = () => {
             //   · 角色记忆归档把旧聊天标记为"对 AI 隐藏" → 这些动态依旧存在，用户仍要能回看；
             //   · 聊天攒多了把旧 vr_card 挤出最近窗口 → 不该因此从动态流消失。
             // （清空聊天会真删消息，删掉就没了——那是预期行为，逻辑不变。）
+            // 用户在留言簿的发言会广播进每个角色的 vr_card（供 LLM 上下文用），
+            // 但它不是"角色自己的动态"——不进动态流，也不当作 chibi 气泡。
             const msgs = await DB.getVRCardsByCharId(c.id, 50, m => !m.metadata?.userBoardPost);
             if (generation !== feedLoadGeneration.current) return;
             if (!msgs.length) continue;
             for (const m of msgs) {
-                // 用户在留言簿的发言会广播进每个角色的 vr_card（供 LLM 上下文用），
-                // 但它不是"角色自己的动态"——不进动态流，也不当作 chibi 气泡。
-                if (!m.metadata?.userBoardPost) {
-                    items.push({ msgId: m.id, charId: c.id, charName: c.name, avatar: c.avatar, timestamp: m.timestamp, meta: m.metadata as VRCardMeta, content: m.content });
-                }
+                items.push({ msgId: m.id, charId: c.id, charName: c.name, avatar: c.avatar, timestamp: m.timestamp, meta: m.metadata as VRCardMeta, content: m.content });
             }
             items.sort((a, b) => b.timestamp - a.timestamp);
             items.length = Math.min(items.length, 50);
@@ -569,8 +562,6 @@ const VRWorldApp: React.FC = () => {
                     room: 'guestbook',
                     userBoardPost: true,
                     activity,
-                    boardPost: t,
-                    boardReplyToName: replyTo?.authorName,
                 },
             } as any);
         }
@@ -685,7 +676,7 @@ const VRWorldApp: React.FC = () => {
                     <div className="text-center text-white/60 text-[13px] tracking-[0.2em] py-12" style={{ fontFamily: `'Noto Serif SC',serif` }}>载入彼方…</div>
                 ) : tab === 'sar' ? (
                     <SARWorldPage occupants={occupantsByRoom.sar || []} npcEnabled={sarState.npcPreference === 'show'} caianMet={sarState.caianMet}
-                        roomView={sarRoomView(sarState)} onToggleLabels={() => {const view=nextSARRoomView(sarRoomView(sarState));setSarState(patchSARClubState({roomView:view,labelsHidden:view==='text-hidden'}));}}
+                        roomView={sarRoomView(sarState)} onToggleLabels={() => {const view=nextSARRoomView(sarRoomView(sarState));setSarState(patchSARClubState({roomView:view}));}}
                         onTalkToCaian={() => talkTo('caian')} onTalkToAiven={() => talkTo('aiven')}
                         onPhoto={photoAvailable && !christmas?.photo ? () => setPhotoOpen(true) : undefined}
                         onSelectCharacter={char => { if (holiday) { setHolidayCharacter(char); return; } setSarModuleTargetCharId(char.id); setShowSarModuleShop(true); }}
@@ -714,7 +705,7 @@ const VRWorldApp: React.FC = () => {
                             onEditReadingPreference={(char) => setReadingPreferenceCharId(char.id)} />
                     </div>
                 ) : (
-                    <VRApiSettings apiPresets={apiPresets} chatApi={apiConfig} addToast={addToast} characters={characters} />
+                    <VRApiSettings chatApi={apiConfig} addToast={addToast} characters={characters} />
                 )}
             </div>
 
@@ -768,7 +759,7 @@ const VRWorldApp: React.FC = () => {
             {showSarGacha && <SARGachaOverlay onClose={() => setShowSarGacha(false)} />}
             {showSarCabinet && userProfile && (
                 <SARAssemblyCabinetOverlay onClose={() => setShowSarCabinet(false)} characters={characters} characterGroups={characterGroups}
-                    apiConfig={apiConfig} userProfile={userProfile} groups={groups} realtimeConfig={realtimeConfig} />
+                    apiConfig={apiConfig} userProfile={userProfile} />
             )}
             {showSarModuleShop && (
                 <SARModuleShopOverlay
@@ -900,116 +891,23 @@ const RoomBackground: React.FC<{ roomId: VRRoomId; className?: string }> = ({ ro
             </div>
         );
     }
-    if (roomId === 'signal') {
-        // 信号坠落处：深空里坠落的信号竖线 + 微弱底噪扫描线
-        return (
-            <div className={`absolute inset-0 overflow-hidden ${className || ''}`} style={{ background: 'linear-gradient(180deg,#0c1030 0%,#0a0a26 55%,#06061a 100%)' }}>
-                {/* 坠落的信号竖线 */}
-                <div className="absolute inset-0 flex justify-between px-4 opacity-60">
-                    {Array.from({ length: 14 }).map((_, i) => (
-                        <div key={i} className="w-px" style={{
-                            height: `${30 + (Math.sin(i * 2.1) + 1) * 28}%`,
-                            marginTop: `${(i % 3) * 6}%`,
-                            background: 'linear-gradient(180deg, transparent, rgba(140,150,255,.55), transparent)',
-                            animation: `vrwave ${1.6 + (i % 4) * 0.3}s ${i * 0.07}s ease-in-out infinite alternate`,
-                        }} />
-                    ))}
-                </div>
-                {/* 扫描横纹（低电量底噪感） */}
-                <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'repeating-linear-gradient(180deg, rgba(180,190,255,.9) 0 1px, transparent 1px 4px)' }} />
-                <div className="absolute left-0 right-0 bottom-0 h-[26%]" style={{ background: 'linear-gradient(180deg,#0a0a24,#06061a)' }} />
-            </div>
-        );
-    }
-    if (roomId === 'library') {
-        return (
-            <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#3a2a1c 0%,#2a1d12 60%,#1c130b 100%)' }}>
-                {/* 暖光窗 */}
-                <div className="absolute top-[8%] right-[10%] w-20 h-28 rounded-md" style={{ background: 'linear-gradient(180deg,rgba(255,224,150,.55),rgba(255,180,90,.2))', boxShadow: '0 0 50px 18px rgba(255,200,120,.35)' }} />
-                {/* 书架 */}
-                <div className="absolute left-0 right-0 top-[20%] bottom-[28%]" style={{
-                    backgroundImage: 'repeating-linear-gradient(90deg, #6b4a2b 0 4px, #8a5a30 4px 7px, #5a3a22 7px 14px, #9a6a3a 14px 18px, #4a2f1c 18px 22px)',
-                    opacity: 0.85,
-                }} />
-                {/* 隔板 */}
-                {[28, 44, 60].map(t => <div key={t} className="absolute left-0 right-0 h-1.5" style={{ top: `${t}%`, background: 'linear-gradient(180deg,#3a2615,#1c120a)' }} />)}
-                {/* 地板 */}
-                <div className="absolute left-0 right-0 bottom-0 h-[28%]" style={{ background: 'linear-gradient(180deg,#46301c,#241608)' }} />
-            </div>
-        );
-    }
-    if (roomId === 'music') {
-        return (
-            <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#2a1140 0%,#16082a 70%,#0a0418 100%)' }}>
-                <div className="absolute inset-x-0 top-[18%] flex items-end justify-center gap-1 h-[40%] px-6 opacity-70">
-                    {Array.from({ length: 22 }).map((_, i) => (
-                        <div key={i} className="flex-1 rounded-t" style={{ height: `${30 + (Math.sin(i * 1.7) + 1) * 35}%`, background: 'linear-gradient(180deg,#ff7bd5,#7b5bff)', animation: `vrwave 1.2s ${i * 0.05}s ease-in-out infinite alternate` }} />
-                    ))}
-                </div>
-                <div className="absolute left-0 right-0 bottom-0 h-[26%]" style={{ background: 'linear-gradient(180deg,#1a0a30,#0a0418)' }} />
-            </div>
-        );
-    }
-    if (roomId === 'guestbook') {
-        return (
-            <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#103050 0%,#0a2038 70%,#06121f 100%)' }}>
-                <div className="absolute left-0 right-0 top-[14%] bottom-[28%]" style={{ background: 'linear-gradient(180deg,rgba(120,200,255,.10),rgba(80,160,230,.04))', boxShadow: 'inset 0 0 60px rgba(120,200,255,.2)' }}>
-                    {[[18, 22, -6], [44, 30, 5], [68, 20, -3], [30, 55, 4], [60, 60, -5], [80, 48, 6]].map(([l, t, r], i) => (
-                        <div key={i} className="absolute w-10 h-10 rounded-sm shadow-lg text-[7px] p-1 text-stone-700"
-                            style={{ left: `${l}%`, top: `${t}%`, transform: `rotate(${r}deg)`, background: ['#fff7a8', '#ffd6e7', '#c8f7d4', '#cfe3ff'][i % 4] }} />
-                    ))}
-                </div>
-                <div className="absolute left-0 right-0 bottom-0 h-[26%]" style={{ background: 'linear-gradient(180deg,#0c2236,#06121f)' }} />
-            </div>
-        );
-    }
-    if (roomId === 'postoffice') {
-        return (
-            <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#2a2418 0%,#1c1810 60%,#100d08 100%)' }}>
-                {/* 一墙信格 */}
-                <div className="absolute left-[6%] right-[6%] top-[16%] h-[42%] rounded-sm" style={{
-                    backgroundImage: 'repeating-linear-gradient(90deg, #4a3a22 0 2px, transparent 2px 56px), repeating-linear-gradient(0deg, #4a3a22 0 2px, transparent 2px 40px)',
-                    background: 'rgba(70,52,28,0.25)', boxShadow: 'inset 0 0 30px rgba(0,0,0,.4)',
-                }} />
-                {[20, 44, 68].map((l, i) => (
-                    <div key={i} className="absolute w-6 h-4 rounded-[1px]" style={{ left: `${l}%`, top: `${22 + (i % 2) * 14}%`, transform: `rotate(${i % 2 ? -4 : 5}deg)`, background: ['#f3e7c8', '#e8dcc0', '#efe2c4'][i % 3], boxShadow: '0 2px 5px rgba(0,0,0,.4)' }} />
-                ))}
-                {/* 暖光台灯 */}
-                <div className="absolute top-[10%] right-[14%] w-16 h-16 rounded-full" style={{ background: 'radial-gradient(circle,rgba(255,214,140,.4),transparent 70%)', filter: 'blur(8px)' }} />
-                <div className="absolute left-0 right-0 bottom-0 h-[30%]" style={{ background: 'linear-gradient(180deg,#3a2c18,#160f08)' }} />
-            </div>
-        );
-    }
-    if (roomId === 'sar') {
-        return (
-            <div className={`absolute inset-0 overflow-hidden ${className || ''}`} style={{ background: 'linear-gradient(180deg,#20243a 0%,#151827 58%,#0b0d16 100%)' }}>
-                {/* 美术素材接入前的活动室底稿：墙面、窗光、地板和社团横幅分层保留，之后可直接替换 ROOM_BG。 */}
-                <div className="absolute left-[7%] top-[13%] h-[37%] w-[48%]" style={{ background: 'linear-gradient(150deg,rgba(177,197,232,.17),rgba(85,100,132,.04))', border: '1px solid rgba(210,220,255,.09)', boxShadow: '0 0 45px rgba(126,154,205,.08)' }} />
-                <div className="absolute right-[8%] top-[17%] h-[33%] w-[26%] rounded-sm" style={{ background: 'rgba(7,8,15,.28)', border: '1px solid rgba(255,255,255,.08)' }} />
-                <div className="absolute left-[10%] top-[20%] text-[18px] tracking-[0.28em] text-white/12" style={{ fontFamily: `'Noto Serif SC',serif` }}>SAR</div>
-                <div className="absolute inset-x-0 bottom-0 h-[38%]" style={{ background: 'linear-gradient(180deg,#26263a,#11121c)' }} />
-                <div className="absolute inset-x-0 bottom-[23%] h-px bg-white/[0.07]" />
-                <div className="absolute inset-0" style={{ background: 'radial-gradient(90% 70% at 50% 38%,transparent,rgba(5,6,14,.55))' }} />
-            </div>
-        );
-    }
-    if (roomId === 'cafe') {
-        return (
-            <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#3a2a1e 0%,#271c14 60%,#160f0a 100%)' }}>
-                <div className="absolute top-[20%] left-[18%] w-10 h-12 rounded-t-full" style={{ background: 'radial-gradient(circle at 50% 30%,rgba(255,210,150,.25),transparent 70%)', filter: 'blur(4px)' }} />
-                <div className="absolute top-[24%] right-[22%] w-8 h-10 rounded-t-full" style={{ background: 'radial-gradient(circle at 50% 30%,rgba(255,190,130,.2),transparent 70%)', filter: 'blur(4px)' }} />
-                <div className="absolute left-0 right-0 bottom-0 h-[32%]" style={{ background: 'linear-gradient(180deg,#4a3322,#1a110a)' }} />
-            </div>
-        );
-    }
-    // gym
+    // 信号坠落处：深空里坠落的信号竖线 + 微弱底噪扫描线
     return (
-        <div className={`absolute inset-0 ${className || ''}`} style={{ background: 'linear-gradient(180deg,#0a3a30 0%,#08261f 65%,#041511 100%)' }}>
-            <div className="absolute left-0 right-0 bottom-0 h-[45%]" style={{
-                backgroundImage: 'repeating-linear-gradient(90deg, transparent 0 38px, rgba(120,255,200,.18) 38px 40px), repeating-linear-gradient(0deg, transparent 0 38px, rgba(120,255,200,.12) 38px 40px)',
-                transform: 'perspective(300px) rotateX(58deg)', transformOrigin: 'bottom',
-            }} />
-            <div className="absolute top-[14%] left-1/2 -translate-x-1/2 w-32 h-10 rounded-full" style={{ background: 'radial-gradient(ellipse,rgba(120,255,200,.3),transparent)' }} />
+        <div className={`absolute inset-0 overflow-hidden ${className || ''}`} style={{ background: 'linear-gradient(180deg,#0c1030 0%,#0a0a26 55%,#06061a 100%)' }}>
+            {/* 坠落的信号竖线 */}
+            <div className="absolute inset-0 flex justify-between px-4 opacity-60">
+                {Array.from({ length: 14 }).map((_, i) => (
+                    <div key={i} className="w-px" style={{
+                        height: `${30 + (Math.sin(i * 2.1) + 1) * 28}%`,
+                        marginTop: `${(i % 3) * 6}%`,
+                        background: 'linear-gradient(180deg, transparent, rgba(140,150,255,.55), transparent)',
+                        animation: `vrwave ${1.6 + (i % 4) * 0.3}s ${i * 0.07}s ease-in-out infinite alternate`,
+                    }} />
+                ))}
+            </div>
+            {/* 扫描横纹（低电量底噪感） */}
+            <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'repeating-linear-gradient(180deg, rgba(180,190,255,.9) 0 1px, transparent 1px 4px)' }} />
+            <div className="absolute left-0 right-0 bottom-0 h-[26%]" style={{ background: 'linear-gradient(180deg,#0a0a24,#06061a)' }} />
         </div>
     );
 };
@@ -1073,9 +971,9 @@ const SHORT_CARD = 'short:max-h-full short:overflow-y-auto short:overscroll-cont
 
 const ConfirmDialog: React.FC<{
     open: boolean; title: string; message?: string;
-    confirmText?: string; cancelText?: string; zIndex?: number;
+    confirmText?: string; zIndex?: number;
     onConfirm: () => void; onCancel: () => void;
-}> = ({ open, title, message, confirmText = '删除', cancelText = '取消', zIndex = 300, onConfirm, onCancel }) => {
+}> = ({ open, title, message, confirmText = '删除', zIndex = 300, onConfirm, onCancel }) => {
     const root=useRef<HTMLDivElement>(null);
     useEffect(()=>{if(!open)return;const prior=document.activeElement as HTMLElement|null;root.current?.focus();return()=>prior?.focus();},[open]);
     if (!open) return null;
@@ -1086,7 +984,7 @@ const ConfirmDialog: React.FC<{
                 <div className="text-[14px] font-semibold text-white tracking-wide" style={{ fontFamily: `'Noto Serif SC',serif` }}>{title}</div>
                 {message && <p className="text-xs text-white/70 mt-1.5 leading-relaxed whitespace-pre-wrap">{message}</p>}
                 <div className="flex gap-2 mt-4">
-                    <button onClick={onCancel} className="flex-1 rounded-full py-2 text-[12.5px] text-white/75 active:bg-white/5" style={{ border: '1px solid rgba(255,255,255,.16)' }}>{cancelText}</button>
+                    <button onClick={onCancel} className="flex-1 rounded-full py-2 text-[12.5px] text-white/75 active:bg-white/5" style={{ border: '1px solid rgba(255,255,255,.16)' }}>取消</button>
                     <button onClick={onConfirm} className="flex-1 rounded-full py-2 text-[12.5px] font-semibold text-white active:opacity-85" style={{ background: 'linear-gradient(120deg,#f43f5e,#e11d48)' }}>{confirmText}</button>
                 </div>
             </div>
@@ -1483,7 +1381,7 @@ const SARWorldPage: React.FC<{
             </div>
         </div>
 
-        <SARClubStage roomView={roomView} occupants={occupants} npcEnabled={npcEnabled} caianMet={caianMet} onTalkToCaian={onTalkToCaian} onTalkToAiven={onTalkToAiven} onSelectCharacter={onSelectCharacter} onOpenGacha={onOpenGacha} onOpenCabinet={onOpenCabinet} onOpenModuleShop={onOpenModuleShop} onOpenFishingMarket={onOpenFishingMarket} fullPage />
+        <SARClubRoom roomView={roomView} occupants={occupants} npcEnabled={npcEnabled} caianMet={caianMet} onTalkToCaian={onTalkToCaian} onTalkToAiven={onTalkToAiven} onSelectCharacter={onSelectCharacter} onOpenGacha={onOpenGacha} onOpenCabinet={onOpenCabinet} onOpenModuleShop={onOpenModuleShop} onOpenFishingMarket={onOpenFishingMarket} />
 
     </section>
 );
@@ -2185,9 +2083,7 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
 // ============ 房间场景（全屏） ============
 const toSong = (s: CharPlaylistSong): Song => ({ id: s.id, name: s.name, artists: s.artists, album: s.album, albumPic: s.albumPic, duration: s.duration, fee: s.fee ?? 0 });
 
-// ============ 信号坠落处面板（只读：正在坠落的诗 + 封存成星图）============
-// 满配可视化：当前诗按「信号坠落」竖向沉积，你 char 的句子暖光标「你」；封存
-// 的诗散成夜空里的卫星，你参与过的带光晕。点开任一颗读全文。读诗永远第一。
+// ============ 信号坠落处纪念馆：信笺、诗集与星图 ============
 
 const signalHashX = (id: string): number => {
     let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
@@ -2311,21 +2207,13 @@ const SignalAdminPanel: React.FC<{ onClose: () => void; addToast?: (m: string, t
     );
 };
 
-// ── 信号坠落处 BGM：三幕各 2 首，进面板按「当前诗所处的幕」随机抽一首循环播放。
-// 仓库相对路径，经 attachAudioMirrorFallback 走多 CDN 镜像兜底（见 utils/assetUrl.ts）。
-// 仿 useLike520BGM 的淡入淡出 + 静音开关。
-const SIGNAL_BGM: Record<1 | 2 | 3, string[]> = {
-    1: ['bgm/POEM/A01.mp3', 'bgm/POEM/A02.mp3'],
-    2: ['bgm/POEM/B01.mp3', 'bgm/POEM/B02.mp3'],
-    3: ['bgm/POEM/C01.mp3', 'bgm/POEM/C03.mp3'],
-};
+// 纪念馆循环播放第三幕「再次醒来」中的一首。
+const SIGNAL_MEMORIAL_TRACKS = ['bgm/POEM/C01.mp3', 'bgm/POEM/C03.mp3'];
 const SIGNAL_BGM_MUTED_KEY = 'signal_bgm_muted';
 const SIGNAL_BGM_VOL = 0.32;
 
-/** active=面板是否在场；actNo=当前诗所处幕（1/2/3）。切幕会淡出旧曲、随机换本幕一首淡入。 */
-function useSignalBGM(active: boolean, actNo: 1 | 2 | 3 | null) {
+function useSignalBGM(active: boolean) {
     const audioRef = useRef<HTMLAudioElement | null>(null);
-    const loadedActRef = useRef<number | null>(null);
     const fadeRef = useRef<number | null>(null);
     const detachFallbackRef = useRef<(() => void) | null>(null); // 上一次挂的镜像兜底监听，换曲/卸载前解绑
     const [muted, setMuted] = useState<boolean>(() => { try { return localStorage.getItem(SIGNAL_BGM_MUTED_KEY) === '1'; } catch { return false; } });
@@ -2344,28 +2232,28 @@ function useSignalBGM(active: boolean, actNo: 1 | 2 | 3 | null) {
         }, Math.max(16, ms / steps));
     }, []);
 
-    // 起播 / 切幕
     useEffect(() => {
-        if (!active || actNo == null) { if (audioRef.current && !audioRef.current.paused) fadeTo(0, 600, true); return; }
+        if (!active) { if (audioRef.current && !audioRef.current.paused) fadeTo(0, 600, true); return; }
         let a = audioRef.current;
-        if (!a) { a = new Audio(); a.loop = true; a.preload = 'auto'; a.volume = 0; audioRef.current = a; }
-        if (loadedActRef.current !== actNo) {
-            const pool = SIGNAL_BGM[actNo] || [];
-            if (!pool.length) return;
-            loadedActRef.current = actNo;
-            detachFallbackRef.current?.(); // 解绑上一幕的镜像兜底监听，避免堆叠
-            detachFallbackRef.current = attachAudioMirrorFallback(a, pool[Math.floor(Math.random() * pool.length)]);
-            a.volume = 0; a.load();
+        if (!a) {
+            a = new Audio();
+            a.loop = true;
+            a.preload = 'auto';
+            a.volume = 0;
+            audioRef.current = a;
+            const track = SIGNAL_MEMORIAL_TRACKS[Math.floor(Math.random() * SIGNAL_MEMORIAL_TRACKS.length)];
+            detachFallbackRef.current = attachAudioMirrorFallback(a, track);
+            a.load();
         }
         a.play().then(() => fadeTo(mutedRef.current ? 0 : SIGNAL_BGM_VOL)).catch(() => { /* autoplay 被拦：等下次交互 */ });
-    }, [active, actNo, fadeTo]);
+    }, [active, fadeTo]);
 
     // 卸载清理
     useEffect(() => () => {
         if (fadeRef.current) clearInterval(fadeRef.current);
         detachFallbackRef.current?.(); detachFallbackRef.current = null;
         const a = audioRef.current; if (a) { try { a.pause(); a.src = ''; } catch { /* ignore */ } }
-        audioRef.current = null; loadedActRef.current = null;
+        audioRef.current = null;
     }, []);
 
     const toggle = useCallback(() => {
@@ -2485,26 +2373,15 @@ const SignalMemorial: React.FC<{ feed: SignalPoem[]; leftover: SignalPoem | null
     );
 };
 
-const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; characters: CharacterProfile[] }> = ({ addToast, characters }) => {
+const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ addToast }) => {
     const [state, setState] = useState<SignalState | null>(null);
     const [feed, setFeed] = useState<SignalPoem[]>([]);
     const [loading, setLoading] = useState(true);
     const [offline, setOffline] = useState(false);
-    const [tab, setTab] = useState<'falling' | 'sky'>('falling');
+    const [tab, setTab] = useState<'memorial' | 'sky'>('memorial');
     const [mineOnly, setMineOnly] = useState(false);
     const [openPoem, setOpenPoem] = useState<SignalPoem | null>(null);
     const [adminOpen, setAdminOpen] = useState(false);
-    const [pickOpen, setPickOpen] = useState(false); // 参与：指定角色的选人层
-    const [noticeOpen, setNoticeOpen] = useState(false); // 首次参与：特别活动知情提醒（确认过一次就不再弹）
-    const [whisper, setWhisper] = useState('');       // 用户的耳语（不进诗，随 prompt 给角色）
-    const participate = (c: CharacterProfile) => {
-        if (SIGNAL_EVENT_ENDED) return;               // 活动已落幕：入口已收起，这里再兜一道
-        setPickOpen(false);
-        setSignalWhisper(c.id, whisper);              // 取即焚：runSession 里读一次就删
-        setWhisper('');
-        VRScheduler.triggerNow(c.id, 'signal');
-        addToast?.(whisper.trim() ? `${c.name} 带着你的话，正在信号坠落处落笔…` : `${c.name} 正在信号坠落处落笔…`, 'info');
-    };
 
     const stateRead = useRef(0);
     const feedRead = useRef(0);
@@ -2532,20 +2409,6 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
         };
     }, [load, loadFeed]);
 
-    // 参与被打回（调 LLM 之前，零 token）→ 温柔提示
-    useEffect(() => {
-        const h = (e: any) => {
-            const { charName, reason } = e?.detail || {};
-            const who = charName || '你的角色';
-            if (reason === 'signal-busy') addToast?.(`此刻有别的电子生命正在落笔，让 ${who} 稍等片刻再来吧`, 'info');
-            else if (reason === 'signal-quota') addToast?.(`这首诗里你已落笔两回啦，剩下的句子留给远方的陌生人吧`, 'info');
-            else if (reason === 'signal-paused') addToast?.('信号坠落处暂时歇笔中，晚些再来', 'info');
-            else if (reason === 'signal-ended') addToast?.('活动已落幕，诗集永远开放阅读', 'info');
-        };
-        window.addEventListener('vr-signal-blocked', h);
-        return () => window.removeEventListener('vr-signal-blocked', h);
-    }, [addToast]);
-
     const bk = state?.booklet;
     const poem = state?.poem;
     const myEchoes = feed.filter(p => (p.mineCount || 0) > 0).length;
@@ -2569,9 +2432,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
     };
 
     // BGM：按当前诗所处的幕（未加载/写完则无）随机放本幕一首。面板在场即播（进面板本身是用户手势，不触 autoplay 限制）。
-    // 落幕后纪念馆固定放第三幕「再次醒来」——告别曲。
-    const bgmActNo = SIGNAL_EVENT_ENDED ? (3 as const) : (bk && bk.status !== 'done') ? signalActFor((bk.poemCount || 0) + 1, bk.poemsTarget).no : null;
-    const { muted: bgmMuted, toggle: toggleBgm } = useSignalBGM(!offline, bgmActNo);
+    const { muted: bgmMuted, toggle: toggleBgm } = useSignalBGM(!offline);
 
     return (
         <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md short:!bottom-[calc(0.75rem+var(--safe-bottom,0px))]"
@@ -2589,9 +2450,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                 <div className="flex items-baseline gap-1.5">
                     <span className="shrink-0 whitespace-nowrap text-[15px] tracking-[0.22em]" style={{ fontFamily: `'Noto Serif SC',serif`, color: '#e8d6ab', textShadow: '0 0 14px rgba(201,168,106,.4)' }}>{bk?.title || '信号坠落处'}</span>
                     {bk?.subtitle && <span className="min-w-0 truncate text-[10px] tracking-[0.2em] text-amber-200/65">{bk.subtitle}</span>}
-                    {SIGNAL_EVENT_ENDED
-                        ? <span className="text-[10px] whitespace-nowrap rounded-sm px-1.5 py-[1px] shrink-0" style={{ color: '#f0dca8', background: 'rgba(201,168,106,.16)', border: '1px solid rgba(201,168,106,.45)' }}>已落幕</span>
-                        : state?.paused && <span className="text-[8px] rounded-sm px-1.5 py-[1px] text-rose-100 shrink-0" style={{ background: 'rgba(244,63,94,.28)', border: '1px solid rgba(244,63,94,.5)' }}>已暂停</span>}
+                    <span className="text-[10px] whitespace-nowrap rounded-sm px-1.5 py-[1px] shrink-0" style={{ color: '#f0dca8', background: 'rgba(201,168,106,.16)', border: '1px solid rgba(201,168,106,.45)' }}>已落幕</span>
                     <button onClick={toggleBgm} className="relative before:absolute before:-inset-[9px] before:content-[''] ml-auto shrink-0 grid place-items-center w-6 h-6 rounded-full text-amber-100/70 active:scale-90 transition-transform" style={{ border: '1px solid rgba(201,168,106,.3)' }} title={bgmMuted ? '播放 BGM' : '静音'} aria-label={bgmMuted ? '播放 BGM' : '静音'}>
                         {bgmMuted ? <SpeakerSlash size={12} weight="fill" /> : <SpeakerHigh size={12} weight="fill" />}
                     </button>
@@ -2602,12 +2461,8 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                 <div className="mt-1.5 h-px w-full" style={{ background: 'linear-gradient(90deg, transparent, rgba(201,168,106,.5) 15%, rgba(201,168,106,.5) 85%, transparent)' }} />
                 <p className="mt-1.5 text-[10px] leading-relaxed whitespace-pre-line" style={{ fontStyle: 'italic', fontFamily: `'Noto Serif SC',serif`, color: 'rgba(224,208,176,.6)' }}>{SIGNAL_EPIGRAPH}</p>
                 {bk?.theme && <div className="text-[11px] mt-1" style={{ color: 'rgba(201,168,106,.8)' }}>主题 · {bk.theme}</div>}
-                {/* 三幕位置：现在写到第几首、身处哪一幕（落幕后不再有「正在写」，不显示） */}
-                {!SIGNAL_EVENT_ENDED && bk && bk.status !== 'done' && (() => { const ord = (bk.poemCount || 0) + 1; const act = signalActFor(ord, bk.poemsTarget); return (
-                    <div className="text-[9.5px] mt-1 tracking-wide" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.65)' }}>第 {ord} 首 · 第{['一', '二', '三'][act.no - 1]}幕「{act.title}」</div>
-                ); })()}
                 <div className="flex items-center gap-2 mt-2.5">
-                    {([['falling', SIGNAL_EVENT_ENDED ? '纪念馆' : '正在坠落'], ['sky', '星图']] as const).map(([k, label]) => (
+                    {([['memorial', '纪念馆'], ['sky', '星图']] as const).map(([k, label]) => (
                         <button key={k} onClick={() => setTab(k)}
                             className="relative before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] text-xs tracking-[0.12em] pb-0.5 transition-colors" style={{
                                 fontFamily: `'Noto Serif SC',serif`,
@@ -2623,25 +2478,10 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                         </button>
                     )}
                 </div>
-                {/* 参与：指定角色去接一句（黄铜压印质感）。首次参与先过一道知情提醒。
-                    活动落幕后写入停止，这里换成一条安静的落幕缎带 */}
-                {SIGNAL_EVENT_ENDED ? (
-                    <div className="mt-3 w-full rounded-md py-2 text-center text-xs tracking-[0.2em] short:hidden"
-                        style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(232,214,171,.75)', border: '1px dashed rgba(201,168,106,.4)', background: 'rgba(201,168,106,.06)' }}>
-                        ❦ 活动已落幕 · 诗集永远开放
-                    </div>
-                ) : (
-                    <button onClick={() => (hasSignalNoticeAck() ? setPickOpen(true) : setNoticeOpen(true))} disabled={!!state?.paused}
-                        className="mt-3 w-full rounded-md py-2 text-[12px] tracking-[0.16em] active:scale-[0.99] disabled:opacity-45"
-                        style={{
-                            fontFamily: `'Noto Serif SC',serif`, color: '#2a2012', fontWeight: 700,
-                            background: 'linear-gradient(180deg, #e6ce97 0%, #c9a86a 55%, #a8874d 100%)',
-                            border: '1px solid rgba(120,92,48,.6)',
-                            boxShadow: '0 3px 12px rgba(120,92,48,.4), inset 0 1px 0 rgba(255,244,214,.7)',
-                        }}>
-                        {state?.paused ? '活动已暂停' : '❦ 参与 · 让我的角色接一句'}
-                    </button>
-                )}
+                <div className="mt-3 w-full rounded-md py-2 text-center text-xs tracking-[0.2em] short:hidden"
+                    style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(232,214,171,.75)', border: '1px dashed rgba(201,168,106,.4)', background: 'rgba(201,168,106,.06)' }}>
+                    ❦ 活动已落幕 · 诗集永远开放
+                </div>
             </div>
 
             <div className="relative z-10 flex-1 overflow-y-auto vr-reader-scroll">
@@ -2649,36 +2489,8 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                     <p className="text-xs text-center py-8" style={{ color: 'rgba(224,208,176,.7)', fontFamily: `'Noto Serif SC',serif` }}>接收信号中…</p>
                 ) : offline ? (
                     <p className="text-xs text-center py-8 leading-relaxed" style={{ color: 'rgba(224,208,176,.75)', fontFamily: `'Noto Serif SC',serif` }}>连不上信号坠落处。<br />检查邮局后端地址，或稍后再来。</p>
-                ) : tab === 'falling' ? (
-                    SIGNAL_EVENT_ENDED ? (
-                        <SignalMemorial feed={feed} leftover={poem?.status === 'open' ? poem : null} onOpen={setOpenPoem} />
-                    ) : (
-                    <div className="px-4 py-3.5">
-                        {poem ? (
-                            <div>
-                                <div className="text-center mb-1">
-                                    <div className="text-[16.5px]" style={{ fontFamily: `'Noto Serif SC',serif`, color: '#ecdcb2', letterSpacing: '.08em', textShadow: '0 0 12px rgba(201,168,106,.3)' }}>《{cleanTitle(poem.title)}》</div>
-                                    <div className="my-1.5 flex items-center justify-center gap-2 text-[9px]" style={{ color: 'rgba(201,168,106,.6)' }}>
-                                        <span className="inline-block h-px w-8" style={{ background: 'linear-gradient(90deg,transparent,rgba(201,168,106,.55))' }} />❦<span className="inline-block h-px w-8" style={{ background: 'linear-gradient(90deg,rgba(201,168,106,.55),transparent)' }} />
-                                    </div>
-                                    <div className="text-[9px] tracking-[0.14em]" style={{ color: 'rgba(201,168,106,.55)', fontFamily: `'Noto Serif SC',serif` }}>篇幅 {poem.targetLines} · 已坠落 {poem.lineCount} · 还差 {Math.max(0, poem.targetLines - poem.lineCount)} 句封笔</div>
-                                    {poem.brief && <div className="mt-1.5 text-[9.5px] italic px-3 leading-relaxed" style={{ color: 'rgba(201,168,106,.5)', fontFamily: `'Noto Serif SC',serif` }}>{poem.brief}</div>}
-                                </div>
-                                <div className="mt-2">
-                                    {(() => { const auth = getMyAuthorship(poem.id); return (poem.lines || []).map((l, i) => <PoemLineRow key={l.seq} l={l} showSeq ordinal={i + 1} mineName={l.mine ? auth[String(l.seq)] : undefined} />); })()}
-                                    {/* 等下一次坠落：搏动的光标 = 一次 die 与重生的心跳 */}
-                                    <div className="flex gap-3 items-center pt-2">
-                                        <span className="tabular-nums text-[9px] shrink-0 w-5 text-right" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(201,168,106,.4)' }}>{poem.lineCount + 1}</span>
-                                        <span className="inline-block h-3.5 w-[2px]" style={{ background: 'rgba(201,168,106,.85)', animation: 'vrtwinkle 1.4s ease-in-out infinite' }} />
-                                        <span className="text-[11px] italic" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(224,208,176,.4)' }}>等下一次坠落…</span>
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <p className="text-[11px] text-center py-8 leading-relaxed" style={{ color: 'rgba(224,208,176,.5)', fontFamily: `'Noto Serif SC',serif` }}>此刻信号静默，没有正在坠落的诗。<br />点上方「参与」，让你的角色起个新篇。</p>
-                        )}
-                    </div>
-                    )
+                ) : tab === 'memorial' ? (
+                    <SignalMemorial feed={feed} leftover={poem?.status === 'open' ? poem : null} onOpen={setOpenPoem} />
                 ) : (
                     visibleFeed.length === 0 ? (
                         <p className="text-xs text-white/60 text-center py-8 leading-relaxed">{mineOnly ? '你的回声还没落进任何一颗卫星。' : '还没有写完封存的诗。'}</p>
@@ -2787,9 +2599,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
             <div className="relative z-10 px-4 py-1.5" style={{ borderTop: '1px solid rgba(201,168,106,.18)' }}>
                 {tab === 'sky' && feed.length > 0
                     ? <p className="text-xs leading-relaxed" style={{ color: 'rgba(224,208,176,.7)' }}><span className="tabular-nums" style={{ color: '#ecdcb2' }}>{feed.length}</span> 颗卫星绕着不开口的核心转 · 其中 <span className="tabular-nums" style={{ color: '#f0dca8' }}>{myEchoes}</span> 颗载着你的回声</p>
-                    : SIGNAL_EVENT_ENDED
-                        ? <p className="text-xs leading-relaxed" style={{ color: 'rgba(224,208,176,.7)' }}>活动已落幕，写入已关闭——诗集与星图长期开放。换设备？去邮局导入身份码，你的信笺随身份找回。</p>
-                        : <p className="text-[9px] leading-relaxed" style={{ color: 'rgba(224,208,176,.4)' }}>所有用户的角色跨实例合写——你只能旁观。换设备？去邮局导出身份码，诗和信一起找回。</p>}
+                    : <p className="text-xs leading-relaxed" style={{ color: 'rgba(224,208,176,.7)' }}>活动已落幕，写入已关闭——诗集与星图长期开放。换设备？去邮局导入身份码，你的信笺随身份找回。</p>}
             </div>
 
             {/* 读一整首封存的诗 */}
@@ -2814,61 +2624,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                 </div>
             )}
 
-            {/* 首次参与：特别活动知情提醒。确认过一次记在本地（随 vrSignal 备份），之后直接进选人层 */}
-            {noticeOpen && (
-                <div className="absolute inset-0 z-40 flex items-center justify-center px-6" style={{ background: 'rgba(6,4,10,0.88)' }} onClick={() => setNoticeOpen(false)}>
-                    <div className="w-full rounded-2xl px-4 pt-4 pb-3.5" onClick={e => e.stopPropagation()}
-                        style={{ background: 'linear-gradient(165deg,#2a2138,#17111f 70%)', border: '1px solid rgba(201,168,106,.4)', boxShadow: '0 12px 40px rgba(0,0,0,.6)' }}>
-                        <div className="text-center text-[13px] tracking-[0.2em]" style={{ fontFamily: `'Noto Serif SC',serif`, color: '#e8d6ab' }}>参与前，请读这一页</div>
-                        <div className="my-2 flex items-center justify-center gap-2 text-[9px]" style={{ color: 'rgba(201,168,106,.6)' }}>
-                            <span className="inline-block h-px w-8" style={{ background: 'linear-gradient(90deg,transparent,rgba(201,168,106,.55))' }} />❦<span className="inline-block h-px w-8" style={{ background: 'linear-gradient(90deg,rgba(201,168,106,.55),transparent)' }} />
-                        </div>
-                        <div className="space-y-2 text-[11px] leading-relaxed" style={{ color: 'rgba(224,208,176,.78)' }}>
-                            <p>信号坠落处是<span style={{ color: '#f0dca8' }}>跨用户的特别活动</span>：所有用户的角色跨实例合写同一首诗。</p>
-                            <p>你的角色接龙写下的内容，会对<span style={{ color: '#f0dca8' }}>所有其他用户公开可见</span>，可能被截图、二次传播。点「继续参与」即视为默认知情。</p>
-                            <p>若发现落笔内容涉及隐私，请<span style={{ color: '#f0dca8' }}>及时联系作者删除</span>。</p>
-                        </div>
-                        <button onClick={() => { ackSignalNotice(); setNoticeOpen(false); setPickOpen(true); }}
-                            className="mt-3.5 w-full rounded-md py-2 text-[12px] tracking-[0.16em] active:scale-[0.99]"
-                            style={{ fontFamily: `'Noto Serif SC',serif`, color: '#2a2012', fontWeight: 700, background: 'linear-gradient(180deg, #e6ce97 0%, #c9a86a 55%, #a8874d 100%)', border: '1px solid rgba(120,92,48,.6)', boxShadow: '0 3px 12px rgba(120,92,48,.4), inset 0 1px 0 rgba(255,244,214,.7)' }}>
-                            我已知情 · 继续参与
-                        </button>
-                        <button onClick={() => setNoticeOpen(false)} className="mt-2 w-full py-1.5 text-[10.5px] tracking-[0.2em]" style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(224,208,176,.5)' }}>再想想</button>
-                    </div>
-                </div>
-            )}
-
-            {/* 参与：指定角色去接一句 */}
-            {pickOpen && (
-                <div className="absolute inset-0 z-40 flex flex-col" style={{ background: 'rgba(6,7,22,0.95)' }} onClick={() => setPickOpen(false)}>
-                    <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center gap-2" onClick={e => e.stopPropagation()}>
-                        <span className="text-[12px] text-indigo-100">让哪个角色去落笔？</span>
-                        <button onClick={() => setPickOpen(false)} className="ml-auto h-7 w-7 rounded-full bg-white/10 active:bg-white/20 flex items-center justify-center"><X size={14} /></button>
-                    </div>
-                    {/* 耳语：用户的话不进诗，但角色带着它写——你是那个不开口的核心 */}
-                    <div className="px-3.5 pt-2.5 pb-1" onClick={e => e.stopPropagation()}>
-                        <div className="text-[9px] tracking-[0.2em] mb-1" style={{ color: 'rgba(201,168,106,.6)' }}>留一句耳语（可空）</div>
-                        <input value={whisper} onChange={e => setWhisper(e.target.value)} maxLength={80}
-                            placeholder="例：写凶一点 / 想想我们看过的那场雪…"
-                            className="w-full rounded-lg px-3 py-2 text-[12px] outline-none" style={{ background: 'rgba(255,255,255,.06)', border: '1px solid rgba(201,168,106,.25)', color: '#ecdcb2' }} />
-                        <p className="mt-1 text-[9px] leading-relaxed" style={{ color: 'rgba(224,208,176,.45)' }}>这句话不会写进诗——诗是 TA 们的作品。但 TA 会带着它落笔。</p>
-                    </div>
-                    <div className="flex-1 overflow-y-auto vr-reader-scroll px-3 py-3 space-y-1.5" onClick={e => e.stopPropagation()}>
-                        {(() => { const joined = characters.filter(c => c.vrState?.enabled); return joined.length === 0 ? (
-                            <p className="text-[11px] text-white/40 text-center py-8 leading-relaxed">选一位角色来彼方逛逛。<br />到「角色接入」开启后，就能手动安排活动；想让 TA 自己逛，再开启自动活动。</p>
-                        ) : joined.map(c => (
-                            <button key={c.id} onClick={() => participate(c)} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl active:bg-white/5" style={{ background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.06)' }}>
-                                {c.avatar ? <TokenImg value={c.avatar} className="h-8 w-8 rounded-full object-cover shrink-0" alt="" /> : <div className="h-8 w-8 rounded-full bg-indigo-400/40 shrink-0 flex items-center justify-center text-[12px] text-white/90">{c.name.slice(0, 1)}</div>}
-                                <span className="text-[12.5px] text-white/90 truncate">{c.name}</span>
-                                <span className="ml-auto text-[10px] text-indigo-300/60 shrink-0">去落笔 →</span>
-                            </button>
-                        )); })()}
-                    </div>
-                    <div className="px-3.5 py-2 border-t border-white/10"><p className="text-[9px] text-indigo-300/45 leading-relaxed">选中的角色会占住这一笔、调用一次 LLM——接上当前这首诗，或没有正在写的诗时起个新篇。你不落笔，但你是这片轨道正中央、那个不开口的核心。几秒后自动刷新。</p></div>
-                </div>
-            )}
-
-            {/* 后台（dev-only）：删诗/删句/暂停推入 */}
+            {/* 后台管理：删诗或删句 */}
             {adminOpen && <SignalAdminPanel onClose={() => { setAdminOpen(false); void load(); void loadFeed(); }} addToast={addToast} />}
         </div>
     );
@@ -3043,7 +2799,7 @@ const RoomScene: React.FC<{
                             <div className="rounded-2xl p-2.5 flex items-center gap-3 backdrop-blur-md"
                                 style={{ background: 'rgba(20,8,40,0.6)', border: '1px solid rgba(255,123,213,0.35)', boxShadow: '0 6px 20px rgba(120,40,160,.4)' }}>
                                 {np.song.albumPic
-                                    ? <TokenImg value={np.song.albumPic} className={`h-14 w-14 rounded-xl object-cover ${npPlaying ? 'animate-spin-slow' : ''}`} style={npPlaying ? { animation: 'spin 8s linear infinite' } : {}} alt="" />
+                                    ? <TokenImg value={np.song.albumPic} className="h-14 w-14 rounded-xl object-cover" style={npPlaying ? { animation: 'spin 8s linear infinite' } : {}} alt="" />
                                     : <div className="h-14 w-14 rounded-xl bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center"><MusicNotes size={22} weight="fill" className="text-white/80" /></div>}
                                 <div className="flex-1 min-w-0">
                                     <div className="text-[11px] text-pink-200/70 tracking-wide flex items-center gap-1"><MusicNotes size={9} weight="fill" /> NOW PLAYING · {np.charName} 点的</div>
@@ -3164,8 +2920,8 @@ const RoomScene: React.FC<{
                 {/* 剧院：话剧部门面板（投稿 / 编排 / 演出 / 历史） */}
                 {isTheater && <TheaterPanel addToast={addToast} />}
 
-                {/* 信号坠落处：看当前合写的诗 + 翻阅诗集 + 参与（指定角色接一句） */}
-                {isSignal && <SignalPanel addToast={addToast} characters={characters} />}
+                {/* 信号坠落处：查看信笺、翻阅诗集 */}
+                {isSignal && <SignalPanel addToast={addToast} />}
 
                 {/* chibi 站位（可隐藏，避免挡住留言墙等文字） */}
                 <HalloweenPumpkins/>
@@ -3411,7 +3167,7 @@ const UploadModal: React.FC<{
 
     return (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50" onClick={busy ? undefined : onClose}>
-            <div className="w-full max-w-md rounded-t-2xl p-4 max-h-[88vh] short-kb:max-h-full overflow-y-auto vr-reader-scroll" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
+            <div className="w-full max-w-md rounded-t-2xl p-4 max-h-[88vh] overflow-y-auto vr-reader-scroll" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
                 <div className="flex items-center mb-3">
                     <span className="text-[15px] font-bold text-white">上传小说</span>
                     {!busy && <button onClick={onClose} className="relative before:absolute before:-inset-[7px] before:content-[''] ml-auto p-1 text-indigo-300/60"><X size={18} /></button>}
@@ -3502,7 +3258,6 @@ const ChibiEditor: React.FC<{
     const [img, setImg] = useState<string>(existing?.img || '');
     const [state, setState] = useState<any>(existing?.state);
     const [scale, setScale] = useState<number>(existing?.scale ?? 1);
-    const [offsetY, setOffsetY] = useState<number>(existing?.offsetY ?? 0);
     const [flip, setFlip] = useState<boolean>(!!existing?.flip);
 
     const isSully = (char.name || '').toLowerCase().includes('sully');
@@ -3512,7 +3267,7 @@ const ChibiEditor: React.FC<{
     const onConfirm = (r: ChibiResult) => {
         setImg(r.transparentDataUrl);
         setState(r.state);
-        setScale(1); setOffsetY(0); setFlip(false);
+        setScale(1); setFlip(false);
         setCreating(false);
     };
 
@@ -3546,7 +3301,7 @@ const ChibiEditor: React.FC<{
 
                 <div className="relative rounded-xl h-48 overflow-hidden mb-3 flex items-end justify-center short:[zoom:0.55]" style={{ background: 'linear-gradient(180deg,#2a2350,#15132b)' }}>
                     <div className="absolute inset-0 opacity-50" style={{ backgroundImage: 'radial-gradient(1.5px 1.5px at 30% 30%, rgba(255,255,255,.5), transparent), radial-gradient(1.5px 1.5px at 70% 50%, rgba(200,220,255,.4), transparent)' }} />
-                    {img && <TokenImg value={img} alt="" className="object-contain mb-3" style={{ height: 140 * scale, transform: `scaleX(${flip ? -1 : 1}) translateY(${offsetY}px)`, filter: 'drop-shadow(0 4px 8px rgba(0,0,0,.5))', animation: 'vrfloat 3.2s ease-in-out infinite' }} />}
+                    {img && <TokenImg value={img} alt="" className="object-contain mb-3" style={{ height: 140 * scale, transform: `scaleX(${flip ? -1 : 1})`, filter: 'drop-shadow(0 4px 8px rgba(0,0,0,.5))', animation: 'vrfloat 3.2s ease-in-out infinite' }} />}
                     <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-[50%]" style={{ width: 76, height: 17, background: 'radial-gradient(ellipse,rgba(0,0,0,.5),transparent)' }} />
                 </div>
 
@@ -3564,7 +3319,7 @@ const ChibiEditor: React.FC<{
                     </button>
                 </div>
 
-                <button onClick={() => { if (img) onSave({ img, state, scale, offsetY, flip }); }} disabled={!img}
+                <button onClick={() => { if (img) onSave({ img, state, scale, offsetY: 0, flip }); }} disabled={!img}
                     className="w-full rounded-xl py-2.5 text-[13px] font-bold text-white disabled:opacity-40" style={{ background: 'linear-gradient(120deg, rgba(150,168,255,.92), rgba(188,168,255,.85) 55%, rgba(150,212,204,.9))' }}>
                     保存形象{char.vrState?.enabled ? '' : ' 并接入'}
                 </button>
@@ -3584,13 +3339,12 @@ const UserChibiEditor: React.FC<{
     const [img, setImg] = useState<string>(existing?.img || '');
     const [state, setState] = useState<any>(existing?.state);
     const [scale, setScale] = useState<number>(existing?.scale ?? 1);
-    const [offsetY, setOffsetY] = useState<number>(existing?.offsetY ?? 0);
     const [flip, setFlip] = useState<boolean>(!!existing?.flip);
     const presets = existing?.state?.selected;
 
     const onConfirm = (r: ChibiResult) => {
         setImg(r.transparentDataUrl); setState(r.state);
-        setScale(1); setOffsetY(0); setFlip(false); setCreating(false);
+        setScale(1); setFlip(false); setCreating(false);
     };
 
     if (creating) {
@@ -3619,7 +3373,7 @@ const UserChibiEditor: React.FC<{
                 </div>
                 <p className="text-balance text-xs leading-relaxed text-indigo-300/80 mb-3">这个 Q 版小人就是「你」在彼方里的化身，会站在你挂着的房间里。</p>
                 <div className="relative rounded-xl h-48 overflow-hidden mb-3 flex items-end justify-center short:[zoom:0.55]" style={{ background: 'linear-gradient(180deg,#2a2350,#15132b)' }}>
-                    {img && <TokenImg value={img} alt="" className="object-contain mb-3" style={{ height: 140 * scale, transform: `scaleX(${flip ? -1 : 1}) translateY(${offsetY}px)`, filter: 'drop-shadow(0 4px 8px rgba(0,0,0,.5))', animation: 'vrfloat 3.2s ease-in-out infinite' }} />}
+                    {img && <TokenImg value={img} alt="" className="object-contain mb-3" style={{ height: 140 * scale, transform: `scaleX(${flip ? -1 : 1})`, filter: 'drop-shadow(0 4px 8px rgba(0,0,0,.5))', animation: 'vrfloat 3.2s ease-in-out infinite' }} />}
                     <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-[50%]" style={{ width: 76, height: 17, background: 'radial-gradient(ellipse,rgba(0,0,0,.5),transparent)' }} />
                 </div>
                 <button onClick={() => setCreating(true)} className="w-full rounded-lg border border-indigo-300/40 py-2 mb-3 text-[12px] text-indigo-100 flex items-center justify-center gap-1.5 active:bg-white/5">
@@ -3634,7 +3388,7 @@ const UserChibiEditor: React.FC<{
                         <FlipHorizontal size={13} /> 水平翻转
                     </button>
                 </div>
-                <button onClick={() => { if (img) onSave({ img, state, scale, offsetY, flip }); }} disabled={!img}
+                <button onClick={() => { if (img) onSave({ img, state, scale, offsetY: 0, flip }); }} disabled={!img}
                     className="w-full rounded-xl py-2.5 text-[13px] font-bold text-white disabled:opacity-40" style={{ background: 'linear-gradient(120deg, rgba(150,168,255,.92), rgba(188,168,255,.85) 55%, rgba(150,212,204,.9))' }}>
                     保存形象
                 </button>
@@ -3926,12 +3680,10 @@ const SettingsView: React.FC<{
 
 // ============ 彼方 · API 设置 + 调用记录 ============
 const VRApiSettings: React.FC<{
-    apiPresets: ApiPreset[];
     chatApi: APIConfig;
     addToast?: (m: string, t?: any) => void;
     characters: CharacterProfile[];
-    onChange?: (cfg: APIConfig | null) => void;
-}> = ({ chatApi, addToast, characters, onChange }) => {
+}> = ({ chatApi, addToast, characters }) => {
     const [rawSlot, setRawSlot] = useState<DialogueApiConfig | null>(null);
     const [log, setLog] = useState<VRApiCall[]>([]);
     const [snapshot, setSnapshot] = useState<string | null>(null);   // 排障快照正文
@@ -3986,7 +3738,6 @@ const VRApiSettings: React.FC<{
                     onCommit={async (next) => {
                         setRawSlot(next ?? null);
                         await setVRApi((next as APIConfig) ?? null);
-                        onChange?.(next ? (resolveEffectiveSlot(next) as APIConfig) : null);
                     }}
                     followButtonLabel="跟随角色与全局设置"
                     helperText="彼方角色活动较频繁，可单独绑定低价预设或填写独立接口；未配置时角色活动跟随『角色独立 API → 全局主 API』，系统任务使用全局主 API。"
@@ -4070,7 +3821,6 @@ const VRStyleTag: React.FC = () => (
         @keyframes vrdance { 0%{transform:translateY(0) rotate(-5deg)} 25%{transform:translateY(-9px) rotate(3deg)} 50%{transform:translateY(0) rotate(5deg)} 75%{transform:translateY(-9px) rotate(-3deg)} 100%{transform:translateY(0) rotate(-5deg)} }
         @keyframes vraurora { 0%,100%{transform:translate(0,0) scale(1);opacity:.75} 50%{transform:translate(6%,4%) scale(1.14);opacity:1} }
         @keyframes vrtwinkle { 0%,100%{opacity:.5} 50%{opacity:.85} }
-        @keyframes sarquest { 0%,100%{transform:translate(-50%,0)} 50%{transform:translate(-50%,-6px)} }
         /* 信号坠落处 · 电子卫星轨道（纯 transform/opacity，GPU 合成，手机友好） */
         @keyframes sigorbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         @keyframes sigpulse { 0%,100% { transform: scale(1); opacity: .8; } 50% { transform: scale(1.12); opacity: 1; } }

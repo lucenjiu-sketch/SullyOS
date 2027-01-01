@@ -1,8 +1,7 @@
 import type { MemoryPalaceFeatureFlags } from '../../types';
 import { appendDevDebugMemoryPalaceLog } from '../devDebug';
-import type { LocalContextAnalysis, RecallRouterTrace } from './recallRouter';
+import type { LocalContextAnalysis } from './recallRouter';
 import type { ExplicitEntitySignalSource } from './explicitEntityRecall';
-import type { EventBoxLightMatchSource } from './eventBoxLightIndex';
 import type { UserInteractionAnalysis } from './interactionAdaptation';
 import type { DeepEngagementAnalysis } from './deepEngagement';
 import type { ConversationEngagementAnalysis } from './conversationEngagement';
@@ -13,20 +12,12 @@ import type { ConversationEngagementAnalysis } from './conversationEngagement';
  */
 export const RECALL_PIPELINE_VERSION = 'context-m3.3';
 
-export const DEFAULT_MEMORY_PALACE_FEATURE_FLAGS: MemoryPalaceFeatureFlags = Object.freeze({
-    recallRouter: false,
-    interactionAdaptation: false,
-    deepEngagement: false,
-    epistemicState: false,
-});
-
 export type RecallEntryPoint =
     | 'chat_app'
     | 'home_3d'
     | 'companion'
     | 'collaboration'
     | 'reading_room'
-    | 'emotion_eval'
     | 'proactive_chat'
 | 'vr_world'
     | 'world_home'
@@ -48,10 +39,8 @@ export type RecallOutcome =
 
 export type RecallIntent =
     | 'explicit_entity'
-    | 'explicit_event'
     | 'implicit_reference'
-    | 'semantic'
-    | 'date';
+    | 'semantic';
 
 export interface ExplicitEntityRecallTrace {
     status: 'disabled' | 'out_of_scope' | 'no_signal' | 'signaled' | 'hit' | 'miss' | 'error';
@@ -62,19 +51,10 @@ export interface ExplicitEntityRecallTrace {
     guaranteedCount?: number;
 }
 
-export interface EventBoxMetadataRecallTrace {
-    status: 'disabled' | 'out_of_scope' | 'no_query' | 'planned' | 'hit' | 'miss' | 'error';
-    queryCount?: number;
-    indexedBoxCount?: number;
-    matchedBoxCount?: number;
-    candidateCount?: number;
-    matchSources?: EventBoxLightMatchSource[];
-}
-
 export type RecallFailureReason = 'retrieval_exception' | 'injection_exception';
 
 export interface RecallTraceStage {
-    name: 'clear_previous_injection' | 'explicit_signal' | 'context_analyzer' | 'interaction_adaptation' | 'deep_engagement' | 'recall_gate' | 'recall_router' | 'load_messages' | 'room_plates' | 'entity_lookup' | 'event_box_lookup' | 'retrieve' | 'finalize';
+    name: 'clear_previous_injection' | 'explicit_signal' | 'context_analyzer' | 'interaction_adaptation' | 'deep_engagement' | 'load_messages' | 'room_plates' | 'entity_lookup' | 'retrieve' | 'finalize';
     durationMs: number;
     outcome: 'ok' | 'empty' | 'skipped' | 'error';
 }
@@ -102,10 +82,10 @@ export interface RecallTrace {
     stages: RecallTraceStage[];
     recallIntent?: RecallIntent;
     explicitEntityRecall?: ExplicitEntityRecallTrace;
-    eventBoxMetadataRecall?: EventBoxMetadataRecallTrace;
+    eventBoxMetadataRecall?: { status: 'disabled' | 'out_of_scope' | 'no_query' };
     /** ChatApp 当轮的纯本地语境分析；不含用户原文。 */
     contextAnalyzer?: LocalContextAnalysis;
-    /** LLM 解析器当前只保留架构位置，尚不参与回复。 */
+    /** 兼容已有调试记录的状态标签。 */
     recallResolver?: { status: 'disabled' | 'out_of_scope' | 'deferred' };
     interactionAdaptation?: {
         status: 'disabled' | 'out_of_scope' | 'no_signal' | 'observed';
@@ -117,8 +97,6 @@ export interface RecallTrace {
         engine?: 'conversation_v2' | 'legacy_depth';
         analysis?: ConversationEngagementAnalysis | DeepEngagementAnalysis;
     };
-    /** @deprecated context-m1.4 前的旧 Trace 字段。 */
-    recallRouter?: RecallRouterTrace;
     outcome?: RecallOutcome;
     retrievalReason?: RecallRetrievalTelemetry['reason'];
     failureReason?: RecallFailureReason;
@@ -134,15 +112,6 @@ export interface RecallRetrievalTelemetry {
         matchedMemoryCount: number;
         matchedEventBoxCount: number;
         guaranteedCount: number;
-    };
-    eventBoxMetadata?: {
-        status: 'hit' | 'miss' | 'error';
-        durationMs: number;
-        queryCount: number;
-        indexedBoxCount: number;
-        matchedBoxCount: number;
-        candidateCount: number;
-        matchSources: EventBoxLightMatchSource[];
     };
 }
 
@@ -172,7 +141,6 @@ function normalizeFeatureFlags(value: unknown): MemoryPalaceFeatureFlags {
         recallRouter: source.recallRouter === true,
         interactionAdaptation: source.interactionAdaptation === true,
         deepEngagement: source.deepEngagement === true,
-        epistemicState: source.epistemicState === true,
     };
 }
 

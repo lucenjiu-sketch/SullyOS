@@ -6,7 +6,7 @@
  * （cloudGen/pending，按用途和角色各一份）就返回，没处理成的留着，下一次整理开始前先处理它，模型的钱不用再付一次。
  */
 
-import { sleep, throwIfAborted } from '../abortSignal';
+import { sleep } from '../abortSignal';
 import { clearCloudGenPending, listCloudGenPendingChars, readCloudGenPending, writeCloudGenPending, type PendingSlot } from '../cloudGen/pending';
 import { trackMemoryResultUnused } from '../cloudGen/analytics';
 import {
@@ -15,7 +15,7 @@ import {
 } from '../cloudGen/registry';
 import type { CloudGenJobRecord, CloudGenPurpose, CloudGenSubmitInput } from '../cloudGen/types';
 import { flushLocalDocuments } from '../localDocuments';
-import { withReasoningEffort } from '../reasoningEffort';
+import { withMemoryLlmParams } from './requestParams';
 import { runExclusive } from '../webLock';
 import type { LightLLMConfig } from './pipeline';
 
@@ -32,7 +32,7 @@ const MEMORY_PURPOSES: readonly CloudGenPurpose[] = ['memory-extract', 'memory-c
 export async function submitMemoryRequest(input: CloudGenSubmitInput & { api: LightLLMConfig }): Promise<'cloud' | 'busy' | 'local'> {
     try {
         const { trySubmitCloudGeneration } = await import('../cloudGen/submit');
-        const { model: _model, ...params } = withReasoningEffort({ ...input.params, model: input.api.model }, input.api);
+        const { model: _model, ...params } = withMemoryLlmParams({ ...input.params, model: input.api.model }, input.api);
         const outcome = await trySubmitCloudGeneration({ ...input, params });
         return outcome.route === 'landed' || (outcome.route === 'local' && outcome.reason === 'occupied') ? 'busy' : outcome.route;
     } catch (error) {
@@ -236,7 +236,7 @@ export async function takeCloudResult<T>(
     };
     try {
         for (;;) {
-            throwIfAborted(signal);
+            signal?.throwIfAborted();
             throwIfRevoked(jobIds);
             const held = heldResult();
             if (held) {

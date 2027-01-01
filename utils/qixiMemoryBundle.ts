@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from './chatContextRange';
+import { taskMaxTokens } from './outputLimit';
 import { APIConfig, CharacterProfile, Message, UserProfile } from '../types';
 import { ContextBuilder } from './context';
 import { DB } from './db';
@@ -109,16 +110,16 @@ export interface QixiScenePayload {
     charSelectionIds: string[];
 }
 
-export const qixiTransitionLines = (_sceneId: QixiSceneId, scene: QixiScenePayload): string[] =>
+export const qixiTransitionLines = (scene: QixiScenePayload): string[] =>
     scene.transitionLines || [];
 
-export const qixiCharVisibleText = (_sceneId: QixiSceneId, scene: QixiScenePayload): string =>
+export const qixiCharVisibleText = (scene: QixiScenePayload): string =>
     scene.charVisibleText?.trim() || '';
 
 export const qixiCharMutter = (scene: QixiScenePayload): string =>
     scene.charMutter?.trim() || '';
 
-export const qixiCharQuips = (_sceneId: QixiSceneId, scene: QixiScenePayload): string[] =>
+export const qixiCharQuips = (scene: QixiScenePayload): string[] =>
     scene.charQuips || [];
 
 export interface QixiMemoryBundle {
@@ -133,16 +134,12 @@ export interface QixiMemoryBundle {
     /** Generated with rooms 05–07 in the same Part 1b response; never needs a separate API call. */
     bridge?: QixiBridgeBundle;
     personalizedSceneIds: QixiSceneId[];
-    /** Non-fatal field-level repairs applied after schema parsing. */
-    repairNotes?: string[];
     generatedAt: number;
     contextSignature: string;
 }
 
 export interface QixiMemoryPreparation {
     bundle: QixiMemoryBundle;
-    usedFallback: boolean;
-    reason?: string;
 }
 
 export type QixiMemoryGenerationPhase = 'first' | 'second' | 'third';
@@ -188,7 +185,7 @@ const simpleHash = (value: string): string => {
     return (hash >>> 0).toString(36);
 };
 
-export function createQixiFallbackBundle(contextSignature = '', charLayerColor = QIXI_FALLBACK_CHAR_LAYER_COLOR): QixiMemoryBundle {
+export function createQixiFallbackBundle(): QixiMemoryBundle {
     const emptyScenes = Object.fromEntries(QIXI_SCENE_IDS.map((sceneId): [QixiSceneId, QixiScenePayload] => [sceneId, {
         transitionLines: [],
         sharedObject: '',
@@ -203,14 +200,14 @@ export function createQixiFallbackBundle(contextSignature = '', charLayerColor =
         version: QIXI_MEMORY_BUNDLE_VERSION,
         source: 'fallback',
         openingChat: [],
-        charLayerColor: normalizeCharLayerColor(charLayerColor),
+        charLayerColor: QIXI_FALLBACK_CHAR_LAYER_COLOR,
         charPerformance: normalizeCharPerformance(null),
         evidence: [],
         artifacts: [],
         scenes: emptyScenes,
         personalizedSceneIds: [],
         generatedAt: Date.now(),
-        contextSignature,
+        contextSignature: '',
     };
 }
 
@@ -448,7 +445,7 @@ export function parseQixiMemoryBundle(
         contextSignature,
     };
     if (parsed.bridge !== undefined) {
-        const bridge = parseQixiBridge(JSON.stringify(parsed.bridge), bundle, userName);
+        const bridge = parseQixiBridge(JSON.stringify(parsed.bridge), userName);
         if (!bridge) return fail('bridge JSON 无法解析为双岸鹊桥');
         bundle.bridge = bridge;
     }
@@ -664,7 +661,6 @@ export async function prepareQixiMemoryBundle(
     apiConfig: APIConfig,
     options: {
         forceRegenerate?: boolean;
-        strict?: boolean;
         onRecallComplete?: () => void;
         onPhaseReady?: (phase: QixiMemoryGenerationPhase, bundle: QixiMemoryBundle) => void;
         userLayerColor?: string;
@@ -679,7 +675,7 @@ export async function prepareQixiMemoryBundle(
     if (!options.forceRegenerate && cached?.contextSignature === contextSignature) {
         options.onRecallComplete?.();
         options.onPhaseReady?.('third', cached);
-        return { bundle: cached, usedFallback: cached.source === 'fallback' };
+        return { bundle: cached };
     }
 
     if (!apiConfig.baseUrl || !apiConfig.apiKey || !apiConfig.model) {
@@ -727,12 +723,11 @@ export async function prepareQixiMemoryBundle(
                             { role: 'user', content: userContent },
                         ])),
                         temperature: 0.68,
-                        max_tokens: 32000,
+                        max_tokens: taskMaxTokens(apiConfig, 32000),
                         // 七夕首轮内容较长。强制使用流式传输，让上游尽早返回响应头/数据片段，
                         // 避免 Claude 在完整生成结束前触发 Cloudflare 524。
                         stream: true,
                     }),
-                    __sullyFixedOutputLimit: true,
                     __sullyShownInPlace: true,
                 },
                 0,
@@ -850,7 +845,7 @@ export async function prepareQixiMemoryBundle(
         }
         options.onPhaseReady?.('third', bundle);
         saveQixiMemoryBundle(char.id, bundle);
-        return { bundle, usedFallback: false };
+        return { bundle };
     } catch (error: any) {
         // 带归因的请求错误拦截器已经记过；这里补记格式错误等，线索在 cause 里
         if (!readFailureAdvice(error)) logShownInPlace('[七夕] 七处空间生成失败', error);

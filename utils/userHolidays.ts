@@ -1,6 +1,7 @@
 /** User-local public holidays. Shared by browser and amsg; never infer a user's actual work schedule. */
 import countries from '../presets/holidays/countries.json';
 import china2026 from '../presets/holidays/cn-2026.json';
+import china2027 from '../presets/holidays/cn-2027.json';
 import { nowInTimeZone } from './timezone';
 import { getLocalDateKey } from './localDate';
 import { MALAYSIA_HOLIDAY_REGIONS, malaysiaHolidayRegion } from './malaysiaHolidayRegions';
@@ -20,21 +21,6 @@ export interface HolidayCache {
     write(key: string, calendar: HolidayCalendar): Promise<unknown>;
 }
 export const HOLIDAY_CACHE_PREFIX = 'user_holidays_v1_';
-export const HOLIDAY_NOTICE_KEY = 'sullyos_user_holidays_intro_v1';
-const HOLIDAY_SETTINGS_FOCUS = 'sullyos_user_holidays_settings_focus';
-export function requestHolidaySettings() { try { sessionStorage.setItem(HOLIDAY_SETTINGS_FOCUS, '1'); } catch { /* Settings still opens */ } }
-export function hasHolidaySettingsRequest(): boolean {
-    try { return sessionStorage.getItem(HOLIDAY_SETTINGS_FOCUS) === '1'; } catch { return false; }
-}
-export function consumeHolidaySettings(): boolean {
-    try { const requested = sessionStorage.getItem(HOLIDAY_SETTINGS_FOCUS) === '1'; sessionStorage.removeItem(HOLIDAY_SETTINGS_FOCUS); return requested; } catch { return false; }
-}
-export function hasChosenHolidayIntro(): boolean {
-    try {
-        const config = JSON.parse(localStorage.getItem('os_realtime_config') || '{}').userHolidays;
-        return !!config?.introChoice || config?.enabled === true;
-    } catch { return true; } // Storage unavailable: do not repeatedly interrupt startup.
-}
 // Nager v3 does not serve MY; countries with a dedicated provider belong here too.
 export const HOLIDAY_COUNTRIES = [...countries, { countryCode: 'MY', name: 'Malaysia' }];
 export function holidayCountryName(code: string): string {
@@ -48,6 +34,12 @@ const retryAfter = new Map<string, number>();
 const DAY = 86400000;
 const cleanName = (name: unknown) => typeof name === 'string' ? name.replace(/[\r\n\x00-\x1f]/g, ' ').slice(0, 80).trim() : '';
 const validDate = (date: unknown): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date);
+const chinaSchedules = new Map([china2026, china2027].map(schedule => [schedule.year, schedule]));
+
+function bundledCalendar(country: string, year: number, now: number): HolidayCalendar | null {
+    const schedule = country === 'CN' && chinaSchedules.get(year);
+    return schedule ? parseHolidayCalendar(country, year, schedule, now) : null;
+}
 
 export function parseHolidayCalendar(country: string, year: number, raw: any, now: number): HolidayCalendar | null {
     if (country === 'MY') {
@@ -103,7 +95,7 @@ export function getCachedUserHolidayReminder(userName?: string, config = readUse
     const years = config.countryCode === 'CN' && local.getMonth() === 11 ? [year, year + 1] : [year];
     for (const y of years) {
         const key = `${HOLIDAY_CACHE_PREFIX}${config.countryCode}_${y}`;
-        let calendar = config.countryCode === 'CN' && y === 2026 ? parseHolidayCalendar('CN', y, china2026, now) : memory.get(key);
+        let calendar = bundledCalendar(config.countryCode, y, now) ?? memory.get(key);
         if (!calendar) {
             try { const raw = JSON.parse(localStorage.getItem(key) || 'null'); if (validCached(raw, config.countryCode, y)) calendar = raw; } catch { /* unavailable */ }
         }
@@ -137,8 +129,8 @@ export function insertUserHolidayInProfile(prompt: string, reminder: string, use
 
 export async function loadHolidayCalendar(country: string, year: number, cache?: HolidayCache, now = Date.now()): Promise<HolidayCalendar | null> {
     if (!HOLIDAY_COUNTRIES.some(c => c.countryCode === country) || !Number.isInteger(year) || year < 2000 || year > 2200) return null;
-    // The published 2026 CN schedule works offline, including make-up working weekends.
-    if (country === 'CN' && year === 2026) return parseHolidayCalendar(country, year, china2026, now);
+    const bundled = bundledCalendar(country, year, now);
+    if (bundled) return bundled;
     const key = `${HOLIDAY_CACHE_PREFIX}${country}_${year}`;
     let saved = memory.get(key);
     if (!saved && cache) {

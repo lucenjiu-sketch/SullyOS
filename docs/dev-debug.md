@@ -301,7 +301,7 @@ appendDevDebugMcpLog({ tool, args, result });   // 没勾 mcp 时是空操作，
 
 ## 九、复制 / 下载日志
 
-面板底部有两个按钮，都调 `formatDevDebugLog()` 拿同一份 JSON（默认全部类别；传 category 可只导一类）：
+面板底部有两个按钮，都调 `formatDevDebugLog()` 拿同一份 JSON（含全部类别）：
 
 - **复制**：写进剪贴板，丢给别人 debug。
 - **下载**：存成 `devdebug-log-<分支>-<时间>.json` 文件，适合日志大、或要存档对比的场景。
@@ -494,7 +494,7 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
   日志里明说「看上一条」，不能一声不吭让人以为漏了。
 - **哪些类要复检看 `shouldProbeReachability()`**：主动取消 / 混合内容 / 地址非法 / 离线已经有确定结论，再打一次纯属浪费。
 - 判定全是纯函数，回归守卫在 `utils/networkFailureDiagnosis.test.ts`——改文案时先看那份测试想守的是什么。
-- **输出上限太小的自检**：`textErrorAdvice` 认出「输出上限（max_tokens）太小」（公共层统一文案，见 [`api-call-log.md`](./api-call-log.md)「达到输出上限且没有正文」）或「用完输出额度」时，归成「输出上限太小」，建议调大这项功能用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」，剧情见面等有自己的「最大输出」），或调低、关闭思考；上限写死的短版文案（按固定片段 `OUTPUT_LIMIT_FIXED_MARKER`「此功能的上限是固定的」认出）只建议调低思考并反馈；排在通用「回复被截断」之前。「被截断」那条也指向调上限：额度不够时原样重新生成大概率还是一样。`errorSelfCheck.ts` 引 `utils/outputLimit.ts` 只用一个字符串常量；`outputLimit.ts` 里不放顶层拼接出来的常量，免得被一起打进 amsg Worker。
+- **输出上限太小的自检**：`textErrorAdvice` 认出「输出上限（max_tokens）太小」（公共层统一文案，见 [`api-call-log.md`](./api-call-log.md)「达到输出上限且没有正文」）或「用完输出额度」时，归成「输出上限太小」，建议调大这项功能用的最大输出（多数在 API 配置「高级」的「最大生成 Token」，剧情见面等有自己的「最大输出」），或调低、关闭思考；上限写死的短版文案（按固定片段 `OUTPUT_LIMIT_FIXED_MARKER`「此功能的上限是固定的」认出）只建议调低思考并反馈；排在通用「回复被截断」之前。「被截断」那条也指向调上限：额度不够时原样重新生成大概率还是一样。`errorSelfCheck.ts` 引 `utils/outputLimit.ts` 只用一个字符串常量；`outputLimit.ts` 里不放顶层拼接出来的常量，免得被一起打进 amsg Worker。
 - **安装包文案靠调用方传参**：`networkFailureDiagnosis.ts` 和 `errorSelfCheck.ts` 有一部分会被打进 amsg Worker，所以这两个文件不读平台、不引用 `utils/iosPackage.ts`。客户端调用方（`OSContext.tsx`、`StatusBar.tsx`）把 `IS_PACKAGED_APP` 作为 `isPackagedApp` 传进来（iOS 与安卓安装包都为 true），为 true 时「浏览器」换成「系统」，扩展相关的原因和排查项去掉；不传时与网页版逐字一致。`networkRequestSource.ts` 的来源识别和自检提示沿用同一个参数，影响范围里的「浏览器」换成「应用」。
 
 ### 哪些失败进「查看报错」
@@ -514,6 +514,8 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 - **用户没同意向模型服务商发送内容**（iOS 安装包的发送前同意）：请求没有发出去，是用户的选择。`console.error` 的捕获处和未处理拒绝处按报错文字认出这一类，改记 `console.warn`；`showError` 照常弹窗说明原因，不写日志。见 [`in-use-notices.md`](./in-use-notices.md#没同意不算故障)。
 
 #### 原处已提示
+
+小红书 Lite 的连接与笔记测试、私聊短链展开、详情读取和手动补卡，原处显示失败原因，另用 `logShownInPlace` 写一条可在「本次运行错误记录」回看的诊断。代理可能用 HTTP 200 包裹小红书的 HTTP 错误或业务拒绝，按步骤区分服务和上游状态、数字业务码、耗时与固定原因。请求标记 `__sullyHandlesFailure`，避免再写可能夹带分享参数的原始响应。Cookie、账号、分享链接、笔记内容和上游自由文本都不放进这条记录。
 
 发起请求的界面会在原处写明失败原因时，日志照记（带 `silent`，能在「查看报错」里回看和复制），但不亮状态栏的报错胶囊，同一次失败只提示一处。标记在 `utils/requestFailure.ts`：
 

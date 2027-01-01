@@ -1,4 +1,3 @@
-import { throwIfAborted } from '../abortSignal';
 import { isStillBusy, logShownInPlace } from '../requestFailure';
 import { isChatConversationEntry } from './trace';
 
@@ -74,6 +73,7 @@ import { readCloudGenPending } from '../cloudGen/pending';
 import { CLOUD_WAIT_LABEL, hasPendingResult, isResultOnTheWay, MemoryWorkBusyError } from './cloudWork';
 import type { CloudExtraction } from './extractionCloud';
 import type { RelatedMemoryRef, PinnedMemoryRef } from './extraction';
+import { isProviderConsentDeclined } from '../providerConsent';
 import { fetchRelatedMemoriesForExtraction, sampleSnippetsFromMessages, splitMessagesToSpikes } from './relatedMemories';
 import { getReceiptIdsInRange } from './recallReceipts';
 import { vectorizeAndStore, checkModelConsistency, rebuildAllVectors, type VectorBatchCommit } from './vectorStore';
@@ -88,10 +88,10 @@ import { expandAndFormat } from './formatter';
 import { runConsolidation } from './consolidation';
 import { rerankDocuments } from './rerank';
 // 自动认知消化由对话入口按轮次触发，与这里按消息条数触发的记忆整理独立。
-import { MemoryNodeDB, MemoryVectorDB, MemoryLinkDB, AnticipationDB, EventBoxDB } from './db';
+import { MemoryNodeDB, MemoryVectorDB, AnticipationDB, EventBoxDB } from './db';
 import { DB, openDB } from '../db';
 import { visitPrivateMessages } from '../privateMessagePages';
-import { isMessageSemanticallyRelevant, formatMessageForPrompt } from '../messageFormat';
+import { isMessageSemanticallyRelevant } from '../messageFormat';
 import { sanitizeQuerySourceMessages } from './querySanitizer';
 import { getLocalDateKey } from '../localDate';
 import { extractExternalMemoryText } from './externalMemory';
@@ -99,7 +99,6 @@ import {
     analyzeLocalContext,
     RECALL_GATE_ROUTE_THRESHOLD,
     type LocalContextOverrides,
-    type RecallPlan,
 } from './recallRouter';
 import {
     analyzeExplicitEntitySignals,
@@ -107,18 +106,12 @@ import {
     mergeExplicitEntityCandidates,
     type ExplicitEntityAnalysis,
 } from './explicitEntityRecall';
-import {
-    buildEventBoxLightIndex,
-    lookupEventBoxLightCandidates,
-    mergeEventBoxLightCandidates,
-} from './eventBoxLightIndex';
 import { analyzeUserInteraction } from './interactionAdaptation';
 import { analyzeDeepEngagement } from './deepEngagement';
 import {
     analyzeConversationEngagement,
     clearConversationEngagementState,
     isConversationEngagementCached,
-    shouldUseLegacyDeepEngagement,
     type ConversationSignalOverrides,
 } from './conversationEngagement';
 import { isSmartContextDecisionReady, startSmartContextDecisions } from './contextDecisions';
@@ -151,6 +144,8 @@ import {
 export interface LightLLMConfig {
     /** Manual wizard: compression must not start another plate request. */
     deferPlateMaintenance?: boolean;
+    /** Archival transfers mark a whole source complete. A partial model reply must be retried. */
+    requireCompleteExtraction?: boolean;
     /** 本次运行的停止信号，请求都带上它；不随配置保存 */
     signal?: AbortSignal;
     baseUrl: string;
@@ -159,7 +154,8 @@ export interface LightLLMConfig {
     apiType?: LlmApiType;
     presetId?: string;
     presetFp?: string;
-    /** 副 API 自己设的推理强度；回退到主 API 时没有（resolveAuxiliaryApi 已清掉） */
+    maxTokens?: number;
+    /** 副 API 自己设的推理强度；回退到主 API 时没有。 */
     reasoningEffort?: DialogueApiConfig['reasoningEffort'];
 }
 
@@ -421,8 +417,6 @@ export interface RecallRetrievalOptions {
     fictionalInput?: boolean;
     onRecallReceipt?: (ids: string[]) => void;
     explicitEntityAnalysis?: ExplicitEntityAnalysis;
-    /** 预留 Resolver 补救 query：只增加检索支路，不替换原始 user spikes。 */
-    recallPlan?: RecallPlan;
     /** 调用方专用的最终召回/格式化上限；默认聊天仍保持 15。 */
     formatterMaxOutputItems?: number;
     /** 隐去召回结果上的现实日期与「今天/距今X天」标注（用于虚构剧场与关掉线下时间感知的见面）。 */
@@ -454,7 +448,6 @@ export async function retrieveMemories(
         finally { retrieveTimings.push({ label, kind, ms: Math.round(performance.now() - t0) }); }
     };
     let explicitEntityTelemetry: RecallRetrievalTelemetry['explicitEntity'];
-    let eventBoxMetadataTelemetry: RecallRetrievalTelemetry['eventBoxMetadata'];
     try {
         // 1. 构建查询 —— per-message 多路检索策略：
         //
@@ -541,16 +534,6 @@ export async function retrieveMemories(
         });
         // 保留最后 MAX_SPIKES 条（如果超过上限，优先保留最近的）
         const effectiveSpikes = userSpikes.slice(-MAX_SPIKES);
-        const routerSpikes = recallOptions?.recallPlan?.route
-            ? recallOptions.recallPlan.queries.map((query, index) => ({
-                label: `r${index + 1}`,
-                text: query.text,
-                scope: query.scope,
-                weight: query.weight,
-                source: query.source,
-            }))
-            : [];
-        const eventBoxRouterSpikes = routerSpikes.filter(spike => spike.scope === 'event_box');
 
         const contextQuery = [queryOverride, contextTurns.map(m => m.content).join('\n')]
             .filter(Boolean)
@@ -579,9 +562,6 @@ export async function retrieveMemories(
         }
         effectiveSpikes.forEach(s => {
             console.log(`  🎯 ${s.label} (${s.text.length} 字)`);
-        });
-        routerSpikes.forEach(s => {
-            console.log(`  🧭 ${s.label} [${s.scope}|w=${s.weight.toFixed(2)}${s.source ? `|${s.source}` : ''}] (${s.text.length} 字)`);
         });
         console.log(`📄 context query (${contextQuery.length} 字，${contextTurns.length} 条 context 消息)`);
         if (fallbackQuery) console.log(`⚠️  fallback query (${fallbackQuery.length} 字)`);
@@ -663,26 +643,9 @@ export async function retrieveMemories(
             //   3. 远程向量路径不消费 allVectors，所以远程开启且没熔断时跳过
             //      allVectors 预取，避免无效 IO。
             const contextQueryTrimmed = contextQuery.trim();
-            const searchPaths = [
-                ...effectiveSpikes.map(spike => ({
-                    label: spike.label,
-                    text: spike.text,
-                    kind: 'user' as const,
-                    scope: 'memory' as const,
-                    multiplier: 1,
-                })),
-                ...routerSpikes.map(spike => ({
-                    label: spike.label,
-                    text: spike.text,
-                    kind: 'router' as const,
-                    scope: spike.scope,
-                    // Resolver 是补充信号：高权重时接近原始支路，低权重时仍保守降权。
-                    multiplier: 0.65 + 0.35 * spike.weight,
-                })),
-            ];
             // 把 rerank 的 joined query 也塞进同一次 getEmbeddings，共享 embedding RTT
             const queriesToEmbed: string[] = [
-                ...searchPaths.map(path => path.text),
+                ...effectiveSpikes.map(path => path.text),
                 ...(contextQueryTrimmed ? [contextQuery] : []),
                 ...(doRerank ? [joinedUserQuery] : []),
             ];
@@ -693,25 +656,23 @@ export async function retrieveMemories(
                 useRemoteVector
                     ? Promise.resolve(undefined)
                     : tRetrieve('MemoryVectorDB.getAllByCharId', 'IDB', MemoryVectorDB.getAllByCharId(charId)),
-                recallOptions?.explicitEntityAnalysis?.hasSignals || eventBoxRouterSpikes.length > 0
+                recallOptions?.explicitEntityAnalysis?.hasSignals
                     ? tRetrieve('EventBoxDB.getByCharId(recall)', 'IDB', EventBoxDB.getByCharId(charId))
                     : Promise.resolve(undefined),
             ]);
             explicitNodesSnapshot = allNodes;
             explicitEventBoxesSnapshot = allEventBoxes;
 
-            const pathPromises = searchPaths.map((path, i) =>
+            const pathPromises = effectiveSpikes.map((path, i) =>
                 hybridSearch(path.text, charId, embeddingConfig, PER_QUERY_TOP_K, remoteVectorConfig, {
                     queryVector: queryVectors[i],
                     allNodes,
                     allVectors,
-                }).then(pathResults => path.scope === 'event_box'
-                    ? pathResults.filter(result => Boolean(result.node.eventBoxId || result.node.isBoxSummary))
-                    : pathResults)
+                })
             );
             const contextPromise = contextQueryTrimmed
                 ? hybridSearch(contextQuery, charId, embeddingConfig, PER_QUERY_TOP_K, remoteVectorConfig, {
-                    queryVector: queryVectors[searchPaths.length],
+                    queryVector: queryVectors[effectiveSpikes.length],
                     allNodes,
                     allVectors,
                 })
@@ -776,9 +737,8 @@ export async function retrieveMemories(
 
             // ─── 调试日志：每条 spike 的完整结果 ─────────────────
             spikeResultsArr.forEach((spikeResults, idx) => {
-                const s = searchPaths[idx];
-                const icon = s.kind === 'router' ? '🧭' : '🎯';
-                console.groupCollapsed(`🏰 [Retrieve] ${icon} ${s.label} 搜命中 ${spikeResults.length} 条`);
+                const s = effectiveSpikes[idx];
+                console.groupCollapsed(`🏰 [Retrieve] 🎯 ${s.label} 搜命中 ${spikeResults.length} 条`);
                 spikeResults.forEach((r, i) => console.log(fmt(r, `#${i + 1} `)));
                 console.groupEnd();
             });
@@ -796,20 +756,14 @@ export async function retrieveMemories(
             // 合并：每条记忆取 max(所有 spike 分, context 分×折扣)
             const merged = new Map<string, ScoredMemory>();
             spikeResultsArr.forEach((spikeResults, idx) => {
-                const path = searchPaths[idx];
-                const label = path.label;
+                const label = effectiveSpikes[idx].label;
                 for (const r of spikeResults) {
-                    const weighted = path.multiplier === 1 ? r : {
-                        ...r,
-                        finalScore: r.finalScore * path.multiplier,
-                        roomScore: r.roomScore * path.multiplier,
-                    };
                     const trace = sourceTrace.get(r.node.id) ?? { spikeScores: new Map<string, number>() } as TraceEntry;
-                    trace.spikeScores.set(label, weighted.finalScore);
+                    trace.spikeScores.set(label, r.finalScore);
                     sourceTrace.set(r.node.id, trace);
                     const existing = merged.get(r.node.id);
-                    if (!existing || weighted.finalScore > existing.finalScore) {
-                        merged.set(r.node.id, weighted);
+                    if (!existing || r.finalScore > existing.finalScore) {
+                        merged.set(r.node.id, r);
                     }
                 }
             });
@@ -851,7 +805,7 @@ export async function retrieveMemories(
             });
             console.groupEnd();
 
-            console.log(`🏰 [Retrieve] 多路检索汇总：${effectiveSpikes.length} 个原始 spike + ${routerSpikes.length} 个 Resolver 补救 query + ${contextResults.length > 0 ? 'context' : '无 context'} → 合并 top ${results.length}`);
+            console.log(`🏰 [Retrieve] 多路检索汇总：${effectiveSpikes.length} 个原始 spike + ${contextResults.length > 0 ? 'context' : '无 context'} → 合并 top ${results.length}`);
         } else {
             // 冷启动兜底：仅用 fallback 单 query
             const useRemoteVector = await canSearchRemote(remoteVectorConfig, charId);
@@ -892,52 +846,6 @@ export async function retrieveMemories(
             console.groupCollapsed(`🏰 [Retrieve] 单 query 兜底命中 ${results.length} 条（无末尾 user 消息）`);
             results.forEach((r, i) => console.log(fmt(r, `#${i + 1} `)));
             console.groupEnd();
-        }
-
-        // 2.4 EventBox 本地轻索引：Resolver 的 event_box query 已经走完上面的旧 hybrid recall，
-        //     这里再补查 box.name/tags/summary/live metadata。两路合流，不替换旧结果、不额外调 API。
-        if (eventBoxRouterSpikes.length > 0) {
-            const eventBoxT0 = performance.now();
-            try {
-                if (!explicitNodesSnapshot || !explicitEventBoxesSnapshot) {
-                    [explicitNodesSnapshot, explicitEventBoxesSnapshot] = await Promise.all([
-                        MemoryNodeDB.getByCharId(charId),
-                        EventBoxDB.getByCharId(charId),
-                    ]);
-                }
-                const index = buildEventBoxLightIndex(explicitNodesSnapshot, explicitEventBoxesSnapshot);
-                const lookup = lookupEventBoxLightCandidates(index, eventBoxRouterSpikes);
-                results = mergeEventBoxLightCandidates(
-                    results,
-                    lookup.candidates,
-                    recallOptions?.recallPlan?.confidence ?? 0,
-                );
-                eventBoxMetadataTelemetry = {
-                    status: lookup.candidates.length > 0 ? 'hit' : 'miss',
-                    durationMs: Math.round(performance.now() - eventBoxT0),
-                    queryCount: eventBoxRouterSpikes.length,
-                    indexedBoxCount: index.indexedBoxCount,
-                    matchedBoxCount: lookup.matchedBoxCount,
-                    candidateCount: lookup.candidates.length,
-                    matchSources: [...new Set(lookup.candidates.map(candidate => candidate.matchSource))],
-                };
-                console.log(
-                    `📦 [EventBoxRecall] ${eventBoxMetadataTelemetry.status}: `
-                    + `${index.indexedBoxCount} indexed / ${lookup.matchedBoxCount} matched → `
-                    + `${lookup.candidates.length} additive candidates`,
-                );
-            } catch (e: any) {
-                eventBoxMetadataTelemetry = {
-                    status: 'error',
-                    durationMs: Math.round(performance.now() - eventBoxT0),
-                    queryCount: eventBoxRouterSpikes.length,
-                    indexedBoxCount: 0,
-                    matchedBoxCount: 0,
-                    candidateCount: 0,
-                    matchSources: [],
-                };
-                console.warn(`📦 [EventBoxRecall] 本地索引失败（旧召回不受影响）: ${e?.message || e}`);
-            }
         }
 
         // 2.5 明确实体路径：精确查找独立于 vector/BM25 分数，命中项保底进入 formatter。
@@ -1031,7 +939,6 @@ export async function retrieveMemories(
                 outcome: 'empty',
                 reason: 'no_results',
                 explicitEntity: explicitEntityTelemetry,
-                eventBoxMetadata: eventBoxMetadataTelemetry,
             });
             return '';
         }
@@ -1169,7 +1076,6 @@ export async function retrieveMemories(
             outcome: formatted ? 'success' : 'empty',
             reason: formatted ? undefined : 'formatted_empty',
             explicitEntity: explicitEntityTelemetry,
-            eventBoxMetadata: eventBoxMetadataTelemetry,
         });
         return formatted;
 
@@ -1179,7 +1085,6 @@ export async function retrieveMemories(
             outcome: 'error',
             reason: 'exception',
             explicitEntity: explicitEntityTelemetry,
-            eventBoxMetadata: eventBoxMetadataTelemetry,
         });
         return '';
     }
@@ -1273,7 +1178,6 @@ export async function injectMemoryPalace(
             localContext: trace.featureFlagsSnapshot.recallRouter,
             // 同一条消息重复构建时 v2 直接用上次的分析，问了也用不上。
             engagement: trace.featureFlagsSnapshot.deepEngagement
-                && !shouldUseLegacyDeepEngagement()
                 && !isConversationEngagementCached(engagementKey, analysisMessages, char.name, userName),
         })
         : undefined;
@@ -1377,13 +1281,10 @@ export async function injectMemoryPalace(
             trace.deepEngagement = { status: 'out_of_scope' };
         } else {
             const depthStartedAt = performance.now();
-            const legacyRequested = shouldUseLegacyDeepEngagement();
-            let engine: 'conversation_v2' | 'legacy_depth' = legacyRequested ? 'legacy_depth' : 'conversation_v2';
+            let engine: 'conversation_v2' | 'legacy_depth' = 'conversation_v2';
             let depth: ReturnType<typeof analyzeDeepEngagement> | ReturnType<typeof analyzeConversationEngagement>;
             try {
-                depth = legacyRequested
-                    ? analyzeDeepEngagement(analysisMessages, char.name, userName)
-                    : analyzeConversationEngagement(engagementKey, analysisMessages, char.name, userName, { persist: !proactiveRecall && !groupRecall, overrides });
+                depth = analyzeConversationEngagement(engagementKey, analysisMessages, char.name, userName, { persist: !proactiveRecall && !groupRecall, overrides });
             } catch (error) {
                 // M3 是质量增强层。v2 状态损坏或边界输入出错时，当轮回退旧分析，不能阻断聊天。
                 // 决策模型失败不会走到这里：那只是没有覆盖表。
@@ -1522,22 +1423,6 @@ export async function injectMemoryPalace(
                     outcome: entity.status === 'error' ? 'error' : entity.status === 'miss' ? 'empty' : 'ok',
                 });
             }
-            if (retrievalTelemetry?.eventBoxMetadata) {
-                const eventBox = retrievalTelemetry.eventBoxMetadata;
-                trace.eventBoxMetadataRecall = {
-                    status: eventBox.status,
-                    queryCount: eventBox.queryCount,
-                    indexedBoxCount: eventBox.indexedBoxCount,
-                    matchedBoxCount: eventBox.matchedBoxCount,
-                    candidateCount: eventBox.candidateCount,
-                    matchSources: eventBox.matchSources,
-                };
-                trace.stages.push({
-                    name: 'event_box_lookup',
-                    durationMs: eventBox.durationMs,
-                    outcome: eventBox.status === 'error' ? 'error' : eventBox.status === 'miss' ? 'empty' : 'ok',
-                });
-            }
             trace.injection.memoryChars = char.memoryPalaceInjection?.length ?? 0;
             trace.stages.push({
                 name: 'retrieve',
@@ -1589,7 +1474,6 @@ export type DiaryIngestResult =
     | { status: 'palace_disabled' }
     | { status: 'lightllm_missing' }
     | { status: 'embedding_missing' }
-    | { status: 'empty_input' }
     | { status: 'extracted_none'; stored: 0; skipped: 0 }
     | {
         status: 'done';
@@ -1647,7 +1531,6 @@ export async function ingestDiaryToPalace(
             timestamp: createdAt + 1000,
         } as Message);
     }
-    if (fakeMessages.length === 0) return { status: 'empty_input' };
 
     // 角色 / 用户档案给 LLM 当上下文
     let charContext = `[角色档案]\n名字: ${char.name}\n核心设定:\n${char.systemPrompt || '无'}\n`;
@@ -1919,6 +1802,8 @@ async function extractAndStoreMemories(
     /** 日常自动提取才给：允许把提取请求交给云端代跑。waterline / snapshotAt 是读缓冲区那一刻的水位和时间 */
     cloud?: { waterline: number; snapshotAt: number },
     storyMemory?: StoryMemorySettings,
+    /** 给了就只在这些记忆里找相关旧事 */
+    relatedIds?: ReadonlySet<string>,
 ): Promise<ExtractCoreResult> {
         // 5. 构建精简上下文：角色档案 + 用户档案 + 相关已有记忆
         let charContext = '';
@@ -1957,7 +1842,7 @@ async function extractAndStoreMemories(
                 snippets = sampleSnippetsFromMessages(toProcess, 5, 300);
                 strategy = 'fallback-3seg';
             }
-            relatedMemoryRefs = await fetchRelatedMemoriesForExtraction(snippets, charId, embeddingConfig);
+            relatedMemoryRefs = await fetchRelatedMemoriesForExtraction(snippets, charId, embeddingConfig, { onlyIds: relatedIds });
             if (relatedMemoryRefs.length > 0) {
                 console.log(`🏰 [Pipeline] 检索到 ${relatedMemoryRefs.length} 条相关记忆作为提取上下文（${strategy}，${snippets.length} 段 query）`);
             }
@@ -2036,7 +1921,7 @@ async function extractAndStoreMemories(
         console.log(`🏰 [Pipeline] 开始提取记忆：${toProcess.length} 条消息，分 ${chunks.length} 批（每批 ~${EXTRACT_CHUNK_MESSAGES} 条）`);
 
         // 开头的关联检索自己吞错误，停止要在这里认出来
-        throwIfAborted(llmConfig.signal);
+        llmConfig.signal?.throwIfAborted();
         const allMemories: import('./types').MemoryNode[] = [];
         const allCrossTimeLinks: { newMemoryId: string; existingMemoryId: string }[] = [];
         const allEventBoxHints: import('./extraction').EventBoxHint[] = [];
@@ -2062,8 +1947,9 @@ async function extractAndStoreMemories(
                 extractionResult.unpinIds.forEach(id => allUnpinIds.add(id));
                 batchResults.push({ index: ci + 1, total: chunks.length, extracted: extractionResult.memories.length, ok: true });
             } catch (e: any) {
-                throwIfAborted(llmConfig.signal);
-                if (storyCommit) throw new Error(`剧情记忆提取失败（第 ${ci + 1}/${chunks.length} 批）：${e?.message || e}`);
+                llmConfig.signal?.throwIfAborted();
+                if (storyCommit) throw isProviderConsentDeclined(e) ? e
+                    : new Error(`剧情记忆提取失败（第 ${ci + 1}/${chunks.length} 批）：${e?.message || e}`, { cause: e });
                 // 有一批失败就整次作废的，和服务商一直忙的，都不再为后面的批次花钱：一起记为失败，下次重试
                 const halt = requireAllBatches || isStillBusy(e);
                 console.warn(`🏰 [Pipeline] batch ${ci + 1} 提取失败: ${e.message}（${halt ? '其余批次不再请求' : '继续下一批'}）`);
@@ -2167,9 +2053,9 @@ export async function storeExtractedMemories({ charId, memories, unpinNodes, mes
             await storyCommit(entries);
         }),
     }).catch(error => {
-        if (!storyCommit) throw error;
+        if (!storyCommit || isProviderConsentDeclined(error)) throw error;
         const stage = committingStory ? '本机归档未完成' : 'Embedding 向量化失败';
-        throw new Error(`${stage}：${error?.message || error}`);
+        throw new Error(`${stage}：${error?.message || error}`, { cause: error });
     });
     // 记忆已经入库，这一步再失败也不能往外抛：水位线不推进的话，同一批消息下次会重复入库
     await unpinAfterStore().catch(error => console.warn('📌 [Pipeline] 便利贴摘除失败（不影响已保存记忆）', error));
@@ -2360,7 +2246,7 @@ export interface ProcessNewMessagesOptions {
     signal?: AbortSignal;
     /** 整轮出错时把原始错误交出来，由界面在原处说明；传了它就不再点亮「查看报错」。这时返回 null，或只有云端那一份的结果（cloudPart） */
     onError?: (error: unknown) => void;
-    /** 测试或刚完成设置写入时可显式覆盖；常规路径会按 charId 从 IndexedDB 读取。 */
+    /** 测试时可显式覆盖；常规路径会按 charId 从 IndexedDB 读取。 */
     waterline?: MemoryPalaceWaterlineConfig;
 }
 
@@ -2406,7 +2292,7 @@ export async function processNewMessages(
     options: ProcessNewMessagesOptions = {},
 ): Promise<PipelineResult | null> {
     const { signal } = options;
-    throwIfAborted(signal);
+    signal?.throwIfAborted();
     if (!force && !options.manualMaintenanceStep && readMaintenanceSettings().enabled) return makeSkipResult('manual');
     // 并发锁：同一角色同时只能跑一次
     if (processingLocks.has(charId)) {
@@ -2437,14 +2323,14 @@ export async function processNewMessages(
             const { takeCloudExtraction } = await import('./extractionCloud');
             taken = await takeCloudExtraction(charId, { signal, onWait: () => onProgress?.(CLOUD_WAIT_LABEL) });
         } catch (error) {
-            throwIfAborted(signal);
+            signal?.throwIfAborted();
             if (error instanceof MemoryWorkBusyError) return makeSkipResult('lock');
             return reportPipelineFailure(charId, error, options);
         }
     }
     const processRest = async (): Promise<PipelineResult | null> => {
         if (processingLocks.has(charId)) return taken ? reportPipelineFailure(charId, new MemoryWorkBusyError(), options) : makeSkipResult('lock');
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         processingLocks.add(charId);
         try {
             return await processBuffer(charId, charName, embeddingConfig, llmConfig, userName, force, onProgress, options, automatic);
@@ -2640,7 +2526,7 @@ async function processBuffer(
         return signal?.aborted ? { ...pipelineResult, stopped: true } : pipelineResult;
 
     } catch (err: any) {
-        throwIfAborted(signal);
+        signal?.throwIfAborted();
         return reportPipelineFailure(charId, err, options);
     }
 }
@@ -2655,8 +2541,6 @@ function failedMessageRanges(messages: Message[], batches: PipelineResult['batch
 
 /** 手动区间总结的结果 */
 export interface RangeProcessResult {
-    /** 剧场分叉时按归档批次定位原始记忆。重复候选不出现在落库集合中。 */
-    memoryNodeIds?: string[];
     stored: number;
     skipped: number;
     /** 区间内实际送 LLM 的消息条数 */
@@ -2802,7 +2686,7 @@ export async function importExternalMemoryText(
             batches: extraction.batches,
         };
     } catch (error: any) {
-        throwIfAborted(llmConfig.signal);
+        llmConfig.signal?.throwIfAborted();
         // 原因随返回值交给界面在原处说明
         console.warn('❌ [ExternalImport] 外部记忆导入失败:', error);
         return {
@@ -2842,7 +2726,6 @@ export async function processMessageRange(
     toMsgId: number,
     userName: string = '',
     onProgress?: (stage: string) => void,
-    fictionalDates?: ReadonlyMap<number, string>,
 ): Promise<RangeProcessResult> {
     // 复用同一把并发锁：避免和自动总结 / 另一次手动总结同时写同角色记忆产生竞态
     if (processingLocks.has(charId)) {
@@ -2872,7 +2755,7 @@ export async function processMessageRange(
 
         // 提取 + 向量化（去重开启）
         const core = await extractAndStoreMemories(
-            toProcess, charId, charName, embeddingConfig, llmConfig, userName, onProgress, false, !!fictionalDates, fictionalDates,
+            toProcess, charId, charName, embeddingConfig, llmConfig, userName, onProgress, false,
         );
 
         if (core.memories.length === 0) {
@@ -2899,16 +2782,11 @@ export async function processMessageRange(
             skipped: core.skipped,
             processedMessages: toProcess.length,
             memories: core.memories.map(m => ({ content: m.content, room: m.room, importance: m.importance, mood: m.mood, tags: m.tags })),
-            ...(charId.startsWith('story-theater:') && core.stored === core.memories.length ? {
-                // Dedup may reuse an older node without exposing its ID. A historical
-                // fork restores original floors if provenance isn't complete for this batch.
-                memoryNodeIds: core.memories.map(node => node.id),
-            } : {}),
             batches: core.batches,
             failedRanges: failedMessageRanges(toProcess, core.batches),
         };
     } catch (err: any) {
-        throwIfAborted(llmConfig.signal);
+        llmConfig.signal?.throwIfAborted();
         // 原因随返回值交给界面在原处说明
         console.warn(`❌ [Pipeline] processMessageRange 失败 (charId=${charId}):`, err);
         return { stored: 0, skipped: 0, processedMessages: 0, memories: [], batches: [], error: err?.message || String(err || '未知错误'), cause: err };
@@ -2922,6 +2800,11 @@ export async function storeStoryVectorArchive(
     batch: Message[], title: string, embedding: EmbeddingConfig, llm: LightLLMConfig, userName: string,
     onProgress: ((stage: string) => void) | undefined, dates: ReadonlyMap<number, string>, commit: VectorBatchCommit,
     storyMemory?: StoryMemorySettings,
+    /**
+     * 重新总结一批旧归档时给：它之前各批的记忆。相关旧事只在这里面找，免得参考到将被替换的旧条目和后面才发生的剧情；
+     * 这批第一次归档时对旧记忆的纠正已经写进去了，不再追加一遍。
+     */
+    earlierIds?: ReadonlySet<string>,
 ): Promise<void> {
     const charId = batch[0]?.charId;
     if (!charId?.startsWith('story-theater:') || batch.some(row => row.charId !== charId || row.groupId || row.metadata?.source !== 'story_theater')) {
@@ -2932,9 +2815,9 @@ export async function storeStoryVectorArchive(
     if (processingLocks.has(charId)) throw new Error('这个分支已有记忆整理任务，请稍后重试');
     processingLocks.add(charId);
     try {
-        const core = await extractAndStoreMemories(rows, charId, title, embedding, llm, userName, onProgress, true, true, dates, commit, undefined, storyMemory);
-        if (!core.stored) throw new Error('提取模型没有给出可保存的剧情事件，原文仍未归档');
-        await applyMemorySideEffects(charId, title, core.memories, core.crossTimeLinks, core.eventBoxHints, core.corrections, embedding, llm, userName);
+        const core = await extractAndStoreMemories(rows, charId, title, embedding, llm, userName, onProgress, true, true, dates, commit, undefined, storyMemory, earlierIds);
+        if (!core.stored) throw new Error('提取模型没有给出可保存的剧情事件，本批未保存');
+        await applyMemorySideEffects(charId, title, core.memories, core.crossTimeLinks, core.eventBoxHints, earlierIds ? [] : core.corrections, embedding, llm, userName);
     } finally {
         processingLocks.delete(charId);
     }

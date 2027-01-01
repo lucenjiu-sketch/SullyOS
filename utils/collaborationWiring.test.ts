@@ -164,13 +164,10 @@ describe('collaboration sidecar wiring', () => {
 
   it('rebuilds a bounded ChatApp bridge on every collaboration generation', () => {
     const context = read('features/collaboration/context.ts');
-    const chat = read('apps/Chat.tsx');
     const windowSource = read('features/collaboration/CollaborationWindow.tsx');
     const types = read('features/collaboration/types.ts');
     expect(context).toContain('buildChatRequestPayload({');
     expect(context).toContain('payload.fullMessages');
-    expect(context).toContain('selectRecentCollaborationChatMessages(recentChatMessages, chatContextLimit)');
-    expect(chat).toContain('recentChatMessages={messages}');
     expect(windowSource).toContain("const chatContextChoice = settings.recentChatContextCount ?? 'configured'");
     expect(windowSource).toContain('await loadCollaborationChatHistory(character, chatContextChoice)');
     expect(read('features/collaboration/chatBridge.ts')).toContain('await loadCharacterContextRange(current)');
@@ -275,7 +272,7 @@ describe('collaboration sidecar wiring', () => {
     expect(context).toContain("from '../../utils/thinkingChainPrompt'");
     expect(context).toContain('buildThinkingChainPrompt(char.name, user.name, getThinkingChainSettings(char, user)');
     expect(engine).toContain("requestBody.reasoning_effort = 'medium'");
-    expect(engine).toContain("requestBody.thinking = { type: 'enabled', budget_tokens: 4000 }");
+    expect(engine).toContain("requestBody.thinking = { type: 'enabled', budget_tokens: budget }");
     expect(windowSource).toContain('CollaborationThinkingBlock');
     expect(windowSource).toContain('thinkingChain: reply.thinkingChain');
   });

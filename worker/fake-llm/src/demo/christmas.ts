@@ -350,7 +350,7 @@ function dateFinal(ctx: DemoCtx): string | null {
     if (!id) return null;
     const gift = dateField(ctx, '玩家送给你的礼物');
     const present = dateField(ctx, '你给玩家的回礼":\\{"礼物');
-    const final = localFinal(id, datePath(ctx, name), name, true, false, present ? { present, words: [] } : undefined, mentionsSelfHarm(gift) ? undefined : gift);
+    const final = localFinal(id, datePath(ctx, name), name, true, present ? { present, words: [] } : undefined, mentionsSelfHarm(gift) ? undefined : gift);
     return JSON.stringify({ ...final, message: DEMO_MARK + final.message });
 }
 
@@ -467,7 +467,7 @@ const WINDOW_JOBS: Record<string, (packet: WindowPacket, ctx: DemoCtx) => object
     '5': packet => {
         const trip = windowTrip(packet);
         const calm = isCrisisInput(trip.gift);
-        const said = (state: Omit<TalkState, 'step'>) => calm ? CALM_TALK : conversationText(trip, { step: state.meaning ? 'future' : 'thought', ...state }, '', false).voice;
+        const said = (state: Omit<TalkState, 'step'>) => calm ? CALM_TALK : conversationText(trip, { step: state.meaning ? 'future' : 'thought', ...state }, '').voice;
         return {
             ...WINDOW_GLASS,
             ...under('talk', {
@@ -520,9 +520,5 @@ export const christmas: DemoGroup = {
         '圣诞约会·结局与私聊': dateFinal,
     },
     pending: [],
-    skipped: {
-        '圣诞邮路·*': '守夜没有新开的入口：选角后只能重温旧记录，约会里的「一起画玻璃」用本地回应，两处都不发请求',
-        圣诞守夜记忆编织: '同「圣诞邮路」',
-        圣诞霜窗祈愿回音: '同「圣诞邮路」',
-    },
+    skipped: {},
 };

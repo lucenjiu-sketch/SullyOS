@@ -10,7 +10,6 @@ import { checkStoryRecording, storyRecordingGuide } from '../storyMemorySettings
 import type { MemoryEntity, MemoryNode, MemoryRoom } from './types';
 import type { LightLLMConfig } from './pipeline';
 import { extractContent, safeFetchJson } from '../safeApi';
-import { throwIfAborted } from '../abortSignal';
 import { SHOWN_IN_PLACE } from '../requestFailure';
 import { parseCompleteExternalMemoryReply } from './externalMemory';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
@@ -24,6 +23,7 @@ import { readRecallRuntimeSnapshot } from './trace';
 import { hasRelativeTime, hasMatchingRelativeSource, relativeTimeEnabled } from './relativeTime';
 import { getLocalDateKey } from '../localDate';
 import { withReasoningEffort } from '../reasoningEffort';
+import { withMemoryLlmParams } from './requestParams';
 
 function generateId(): string {
     return `mn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -163,9 +163,9 @@ function isDirectivesOnly(parsed: any[], reply: string): boolean {
     }
 }
 
-/** 从消息缓冲区直接解析记忆节点（不依赖 TopicBox） */
+/** 从消息缓冲区直接解析记忆节点 */
 function parseMemoryNodesFromBuffer(
-    parsed: any[], charId: string, messages: Message[], _batchLabel: string, includeEntities: boolean, linkDates = false,
+    parsed: any[], charId: string, messages: Message[], includeEntities: boolean, linkDates = false,
     fictional = false, memoryId: (index: number) => string = generateId,
 ): MemoryNode[] {
     if (parsed.length === 0) return [];
@@ -456,7 +456,7 @@ export interface BufferExtractionResult {
     corrections: { targetId: string; note: string }[];
 }
 
-// ─── 缓冲区提取：直接从消息提取记忆，不依赖 TopicBox ───
+// ─── 缓冲区提取：直接从消息提取记忆 ───
 
 export function extractionFailureReport(
     config: LightLLMConfig, response: LlmResponseInfo, messageCount: number, charName: string, error: unknown,
@@ -623,19 +623,20 @@ ${fictionalDates ? '如果原文只有操作指令、没有任何剧情发生，
 }
 
 /** 解析一次提取响应。截断、格式不对时抛错，由调用方留痕。 */
-export function parseExtractionResponse(data: any, input: ExtractionParseInput): BufferExtractionResult {
+export function parseExtractionResponse(data: any, input: ExtractionParseInput, requireComplete = input.fictional): BufferExtractionResult {
     const { messages, charId, relatedMemories, pinnedMemories, includeEntities, linkDates, fictional } = input;
-    const reply = fictional ? extractContent(data) : data.choices?.[0]?.message?.content || '';
+    const reply = requireComplete ? extractContent(data) : data.choices?.[0]?.message?.content || '';
     if (isOutputLimitReason(readFinishReason(data))) {
         throw new Error(EXTRACTION_TRUNCATED_MESSAGE);
     }
-    if (fictional && data.choices?.[0]?.finish_reason === 'content_filter') throw new Error('剧情记忆提取被上游拦截');
-    const parsed = fictional ? parseCompleteExternalMemoryReply(reply) : safeParseJsonArray(reply);
-    if (fictional && !parsed.every(validStoryExtractionItem)) {
+    if (requireComplete && readFinishReason(data) === 'content_filter') throw new Error('剧情记忆提取被上游拦截');
+    const parsed = requireComplete ? parseCompleteExternalMemoryReply(reply) : safeParseJsonArray(reply);
+    if (requireComplete && !parsed.every(validStoryExtractionItem)) {
         throw new Error('模型返回了缺少事件正文或 room 的条目，本批未归档');
     }
 
-    if (fictional) for (const item of parsed) checkStoryRecording(item.content, input.storyMemory);
+    // 单独一条的纠正 / 摘便利贴指令没有正文，不查分类
+    if (fictional) for (const item of parsed) if ('content' in item) checkStoryRecording(item.content, input.storyMemory);
 
     // 被内容策略拦下时剩一个空数组，说明不了这批没有可记的
     if (parsed.length === 0 && (readFinishReason(data) === 'content_filter' || !/^\s*(?:```(?:json)?\s*)?\[\s*\]\s*(?:```)?\s*$/i.test(reply))) {
@@ -644,15 +645,7 @@ export function parseExtractionResponse(data: any, input: ExtractionParseInput):
 
     console.log(`🏰 [Extraction] 缓冲区提取完成：从 ${messages.length} 条消息中提取 ${parsed.length} 条记忆`);
 
-    // 生成日期标签
-    const firstTs = messages[0]?.timestamp;
-    const lastTs = messages[messages.length - 1]?.timestamp;
-    const d1 = (firstTs != null && firstTs > 0) ? new Date(firstTs) : new Date();
-    const d2 = (lastTs != null && lastTs > 0) ? new Date(lastTs) : d1;
-    const fmt = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
-    const batchLabel = fmt(d1) === fmt(d2) ? fmt(d1) : `${fmt(d1)}-${fmt(d2)}`;
-
-    const memories = parseMemoryNodesFromBuffer(parsed, charId, messages, batchLabel, includeEntities, linkDates, fictional, input.memoryId);
+    const memories = parseMemoryNodesFromBuffer(parsed, charId, messages, includeEntities, linkDates, fictional, input.memoryId);
 
     // 解析跨时间关联（→ EventBox 绑定信号）+ eventName/eventTags 提示
     const { crossTimeLinks, eventBoxHints } = parseRelatedToAndHints(
@@ -735,7 +728,8 @@ export async function extractMemoriesFromBuffer(
     }
 
     const request = buildExtractionRequest(messages, charId, charName, charContext, userName, relatedMemories, pinnedMemories, storyTimes, storyMemory);
-    const { fictional } = request.parse;
+    const requireComplete = request.parse.fictional || !!llmConfig.requireCompleteExtraction;
+    const body = { model: llmConfig.model, messages: request.messages, ...request.params, stream: false };
 
     const responseInfo: LlmResponseInfo = {};
     try {
@@ -744,7 +738,7 @@ export async function extractMemoriesFromBuffer(
             {
                 signal: llmConfig.signal,
                 __sullyResponseInfo: responseInfo,
-                __sullyTimeoutIncludesBody: fictional,
+                __sullyTimeoutIncludesBody: requireComplete,
                 // 下面自己认「达到输出上限」并给了专门的处理
                 __sullyAllowEmptyOutput: true,
                 method: 'POST',
@@ -752,20 +746,17 @@ export async function extractMemoriesFromBuffer(
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify(withReasoningEffort({
-                    model: llmConfig.model,
-                    messages: request.messages,
-                    ...request.params,
-                    stream: false,
-                }, llmConfig)),
+                body: JSON.stringify(request.parse.fictional
+                    ? withReasoningEffort(body, llmConfig)
+                    : withMemoryLlmParams(body, llmConfig)),
             },
             2, 180_000, extractionApiMeta(charId, charName)
         );
 
         responseInfo.bodyRead = true;
-        return parseExtractionResponse(data, request.parse);
+        return parseExtractionResponse(data, request.parse, requireComplete);
     } catch (err) {
-        throwIfAborted(llmConfig.signal); // 用户停止不是失败，不进「查看报错」
+        llmConfig.signal?.throwIfAborted(); // 用户停止不是失败，不进「查看报错」
         const report = extractionFailureReport(llmConfig, responseInfo, messages.length, charName, err);
         // 带停止信号的是用户点的，原因写在原处；后台自动整理的才点亮「查看报错」
         if (llmConfig.signal) console.error(SHOWN_IN_PLACE, report);

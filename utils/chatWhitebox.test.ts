@@ -69,6 +69,7 @@ const CARD_MUST_HAVE:Record<string,string>={
  like520_card:'cover title footer time subtitle action badge',
  lifesim_reset_card:'header avatar label title body subtitle desc note value footer source',
  diary_card:'header avatar label title time item subtitle desc footer note source',
+ invite_card:'body header icon label title quote action',
  call_card:'header avatar title subtitle quote',
  contract_card:'.tc-chat-ticket-title .tc-chat-ticket-brand .tc-chat-ticket-badge .tc-chat-ticket-meta .tc-chat-ticket-foot',
  qixi_event_card:'.qixi-chat-card__title .qixi-chat-card__eyebrow .qixi-chat-card__summary .qixi-chat-card__footer',
@@ -173,7 +174,7 @@ describe('stable class names',()=>{
   }
  });
  it('names the cards sent by the desktop pet',()=>{
-  const sticker=renderToStaticMarkup(React.createElement(StickerDeliveryCard,{card:{type:'pet_sticker_pack',packId:'1',charName:'示例角色',projectRef:'',sully:false,items:[{pose:'a',label:'a',hash:'a',url:'blobref:a'}]}}));
+  const sticker=renderToStaticMarkup(React.createElement(StickerDeliveryCard,{card:{type:'pet_sticker_pack',packId:'1',charName:'示例角色',projectRef:'',items:[{pose:'a',label:'a',hash:'a',url:'blobref:a'}]}}));
   for(const part of ['header','icon','title','badge','body','cover','footer','subtitle','value','note'])expect(sticker,part).toContain(`sully-chat-card-${part}`);
   const view=renderToStaticMarkup(React.createElement(PetChatCard,{data:{type:'pet_view_card',title:'标题',text:'正文'}}));
   for(const part of ['body','label','title','desc'])expect(view,part).toContain(`sully-chat-card-${part}`);

@@ -39,7 +39,7 @@
 | 自定义 App 登记的服务 | 第三方，由 App 作者选定 | 过审的自定义 App 联网 | 过审的 App 调用联网；第一次连某个主机时用户同意，带填值的请求每次确认（可以选这次打开期间不再问） | App 填的值，可以是用户授权它读的角色资料、聊天、记忆等；用户给这个 App 填的那个服务的密钥 | 对方决定，宿主管不了 | 保留，走原生网络请求 |
 | 用户自己的联网代理（`sullyos-proxy`） | 用户自部署 | 网页版上转发自定义 App 的联网请求 | 用户配好代理的地址和密钥后，自定义 App 的全部联网请求都经它 | 同上一行，另有代理密钥 | 代理不存数据；平台日志看用户自己账号的设置 | 不用，没有入口 |
 | 用户填的模型、向量、Supabase、WebDAV、GitHub 地址 | 用户选择 | 对话生成、记忆、备份 | 用户配置后；iOS 包里第一次向某个域名发送对话、向量化、重排或决策模型请求之前经用户同意（按域名记一次，可撤回，见 [`in-use-notices.md`](./in-use-notices.md#发送前同意)）；自定义 App 调模型、识图时经用户确认；用户在写入确认上点「让 AI 判断」时；自定义 App 往记忆宫殿写入、用户放行后 | 聊天全文、记忆、备份文件、Key；自定义 App 的提示词和已授权的角色数据；用户打开「供角色使用」后，聊天请求里的快捷方式清单和 App 写的状态文字；自定义 App 要写入的内容；自定义 App 交来识图的图片和提问；自定义 App 写进记忆宫殿的正文（发给向量服务，开了云端向量时连向量一起传到 Supabase） | 服务商侧 | 保留 |
-| 决策模型（默认 `generativelanguage.googleapis.com` 或 `openrouter.ai`，地址可改） | 第三方，用户配置 | 自习室填空题批改时复核同义答案；开着智能语境时判断每条私聊消息的语境；日常记忆整理时判断记忆之间的关联 | 用户配了决策模型，且对应用途开关开着（三项默认开，可在决策模型设置里逐项关掉）；交卷时有没精确对上的填空题（自习室填空题）／开着智能语境发私聊消息（聊天智能语境）／自动整理出新记忆（记忆关联） | 题目的题干、标准答案和用户答案；或最近几轮对话（当前用户轮和之前 6 条，用「用户 / 角色」标注，不带名字）；或新旧记忆的房间、心情和正文前 80 字；Key 在请求头 | 服务商侧；Gemini 免费额度的请求内容会被服务商用于改进产品 | 保留 |
+| 决策模型（默认 `generativelanguage.googleapis.com` 或 `openrouter.ai`，地址可改） | 第三方，用户配置 | 自习室填空题批改时复核同义答案；开着智能语境时判断每条私聊消息的语境，群聊里每位成员召回记忆前各判断一次；日常记忆整理时判断记忆之间的关联 | 用户配了决策模型，且对应用途开关开着（三项默认开，可在决策模型设置里逐项关掉）；交卷时有没精确对上的填空题（自习室填空题）／开着智能语境发私聊消息或群聊成员回复前（聊天智能语境）／自动整理出新记忆（记忆关联） | 题目的题干、标准答案和用户答案；或最近几轮对话（当前用户轮和之前 6 条，用「用户 / 角色」标注，不带名字；群聊里其他成员标「群成员 名字」）；或新旧记忆的房间、心情和正文前 80 字；Key 在请求头 | 服务商侧；Gemini 免费额度的请求内容会被服务商用于改进产品 | 保留 |
 | 语音服务商（ElevenLabs、Fish Audio、MiniMax、Replicate） | 第三方 | 合成、识别、作曲 | 用户配置后；自定义 App 让角色朗读时经用户确认 | 文本、录音、Key；自定义 App 交来朗读的文字 | 服务商侧 | 保留 |
 | 语音合成型号目录 | 第三方直连 | 查询候选 | 用户点击刷新模型 | 鱼声、MiniMax 匿名 GET 官方规范。ElevenLabs 匿名 GET /v1/models，要求认证时仅向同一官方地址发送专用 Key | 不带 Cookie、来源页、音色或文本。目录只在内存中保留，服务商按自身规则处理 | 保留 |
 | MiniMax 音乐 | 第三方直连，开发环境可走 Vite 代理 | 付费录制 | 用户确认录制 | 歌词、风格、音频参数、密钥和可选 Group ID，按地区发至官方音乐接口 | 不自动重发，服务商按自身规则处理 | 保留 |
@@ -62,10 +62,10 @@
 
 整体行为：
 
-- 不鉴权、不限速。CORS 把请求的 Origin 原样回写，没有 Origin 时给 `*`（`worker/index.js:295-303`）。
+- 不鉴权、不限速。CORS 把请求的 Origin 原样回写，没有 Origin 时给 `*`（`worker/index.js:285-293`）。
 - 没有绑定 KV、D1、R2。用到的存储只有边缘缓存和 isolate 内存。
-- 全文件 8 处 console 输出，都不打凭据、请求体和目标地址。`/webdav`、`/github`、`/cf-api`、`/fetch-webpage` 只记路由、方法、上游状态码和正文长度；其余几处记的是回退原因和上游报错的文字。
-- 读三个可选环境变量作为运营方凭据兜底：`XHS_COOKIE`（`:2767`）、`RNOTE_API_KEY`（`:2241`、`:2292`）、`JINA_API_KEY`（`:3082`）。线上配没配，代码看不出。
+- 全文件 7 处 console 输出，都不打凭据、请求体和目标地址。`/webdav`、`/github`、`/cf-api`、`/fetch-webpage` 只记路由、方法、上游状态码和正文长度；其余几处记的是回退原因和上游报错的文字。
+- 读三个可选环境变量作为运营方凭据兜底：`XHS_COOKIE`（`:2220`）、`RNOTE_API_KEY`（`:1627`、`:1678`）、`JINA_API_KEY`（`:2535`）。线上配没配，代码看不出。
 
 各路由（客户端什么时候调、带了什么、Worker 转给谁）：
 
@@ -80,7 +80,7 @@
 | `/mcp/mcd`、`/mcp/luckin` | 开启麦当劳、瑞幸点单后 | 用户的 MCP token、点单请求；瑞幸查门店和下单带所选位置的经纬度，用户选「使用我的定位」时是设备坐标 | 两家品牌的官方 MCP 服务器 | 无 |
 | `/netease/*` | 用户在音乐 App 搜歌、播放、登录 | 请求头里的网易云登录 Cookie、搜索词、歌曲 id；验证码登录时的手机号和验证码 | 网易云上游，见下一节 | 边缘缓存，见下 |
 | `/weibo`、`/weibo-image` | 用户扫码绑定微博后 | 每次请求的 body 里带整个微博 Cookie 和 UID | 微博，只读 | 无 |
-| `/api/*` | 开启小红书后（默认地址就是这里） | 请求头里的小红书 Cookie、搜索词、评论、发帖内容和图片地址 | 小红书各接口；评论不全时把笔记 id 发给 rnote.dev | 评论边缘缓存 300 秒 |
+| `/api/*` | 开启小红书后（默认地址就是这里），含设置中手动测试笔记和私聊手动补卡 | 请求头里的小红书 Cookie、笔记编号和分享参数、搜索词、评论、发帖内容和图片地址 | 小红书各接口；评论不全时把笔记 id 发给 rnote.dev，测试笔记不取评论 | 评论边缘缓存 300 秒 |
 | `/expand-url`、`/fetch-webpage` | 聊天里发出带链接的消息（默认开，首次询问） | 用户分享的链接 | 链接本身；`/fetch-webpage` 先把完整链接发给 `r.jina.ai` | 无 |
 | `/webdav` | 网页版做 WebDAV 云备份或恢复 | 整份备份文件、WebDAV 用户名和密码 | 用户的 WebDAV 服务器 | 无 |
 | `/github` | 用户在风险提示后开启 GitHub 备份代理 | GitHub token、备份文件 | GitHub API | 无 |
@@ -88,11 +88,11 @@
 | `/cf-api` | 网页版一键部署自定义 App 的联网代理（不走大陆中转） | 用户的 Cloudflare API Token；上传的脚本里带新生成的代理密钥 | Cloudflare API | 无 |
 | `/amsg-bundle` | 一键部署 | 不带用户数据 | GitHub raw | 120 秒缓存 |
 
-代码位置：路由在 `worker/index.js:164-277`（微博）、`:897-1152` 与 `:4458-4562`（网易云）、`:1163-2782`（小红书）、`:2785-2858`（WebDAV）、`:2868-2996`（一键部署）、`:3001-3131`（链接）、`:3136-3204`（GitHub）、`:3207-3408`（Notion、飞书）、`:4118-4374`（作曲与语音）、`:4380-4420`（点单）、`:4564-4602`（搜索）。客户端调用处在 `utils/elevenLabsTts.ts:304-326`、`utils/elevenLabsStream.ts:85-88`、`utils/fishAudioTts.ts:322`、`utils/speechToText.ts:279-310`、`utils/aceStepApi.ts:26`、`utils/realtimeFetchCore.ts:80-89`、`:149-155`、`:405-410`、`utils/mcdMcpClient.ts:20`、`utils/luckinMcpClient.ts:25`、`context/MusicContext.tsx:108`、`:243-246`、`utils/friendFeedWeibo.ts:95-119`、`utils/realtimeContext.ts:115-125`、`utils/xhsMcpClient.ts:153-158`、`apps/Chat.tsx:285-292`、`utils/webpageExtractor.ts:80`、`utils/webdavClient.ts:46-47`、`utils/githubClient.ts:114-118`、`utils/cfProvision.ts:426-439`。
+代码位置：路由在 `worker/index.js:164-277`（微博）、`:365-582` 与 `:3209-3314`（网易云）、`:593-2098` 与 `:2199-2234`（小红书）、`:2237-2311`（WebDAV）、`:2321-2449`（一键部署）、`:2454-2584`（链接）、`:2589-2657`（GitHub）、`:2660-2861`（Notion、飞书）、`:2869-3125`（作曲与语音）、`:3131-3204`（点单）、`:3316-3354`（搜索）。客户端调用处在 `utils/elevenLabsTts.ts:304-326`、`utils/elevenLabsStream.ts:85-88`、`utils/fishAudioTts.ts:322`、`utils/speechToText.ts:279-310`、`utils/aceStepApi.ts:26`、`utils/realtimeFetchCore.ts:80-89`、`:149-155`、`:405-410`、`utils/mcdMcpClient.ts:20`、`utils/luckinMcpClient.ts:25`、`context/MusicContext.tsx:108`、`:243-246`、`utils/friendFeedWeibo.ts:95-119`、`utils/realtimeContext.ts:115-125`、`utils/xhsMcpClient.ts:153-158`、`apps/Chat.tsx:285-292`、`utils/webpageExtractor.ts:80`、`utils/webdavClient.ts:46-47`、`utils/githubClient.ts:114-118`、`utils/cfProvision.ts:426-439`。
 
 几个细节：
 
-- 网易云边缘缓存（`worker/index.js:1051-1095`、`:4487-4489`）：缓存键去掉了 Cookie，播放直链、歌单详情与歌单曲目按 Cookie 的哈希前 16 位分桶，其余接口不分用户，共用一个桶。歌词存 30 天，播放直链 180 秒，搜索 600 秒，其他 300 到 3600 秒。登录、验证码、用户信息不缓存。
+- 网易云边缘缓存（`worker/index.js:475-517`、`:3239-3241`）：缓存键去掉了 Cookie，播放直链与歌单曲目按 Cookie 的哈希前 16 位分桶，其余接口不分用户，共用一个桶。歌词存 30 天，播放直链 180 秒，搜索与歌单曲目 600 秒。登录、验证码、用户信息不缓存。
 - 网页版的 WebDAV 备份所有请求都经 `/webdav`（`utils/webdavClient.ts:46-47`）；原生包的读写直连，只有列目录和建目录经代理（`:69-73`）。个人云备份固定带上主动消息的后端连接，里面有主密钥和服务端令牌（`context/OSContext.tsx:3226-3227`）。所以网页版用 WebDAV 备份时，这些密钥连同整份备份经过官方主代理，只转发，不落盘。
 - 用户自己的主动消息 Worker 在后台调搜索、Notion、飞书、小红书工具时，用的也是这个代理，带着对应凭据（`worker/amsg/src/index.ts:3350-3361`）。
 - 删除：Worker 不持久化用户数据，没有删除接口；边缘缓存等到期自动失效。
@@ -248,7 +248,7 @@ iOS 包：保留。重新签名的包来源相同，转发点分不出来，靠�
 - **Discord 登录**：`POST /login/start` 要登录编号，这一步不落库。用户在浏览器里打开 Discord 的授权页（第三方），授权范围只有 `identify`。审核 Worker 随后向 `discord.com` 发三个请求：用授权码换访问令牌，带令牌读账号信息，再把令牌作废。账号信息里只取用户 ID 和名称，访问令牌不落库、不交给应用。用户在登录页确认后，应用用 `POST /login/result` 凭编号取结果，10 分钟内重复取得到同一张凭证。
 - **登录记录**（D1）：登录编号的哈希、状态、确认按钮编号的哈希、Discord 用户 ID 和名称、时间。10 分钟过期，应用取走结果时删掉里面的 ID 和名称，整行由每天的定时任务删。
 - **送审凭证**：应用存在本机（`sullyos_notice_custom_app_submit_session_v1`，不进备份）；审核 Worker 只存哈希、对应的 Discord 用户 ID 和到期时间。7 天有效，退出登录时删，过期的由每天的定时任务删。
-- **上传**：包和截图由应用直接传给审核 Worker（`PUT /uploads/<编号>/…`），不经过中转，存在 R2，提交时包换成规范包；从 Discord 送审的包和截图由审核 Worker 自己存进来。D1 里记凭单编号、查看编号、作者的 Discord ID、种类、张数、各文件的哈希和时间。没提交的一到两天内由每天的定时任务删掉，提交过的随送审记录保留，处理过的 90 天后和记录一起删。
+- **上传**：包和截图由应用直接传给审核 Worker（`PUT /uploads/<编号>/…`），不经过中转，存在 R2，提交时包换成规范包；从 Discord 送审的包和截图由审核 Worker 自己存进来。D1 里记凭单编号、查看编号、作者的 Discord ID、种类、张数、各文件的哈希、从包里读出来的 manifest 和代码指纹，以及时间。没提交的一到两天内由每天的定时任务删掉，提交过的随送审记录保留，处理过的 90 天后和记录一起删。
 - **下单和管理**：换凭单、提交、改简介、开关、发布、删除都经中转（见「主动消息中转」的「应用内送审」）。
 - **送到 Discord 的**：合计不超过 4 MB 的包和截图，由机器人作为附件传到私密审核频道。超过的只在消息上放审核 Worker 的下载地址，截图由 Discord 的服务器来取。地址里是随机编号，只写进审核频道，送审记录删掉后失效。
 
@@ -264,6 +264,7 @@ iOS 包：TestFlight 构建保留，五个读取请求都发；没有送审入�
 
 - 网页版加载远程 `script.js`（`utils/analytics.ts:342-379`），上报页面路径（不含查询串和 `#` 后内容）、版本标签、事件名和固定枚举属性、页面性能耗时；浏览器自带的 UA、语言、屏幕、来源域名。
 - 原生包直接 `POST /api/send`（`utils/analytics.ts:246-283`），带屏幕尺寸、语言、页面标题、固定主机名（`sullyos-ios` 或 `sullyos-android`）、路径、版本标签、事件，`credentials: 'omit'`。不发页面性能。
+- 数据规模快照带浏览器内核的版本档位（`utils/browserEngine.ts`），只报区间，不报完整版本号；另有几条事件带构建日期，只到天。
 - 事件属性只用代码里写死的枚举，不含对话、设定、输入文字、配置内容和报错原文（`docs/analytics.md`「永远不会收集」）。
 - 求助卡片的出现次数（`utils/selfHarmNoticeCount.ts`）：只有真的读到商店地区是美国、从 App Store 正式下载的 iOS 包上报，每次出现发一个不带属性的 `显示求助卡片`。这一项不受使用统计开关和告知弹窗控制，由 `sendSelfHarmCardCount()` 单独发送，请求正文只有网站编号、固定主机名、路径 `/`、事件名和一个所有设备相同的 `id`，不带会话令牌、屏幕、语言和版本号，对不上同一设备的其他事件（见 `docs/analytics.md`「求助卡片」）。原文、判断结果的细节、退避记录和商店地区都不出设备；商店地区只用来决定报不报。
 
@@ -287,7 +288,7 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 
 ### `api/` serverless 函数
 
-`api/elevenlabs`、`api/fishaudio`、`api/minimax` 只在 Vercel 类部署上生效；官方网页版属于静态部署，不走这里（`utils/staticWebDeployment.ts:1-8`）。函数只转发，不持久化。配了环境变量时会用运营方的 Key 兜底（`api/elevenlabs/tts.ts:43-44`、`api/fishaudio/tts.ts:34-35`、`api/minimax/t2a.ts:51-56`）。会进函数日志的内容：MiniMax 合成打待合成文本的前 80 字、voice_id、group_id（`api/minimax/t2a.ts:68-79`）；Fish Audio 打 reference_id 和文本长度（`api/fishaudio/tts.ts:48-53`）；MiniMax 音色上传与克隆打 voice_id、file_id 和上游返回的前 200 到 300 字（`api/minimax/upload.ts:68`、`api/minimax/voice-clone.ts:56-60`、`:72`）。`api/elevenlabs/stt.ts:36` 允许把 Key 放在 URL 参数里。有没有官方的 Vercel 部署在用这些函数，见最后一节。
+`api/elevenlabs`、`api/fishaudio`、`api/minimax` 只在 Vercel 类部署上生效；官方网页版属于静态部署，不走这里（`utils/staticWebDeployment.ts:1-8`）。函数只转发，不持久化。配了环境变量时会用运营方的 Key 兜底（`api/elevenlabs/tts.ts:43-44`、`api/fishaudio/tts.ts:34-35`、`api/minimax/t2a.ts:51-56`）。会进函数日志的内容：MiniMax 合成打待合成文本的前 80 字、voice_id、group_id（`api/minimax/t2a.ts:68-79`）；Fish Audio 打 reference_id 和文本长度（`api/fishaudio/tts.ts:48-53`）。有没有官方的 Vercel 部署在用这些函数，见最后一节。
 
 ## 用户自己部署的后端
 
@@ -393,7 +394,7 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 
 ### 客户端直连的服务
 
-小小窝的[梦境剧场](../apps/DreamTheater.tsx)沿用主对话 API 和角色上下文、最近可见对话。启用梦境云端生成时，同一份请求交给用户自己的 Worker。选择「梦的失物招领」会在同一轮提示词内指定梦型，并以旧车站为整场梦的主题，沿用原有碎片格式。原型避重和重看时的风格变化都在本机完成，过往的梦、风格和收藏进度不附加到请求中。新画面和失物票根在本机排版。
+小小窝的[梦境剧场](../apps/DreamTheater.tsx)沿用主对话 API 和角色上下文、最近可见对话。启用梦境云端生成时，同一份请求交给用户自己的 Worker。选择「梦的失物招领」会在同一轮提示词内指定梦型，并以旧车站为整场梦的主题，沿用原有碎片格式。梦型避重和首次画面抽取均在本机完成，画面参数随剧本保存，过往的梦、风格和收藏进度不附加到请求中。新画面和失物票根在本机排版。
 
 圣诞特别时光[《第五分钟》](../utils/christmas2026/fifthWriter.ts)使用所选角色的对话 API 和现有模型适配器生成角色台词、夜市节目、信件和结尾。请求会发送双方称呼、角色设定和圣诞场景世界书，服务商按其原规则处理。写台词时会附上「见面」当前套装的可用情绪名，含自定义情绪，最多 32 个。立绘图片和地址不发给模型。选中的情绪名随进度保存，显示时按当前套装取图。
 
@@ -405,7 +406,7 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 
 续玩之前采用六次请求的进度时沿用原有批次，选材单独调用。生成失败或中断后不会自动重发。顶部与双人票里的手动重试共用单步确认，可能另计费用。未完成的场次可按步骤保留固定错误分类与 HTTP 状态码，重试该步或完成场次后移除。复制错误信息只向本机剪贴板写入步骤、分类、固定说明和可用的状态码，不附带原始报错、模型内容、凭据或角色标识，不新增上报。并发已满时只在本次会话排队，停止或关闭后不自动重发。选材未完成时重试会重发候选。选材完成后只为缺少的店发送对应材料。只缺开场邀请时会附上已有的百货商品名。停止生成或清除进度无法收回已发出的请求。
 
-接话选择、画作和黑幕选择不会发给模型。候选清单只在内存中。商品包装与各店插画在本机匹配，火漆挂饰随新票配好，确认交换礼物时才把挂饰名称交给模型。进度、店内选项与成稿随角色备份，主动带回私聊只写路线卡和祝福。界面和动画在本机呈现，独立试玩使用专用样例，不发起上述模型请求。
+接话选择、画作和黑幕选择不会发给模型。候选清单只在内存中。商品包装与各店插画在本机匹配，火漆挂饰随新票配好，确认交换礼物时才把挂饰名称交给模型。进度、店内选项与成稿随角色备份，主动带回私聊只写路线卡和祝福。界面和动画在本机呈现。
 
 选角搜索和筛选仅在当前页面内存中处理。每次完成的《第五分钟》按角色与玩家身份分别留存，直到用户清除。私聊票根只按原消息的场次编号在当前身份下重开收藏，不复制信或画，不向模型请求回放。
 
@@ -449,7 +450,7 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 | Brave Search（浏览器 App） | 实验开关加用户 Key | 搜索词、Key | `apps/BrowserApp.tsx:243-247` |
 | Open Food Facts（`world.openfoodfacts.org`） | 用户在生活记录「饮食」主动扫描或输入商品条码查询时 | 商品条码数字（EAN/UPC URL 路径）；`credentials: 'omit'`，不带账号身份或饮食记录 | `utils/foodBarcodeApi.ts` |
 | 微博图片 CDN | 好友圈显示微博图片 | IP | `utils/friendFeedWeibo.ts:65` |
-| 决策模型：Google Gemini（`generativelanguage.googleapis.com/v1beta/decisions`）、OpenRouter（`openrouter.ai/api/alpha/decisions`），或用户改填的地址 | 用户在「设置 → API 配置 → 决策模型」填了 Key，且对应用途开关开着（默认开）：自习室交卷时有写了答案、又没精确对上的填空题（自习室填空题）；开着智能语境时每条私聊消息（聊天智能语境）（含 3D 家园、同行、协同工作和主动消息打包，同一条消息重复构建不重发）；日常记忆整理出新记忆、又有旧记忆可比时（记忆关联）；设置页点「测试连接」（不看用途开关） | 填空题：题干、标准答案、用户答案（合成一份 JSON）和固定的判断问题。智能语境：清洗后的当前用户轮和之前 6 条消息（去掉图片和 data URI，每条最多 500 字）和固定的是非题。记忆关联：新记忆和最近 8 条旧记忆的房间、心情、正文前 80 字和固定的是非题。Gemini 的 Key 在 `x-goog-api-key` 头，OpenRouter 的在 `Authorization` 头。测试连接只发一句固定的天气描述。演示模式下不发；直连，不经过 Worker 或代理 | `utils/decisionApi.ts`，`utils/studyQuizGrading.ts`，`utils/memoryPalace/contextDecisions.ts`，`utils/memoryPalace/links.ts` |
+| 决策模型：Google Gemini（`generativelanguage.googleapis.com/v1beta/decisions`）、OpenRouter（`openrouter.ai/api/alpha/decisions`），或用户改填的地址 | 用户在「设置 → API 配置 → 决策模型」填了 Key，且对应用途开关开着（默认开）：自习室交卷时有写了答案、又没精确对上的填空题（自习室填空题）；开着智能语境时每条私聊消息（聊天智能语境）（含 3D 家园、同行、协同工作和主动消息打包，同一条消息重复构建不重发），以及群聊每位成员发言前的召回，每位成员一次；日常记忆整理出新记忆、又有旧记忆可比时（记忆关联）；设置页点「测试连接」（不看用途开关） | 填空题：题干、标准答案、用户答案（合成一份 JSON）和固定的判断问题。智能语境：清洗后的当前用户轮和之前 6 条消息（去掉图片和 data URI，每条最多 500 字；用「用户 / 角色」标注，群聊里其他成员标「群成员 名字」）和固定的是非题。记忆关联：新记忆和最近 8 条旧记忆的房间、心情、正文前 80 字和固定的是非题。Gemini 的 Key 在 `x-goog-api-key` 头，OpenRouter 的在 `Authorization` 头。测试连接只发一句固定的天气描述。演示模式下不发；直连，不经过 Worker 或代理 | `utils/decisionApi.ts`，`utils/studyQuizGrading.ts`，`utils/memoryPalace/contextDecisions.ts`，`utils/memoryPalace/links.ts` |
 
 定位的规则：默认关闭；落在用户设置的隐藏地点圈内时不发任何地图请求；三家地图都由设备直连，不经 Worker 或代理；原始坐标不进提示词，模型只看到地名文字（`docs/user-location.md`）。
 
@@ -493,7 +494,7 @@ iOS 包：保留。
 | `cubism.live2d.com` | 网页版本地没有 Live2D 核心库时加载远程脚本；iOS 包只用包内文件 | `utils/live2dCore.ts:54-58`、`:80-82` |
 | 统计脚本 | 网页版加载，见「使用统计」 | `utils/analytics.ts:342` |
 
-Service Worker 刷新缓存时会重新请求上面白名单里的字体和素材（`worker/staticCache.ts:27-37`），白名单里还有 `unpkg.com/katex`，代码里没找到实际引用。KaTeX、html2canvas、Tailwind 都打进包里，不从 CDN 取。
+Service Worker 刷新缓存时会重新请求上面白名单里的字体和素材（`worker/staticCache.ts:27-37`）。KaTeX、html2canvas、Tailwind 都打进包里，不从 CDN 取。
 
 ## 没能从代码确认的
 

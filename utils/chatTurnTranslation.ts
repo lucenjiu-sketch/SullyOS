@@ -4,6 +4,7 @@ import { extractContent, safeFetchJson } from './safeApi';
 import { validateThinkingTranslationApi } from './thinkingTranslation';
 import { stripColoredTextTags } from './coloredText';
 import { stripSvgBlocks } from './svgPrompt';
+import { taskMaxTokens } from './outputLimit';
 
 /**
  * 外部 API 整轮翻译。
@@ -136,7 +137,7 @@ export async function translateChatTurn(input: {
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
             body: JSON.stringify({
                 model: api.model, stream: api.stream ?? false, temperature: api.temperature ?? 0.2,
-                max_tokens: api.maxTokens ?? 8000,
+                max_tokens: taskMaxTokens(api, 8000),
                 messages: [
                     { role: 'system', content: SYSTEM_PROMPT.replace('${LANG}', targetLang || '简体中文') },
                     { role: 'user', content: JSON.stringify({ segments: units.map((unit, id) => ({ id, source: unit.source })) }) },

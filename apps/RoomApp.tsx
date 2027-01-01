@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
+import { taskMaxTokens } from '../utils/outputLimit';
 import { twemojiUrl } from '../utils/twemoji';
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
@@ -20,7 +21,6 @@ import { safeFetchJson, extractJson, extractContent } from '../utils/safeApi';
 import { generationText, useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { getGenerationState, type GenerationTurn } from '../utils/generationRuns';
-import { throwIfAborted } from '../utils/abortSignal';
 import { isProviderConsentDeclined } from '../utils/providerConsent';
 import { CaretLeft, Door, Sparkle, Image, GearSix, Camera, MoonStars, ArrowUUpLeft, ArrowUUpRight, CopySimple, Images, Eye, EyeSlash } from '@phosphor-icons/react';
 import { FURNITURE_ICONS } from '../utils/furnitureIcons';
@@ -126,11 +126,6 @@ const FLOOR_PRESETS = [
     { name: '深色木板', value: 'repeating-linear-gradient(90deg, #78350f 0px, #78350f 20px, #451a03 21px)' },
     { name: '格纹地砖', value: 'conic-gradient(from 90deg at 2px 2px, #0000 90deg, #cbd5e1 0) 0 0/30px 30px' },
     { name: '素色地毯', value: '#d1d5db' },
-];
-
-const DEFAULT_FURNITURE: RoomItem[] = [
-    { id: 'desk', name: '书桌', type: 'furniture', image: ASSET_LIBRARY.furniture[1].image, x: 20, y: 55, scale: 1.2, rotation: 0, isInteractive: true, descriptionPrompt: '这里是书桌，可能乱糟糟的，也可能整整齐齐。' },
-    { id: 'plant', name: '盆栽', type: 'decor', image: ASSET_LIBRARY.decor[0].image, x: 85, y: 40, scale: 0.8, rotation: 0, isInteractive: true, descriptionPrompt: '角落里的植物。' },
 ];
 
 // User-provided layout (Perfectly aligned!)
@@ -689,10 +684,9 @@ const RoomApp: React.FC = () => {
                 model: apiConfig.model,
                 messages: (await ContextBuilder.buildCharacterRequest({ char: c, user: userProfile, includeDetailedMemories: false, scene: 'offline.room' }, [{ role: "user", content: fallbackPrompt }])),
                 temperature: 0.5,
-                max_tokens: 8000 // Keep it tiny
+                max_tokens: taskMaxTokens(apiConfig, 8000),
             }),
             signal: gen.signal,
-            __sullyFixedOutputLimit: true,
         }, 0, 0, { appId: 'room', appName: '2D小屋', charId: c.id, charName: c.name, purpose: '小屋降级问候' }));
 
         // 简化版只要一句欢迎语。先鲁棒地抽 JSON；抽不出就直接把纯文本当欢迎语
@@ -810,7 +804,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     model: apiConfig.model,
                     messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'offline.room' }, [{ role: "user", content: prompt }])),
                     temperature: 0.5, // Lower temp for stability
-                    max_tokens: 8000,
+                    max_tokens: taskMaxTokens(apiConfig, 8000),
                     // Safety Settings injection for Gemini-based proxies
                     safetySettings: [
                         { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
@@ -820,7 +814,6 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     ]
                 }),
                 signal: gen.signal,
-                __sullyFixedOutputLimit: true,
             }, 0, 0, { appId: 'room', appName: '2D小屋', charId: c.id, charName: c.name, purpose: '小屋进房状态生成' });
             const content = extractContent(data);
             if (!content) throw new Error("模型返回内容为空。请重试。");
@@ -892,12 +885,12 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             });
             if (unsaved.length > 0) addToast(`房间已更新，${unsaved.join('、')}保存失败`, 'error');
         } catch (error) {
-            throwIfAborted(gen.signal);
+            gen.signal.throwIfAborted();
             // 当天没有房间时才用简化版顶上；原因照样在原处显示，可以重试
             const latest = await DB.getCharacter(c.id);
             if (latest && !(latest.lastRoomDate === todayStr && latest.savedRoomState) && !isProviderConsentDeclined(error)) {
                 await generateGreetingOnly(c, todayStr, gen).catch(fallbackError => {
-                    throwIfAborted(gen.signal);
+                    gen.signal.throwIfAborted();
                     console.warn('[Room] 简化版也没有生成', fallbackError);
                 });
             }
@@ -1797,7 +1790,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 {homeTab === 'worldHome' ? (
                     /* 家园分区：直接内嵌大世界本体，保持顶部三栏（不再跳走/不再多一层封面） */
                     <div className={`-ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] relative z-10 flex-1 min-h-0 overflow-hidden ${worldHomeFull ? '' : 'mt-3'}`}>
-                        <WorldHomeApp key={worldShortcut.sequence} embedded launchWorldId={worldShortcut.id}
+                        <WorldHomeApp key={worldShortcut.sequence} launchWorldId={worldShortcut.id}
                             onLaunchConsumed={() => setWorldShortcut(previous => ({ ...previous, id: undefined }))} onFullscreen={setWorldHomeFull} />
                     </div>
                 ) : (

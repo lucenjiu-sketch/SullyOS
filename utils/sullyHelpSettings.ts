@@ -1,4 +1,5 @@
 import { startsInLibrary } from './memoryPalace/libraryStart';
+import { loadCallPreferences } from './callPreferences';
 import { DB } from './db';
 import { readStoryTheaterUsage } from './storyTheaterUsage';
 import { hiddenFeatureNames, supportsHairBase } from './desktopPet/faceVisibility';
@@ -212,7 +213,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             私聊语音键位置: input.voiceInMenuOnly ? '仅在＋菜单最后一页' : '输入框和＋菜单最后一页' },
         共用心象提示词模式: os.userProfile?.thinkingChainPrompt?.mode === 'replace' ? '替换默认提示词' : '追加',
         全局记忆服务: {
-            副API: { ...endpointFields(effectiveMemoryLight), 来源: isBlankApiSlot(memoryPalaceConfig.lightLLM) ? '回退主对话' : '独立配置' }, Embedding: endpointFields(memoryPalaceConfig.embedding),
+            副API: { ...endpointFields(effectiveMemoryLight), 输出上限: effectiveMemoryLight.maxTokens ?? '按任务默认', 来源: isBlankApiSlot(memoryPalaceConfig.lightLLM) ? '回退主对话' : '独立配置' }, Embedding: endpointFields(memoryPalaceConfig.embedding),
             重排开关: !!memoryPalaceConfig.rerank?.enabled,
             重排额外名额: memoryPalaceConfig.rerank?.enabled ? Math.max(1, Math.min(20, memoryPalaceConfig.rerank.topN ?? 5)) : undefined,
             远程向量: os.remoteVectorConfig?.enabled ? (os.remoteVectorConfig.initialized ? '已配置' : '待验证') : '关闭',
@@ -313,6 +314,9 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             心象提示词范围: thinking?.scope === 'character' ? '仅当前角色' : '所有角色（共用）',
             心象提示词模式: thinking?.mode === 'replace' ? '替换默认提示词' : '追加',
             时间感知: char.timeAwarenessEnabled !== false, 主动消息角色开关: char.activeMsg2Config?.enabled === true,
+            // 「TA 从来不打电话」先看这里：跟随默认时看通话偏好里的总开关。
+            主动来电: char.proactiveCall === 'allow' ? '允许' : char.proactiveCall === 'deny' ? '不允许' : `跟随默认（${loadCallPreferences().proactiveCallDefault ? '允许' : '不允许'}）`,
+            允许邀请见面: char.meetInviteEnabled === true,
             应用锁: { 允许上锁: char.appLockEnabled === true, 允许主动上锁: char.appLockProactive === true },
             陪伴默认体验: {
                 行动选择: char.dateActionChoicesEnabled === true,

@@ -14,6 +14,8 @@ import ChatSendProgress from './ChatSendProgress';
 import OutputLimitNote from './OutputLimitNote';
 import CustomAppChatOpenButton from '../customApps/CustomAppChatOpenButton';
 import AppShortcutCard from './AppShortcutCard';
+import InviteCard from './InviteCard';
+import { readCharInvite } from '../../utils/charInviteCard';
 import { customAppShortcutCardView } from '../../utils/customApps/shortcuts';
 import { isCustomAppMessage } from '../../utils/customApps/chatMessage';
 import { outputLimitTruncatedHint } from '../../utils/outputLimit';
@@ -36,6 +38,7 @@ import { cleanVoiceMarkupForDisplay } from '../../utils/minimaxTts';
 import { stripFishCuesForDisplay } from '../../utils/voiceCues';
 import { formatStatCount } from '../../utils/videoParser';
 import { buildXhsNoteLink } from '../../utils/xhsNoteLink';
+import { getXhsCardDisplay } from '../../utils/xhsCardDisplay';
 import { trackEvent } from '../../utils/analytics';
 import { resolveBubbleCornerRadii, shouldHideBubbleTail } from '../../utils/bubbleAppearance';
 import { formatChatTimeDivider, formatChatTimestamp } from '../../utils/chatMessageGrouping';
@@ -64,8 +67,6 @@ import QixiEventCardView from './QixiEventCard';
 import ChristmasEventCardView from './ChristmasEventCard';
 
 import {SERIF, resolveThinkingChainStyle, type ThinkingChainStyleId, type ThinkingChainStyleSpec} from '../../utils/psycheAppearance';
-export {THINKING_CHAIN_PRESETS,resolveThinkingChainStyle} from '../../utils/psycheAppearance';
-export type {ThinkingChainStyleId,ThinkingChainStyleSpec} from '../../utils/psycheAppearance';
 import {ChatCardSurface} from './ChatCardSurface';
 import {FriendFeedNote} from './FriendFeedNote';
 import { ChatTranslationText } from './ChatSubtitleLayer';
@@ -540,7 +541,6 @@ const renderChatOverlayPortal = (node: React.ReactNode, anchorEl: HTMLElement | 
 const ForwardCard: React.FC<{
     forwardData: any;
     commonLayout: (content: React.ReactNode) => JSX.Element;
-    interactionProps: any;
     selectionMode: boolean;
 }> = ({ forwardData, commonLayout, selectionMode }) => {
     const [expanded, setExpanded] = useState(false);
@@ -1199,6 +1199,25 @@ const LifeSimResetCardView: React.FC<{ card: any }> = ({ card }) => {
     );
 };
 
+function RetryXhsButton({ onRetry }: { onRetry: () => Promise<void> }) {
+    const [pending, setPending] = React.useState(false);
+    return <button type="button" disabled={pending} aria-busy={pending}
+        className="sully-chat-card-action mt-1 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-rose-50 text-xs font-semibold text-rose-700 disabled:opacity-60"
+        onPointerDown={e => e.stopPropagation()}
+        onClick={async e => {
+            e.stopPropagation();
+            if (pending) return;
+            setPending(true);
+            try { await onRetry(); } finally { setPending(false); }
+        }}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+            className={`w-4 h-4 ${pending ? 'animate-spin' : ''}`}>
+            <path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6" />
+        </svg>
+        {pending ? '正在获取…' : '重新获取'}
+    </button>;
+}
+
 interface MessageItemProps {
     /** Static decoration fixtures only; never enables playback or message actions. */
     previewExpanded?: boolean;
@@ -1263,8 +1282,6 @@ interface MessageItemProps {
     onMcdSendCart?: (items: import('./McdCard').McdCartItem[]) => void;
     onMcdCandidate?: (item: import('./McdCard').McdCartItem) => void;
     /** 瑞幸菜单卡 (与麦当劳同构) */
-    onLuckinSendCart?: (items: import('./LuckinCard').LuckinCartItem[]) => void;
-    onLuckinCandidate?: (item: import('./LuckinCard').LuckinCartItem) => void;
     /** 用户点「收到的转账」卡 → 接收 / 退回 */
     onResolveTransfer?: (m: Message, action: 'accepted' | 'returned') => void;
     /** 用户点「生活记录」卡 → 确认 / 否决（角色代记的记录） */
@@ -1276,6 +1293,7 @@ interface MessageItemProps {
     onOpenGeneratedImage?: (m: Message) => void;
     /** 该条消息是否正在生成 AI 图片 */
     isGeneratingImage?: boolean;
+    onRetryXhsCard?: (m: Message) => Promise<void>;
     /** 思考链卡片视觉与交互 */
     thinkingChainOptions?: {
         styleId?: ThinkingChainStyleId;
@@ -1345,14 +1363,13 @@ const MessageItem = React.memo(({
     suppressEntranceAnimation = false,
     onMcdSendCart,
     onMcdCandidate,
-    onLuckinSendCart,
-    onLuckinCandidate,
     onResolveTransfer,
     onResolveLifeRecord,
     onOpenCollaborationFile,
     onRestoreLibraryCard,
     onOpenGeneratedImage,
     isGeneratingImage = false,
+    onRetryXhsCard,
     thinkingChainOptions,
     themeScopeClass,
     subtitleScope,
@@ -1517,7 +1534,7 @@ const MessageItem = React.memo(({
                 {formatChatTimeDivider(m.timestamp, timestampNow)}
             </span>
         </div>
-    ) : startsDay && timestampPosition !== 'top_center' && showTimestamp !== 'never' ? <ChatDayDivider timestamp={m.timestamp} now={timestampNow} visibleByDefault hover={showTimestamp === 'hover'} /> : null;
+    ) : startsDay && timestampPosition !== 'top_center' && showTimestamp !== 'never' ? <ChatDayDivider timestamp={m.timestamp} now={timestampNow} hover={showTimestamp === 'hover'} /> : null;
 
     // Render Avatar with potential decoration/frame
     // Removed mb-5 from here, handled via absolute positioning in parent
@@ -1753,7 +1770,6 @@ const MessageItem = React.memo(({
             const callMemo = String(m.metadata?.keepsakeLine || `“今天这通电话，我会记很久。” —— ${m.metadata?.characterName || charName}`);
             const memoTitle = m.metadata?.characterName || charName;
             const memoAvatar = m.metadata?.characterAvatar || charAvatar;
-            const timeHint = durationSec <= 240 ? '差不多是一杯咖啡的时间' : '像听完一首喜欢的歌再多一点';
 
             return (
                 <div className={`flex items-center w-full ${selectionMode ? 'pl-8' : ''} animate-fade-in relative transition-[padding] duration-300`}>
@@ -2024,7 +2040,7 @@ const MessageItem = React.memo(({
         let forwardData: any = null;
         try { forwardData = JSON.parse(m.content); } catch {}
         if (forwardData) {
-            return <ForwardCard forwardData={forwardData} commonLayout={commonLayout} interactionProps={interactionProps} selectionMode={selectionMode} />;
+            return <ForwardCard forwardData={forwardData} commonLayout={commonLayout} selectionMode={selectionMode} />;
         }
     }
 
@@ -2331,9 +2347,10 @@ const MessageItem = React.memo(({
     // --- XHS Card Rendering (小红书笔记卡片) ---
     if (m.type === 'xhs_card' && m.metadata?.xhsNote) {
         const note = m.metadata.xhsNote;
+        const { detailHint, likes } = getXhsCardDisplay(note, isUser);
         const noteUrl = buildXhsNoteLink(note, /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
             || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        return commonLayout(
+        const card = (
             // 复制链接用系统的链接菜单：iOS 按住超过约一秒就不允许网页写剪贴板，自己复制不可靠。
             // 消息列关掉了 touch-callout，而 iOS 只看链接元素上的值，写在里面那一行上不起作用；
             // 一直给链接放行又会让整张卡都弹系统菜单、盖住消息长按菜单，所以每次按下时按落点决定。
@@ -2349,16 +2366,17 @@ const MessageItem = React.memo(({
                     {/* Description */}
                     {note.desc && <p className="text-xs text-slate-500 line-clamp-3 leading-relaxed mb-2 sully-chat-card-desc">{note.desc}</p>}
                     {/* Author + Likes */}
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-50">
+                    {detailHint && <div className="text-xs text-slate-500 sully-chat-card-desc">{detailHint}</div>}
+                    {(!detailHint || note.author) && <div className="flex items-center justify-between pt-2 border-t border-slate-50">
                         <div className="flex items-center gap-1.5">
                             <div className="w-4 h-4 rounded-full bg-gradient-to-br from-red-400 to-pink-400 flex items-center justify-center text-[8px] text-white font-bold sully-chat-card-avatar">{(note.author || '?')[0]}</div>
                             <span className="text-[10px] text-slate-500 truncate max-w-[100px] sully-chat-card-subtitle">{note.author || '小红书用户'}</span>
                         </div>
-                        <div className="flex items-center gap-1 text-[10px] text-slate-400 sully-chat-card-value">
+                        {likes !== undefined && <div className="flex items-center gap-1 text-[10px] text-slate-400 sully-chat-card-value">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3 text-red-300"><path d="m9.653 16.915-.005-.003-.019-.01a20.759 20.759 0 0 1-1.162-.682 22.045 22.045 0 0 1-2.582-1.9C4.045 12.733 2 10.352 2 7.5a4.5 4.5 0 0 1 8-2.828A4.5 4.5 0 0 1 18 7.5c0 2.852-2.044 5.233-3.885 6.82a22.049 22.049 0 0 1-3.744 2.582l-.019.01-.005.003h-.002a.723.723 0 0 1-.692 0l-.003-.002Z" /></svg>
-                            <span>{note.likes || 0}</span>
-                        </div>
-                    </div>
+                            <span>{likes}</span>
+                        </div>}
+                    </div>}
                     {/* Footer label */}
                     <div className="mt-2 pt-1.5 flex items-center gap-1 text-[9px] text-slate-300 sully-chat-card-footer">
                         <span className="text-red-400 font-bold sully-chat-card-source">小红书</span> <span>·</span> <span>{note.type === 'video' ? '视频' : '笔记'}{isUser ? '分享' : '推荐'}</span>
@@ -2371,6 +2389,13 @@ const MessageItem = React.memo(({
                 </div>
             </a>
         );
+        if (!selectionMode && isUser && !m.groupId && noteUrl && note.detailStatus === 'unavailable' && onRetryXhsCard) {
+            return commonLayout(<div className="w-64 max-w-full">
+                {card}
+                <RetryXhsButton onRetry={() => onRetryXhsCard(m)} />
+            </div>);
+        }
+        return commonLayout(card);
     }
 
     // --- Webpage Share Card (用户分享的网页 / 视频平台链接) ---
@@ -2528,7 +2553,7 @@ const MessageItem = React.memo(({
                         </div>
                     </div>
                     <div className="px-3 py-2 text-[10px] text-slate-500 leading-snug min-h-[28px] sully-chat-card-desc">
-                        {summary || '在瑞幸小程序里查看完整内容'}
+                        {summary || m.content || '瑞幸点单记录'}
                     </div>
                     <div className="px-3 pb-2 text-[9px] text-blue-700/60 italic sully-chat-card-footer">
                         💳 已保存到瑞幸记录
@@ -2555,8 +2580,6 @@ const MessageItem = React.memo(({
                 result={meta.luckinToolResult}
                 error={meta.luckinToolError}
                 kind={kind || 'generic'}
-                onSendCart={onLuckinSendCart}
-                onCandidate={onLuckinCandidate}
                 cartItems={meta.luckinCartItems}
                 candidateItem={meta.luckinCandidate}
             />
@@ -3251,9 +3274,6 @@ const MessageItem = React.memo(({
         if (scoreData?.type === 'pet_postcard' || scoreData?.type === 'pet_view_card') {
             return commonLayout(<PetChatCard data={scoreData} />, true);
         }
-        if (scoreData?.type === 'lifesim_reset_card') {
-            return commonLayout(<LifeSimResetCardView card={scoreData} />);
-        }
 
         const yearReview = parseYearReviewCard(scoreData);
         if (yearReview) return commonLayout(<YearReviewChatCardView card={yearReview} interactionProps={interactionProps} selectionMode={selectionMode} renderOverlay={renderChatOverlayPortal} />);
@@ -3470,6 +3490,12 @@ const MessageItem = React.memo(({
 
     if (m.type === 'life_card') {
         return <LifeRecordCard m={m} charName={charName} commonLayout={commonLayout} selectionMode={selectionMode} onResolveLifeRecord={onResolveLifeRecord} />;
+    }
+
+    if (m.type === 'invite_card') {
+        // 数据可能来自别人的备份，形状不对整条不画
+        if (!readCharInvite(m)) return null;
+        return commonLayout(<InviteCard message={m} selectionMode={selectionMode} />);
     }
 
     if (m.type === 'app_shortcut_card') {
@@ -4071,6 +4097,8 @@ const MessageItem = React.memo(({
 }, (prev, next) => {
     return prev.msg.id === next.msg.id &&
            prev.msg.content === next.msg.content &&
+           (next.msg.type !== 'xhs_card' || (prev.msg.metadata?.xhsNote === next.msg.metadata?.xhsNote
+               && prev.onRetryXhsCard === next.onRetryXhsCard)) &&
            (next.msg.type !== 'vr_card' || next.msg.metadata?.room !== 'library'
                 || (prev.msg.metadata === next.msg.metadata && prev.onRestoreLibraryCard === next.onRestoreLibraryCard)) &&
            prev.msg.metadata?.scoreCard?.received === next.msg.metadata?.scoreCard?.received &&
@@ -4081,6 +4109,7 @@ const MessageItem = React.memo(({
            prev.msg.metadata?.reviewStatus === next.msg.metadata?.reviewStatus &&
            prev.msg.metadata?.status === next.msg.metadata?.status &&
            prev.msg.metadata?.receipt === next.msg.metadata?.receipt &&
+           prev.msg.metadata?.invite?.status === next.msg.metadata?.invite?.status &&
            prev.msg.metadata?.thinkingChain === next.msg.metadata?.thinkingChain &&
            prev.msg.metadata?.thinkingChainTranslation?.source === next.msg.metadata?.thinkingChainTranslation?.source &&
            prev.msg.metadata?.thinkingChainTranslation?.text === next.msg.metadata?.thinkingChainTranslation?.text &&

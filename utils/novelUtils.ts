@@ -1,5 +1,6 @@
 
 import { CharacterProfile, NovelBook, NovelSegment, UserProfile } from '../types';
+import { taskMaxTokens } from './outputLimit';
 import { ContextBuilder } from './context';
 import { readAssistantMessage } from './assistantThinking';
 import { requestCompletion } from './chatCompletion';
@@ -101,18 +102,10 @@ export const generateWriterPersonaDeep = async (
     userProfile: UserProfile,
     apiConfig: any,
     updateCharacter: (id: string, updates: Partial<CharacterProfile>) => void | Promise<void>,
-    force: boolean = false,
     gen?: Pick<GenerationTurn, 'signal' | 'commit'>,
 ): Promise<string> => {
     if (!char) return "Error: No Character";
 
-    if (!force && char.writerPersona && char.writerPersonaGeneratedAt) {
-        const age = Date.now() - char.writerPersonaGeneratedAt;
-        if (age < 7 * 24 * 60 * 60 * 1000) {
-            return char.writerPersona;
-        }
-    }
-    
     const analysisPrompt = `本次任务是人物写作风格分析，不是继续角色扮演。请作为写作教练，根据提供的分区资料分析「${char.name}」本人写小说时的风格。
 
 ### 分析任务
@@ -208,7 +201,7 @@ export const generateWriterPersonaDeep = async (
             instructions: `${writerIdentityBoundary(char, userProfile)}\n\n${analysisPrompt}`,
         }, [{ role: 'user', content: `请分析${char.name}本人的写作风格；${userProfile.name}是共创搭档。` }]),
         temperature: 0.7,
-        max_tokens: 8000,
+        max_tokens: taskMaxTokens(apiConfig, 8000),
     }, { appId: 'novel', appName: '一起写小说', charId: char.id, charName: char.name, purpose: '生成写手文风设定' }, gen?.signal);
     const rawPersona = readAssistantMessage(data.choices?.[0]?.message).content.trim();
     if (!rawPersona) throw new Error('分析未返回有效内容。请重试，或更换模型。');

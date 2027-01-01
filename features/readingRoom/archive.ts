@@ -1,5 +1,6 @@
 import type { APIConfig } from '../../types';
 import { extractContent, safeFetchJson } from '../../utils/safeApi';
+import { taskMaxTokens } from '../../utils/outputLimit';
 import type { LightLLMConfig } from '../../utils/memoryPalace/pipeline';
 import type {
   EmbeddingConfig,
@@ -691,7 +692,7 @@ export const extractReadingRoomArchiveBundle = async (
           model: lightLLM.model.trim(),
           stream: false,
           temperature: 0.25,
-          max_tokens: 4096,
+          max_tokens: taskMaxTokens(lightLLM, 4096),
           messages: [
             { role: 'system', content: systemPrompt },
             {

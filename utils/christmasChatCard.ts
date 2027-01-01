@@ -12,7 +12,6 @@ export interface ChristmasEventChatCard {
     charAvatar?: string;
     userName: string;
     timestamp: number;
-    relationFrame?: string;
     keepsakeLabels: string[];
     /** 早期守夜没有挑选旧物，回放和私聊都保留这份留白。 */
     keptLabel?: string;
@@ -26,9 +25,6 @@ export interface ChristmasEventChatCard {
     echoLines: string[];
     summary: string;
 }
-
-export interface CreateChristmasEventChatCardInput
-    extends Omit<ChristmasEventChatCard, 'type' | 'version' | 'title' | 'summary'> {}
 
 const compact = (value: unknown, max = 240): string =>
     String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -50,50 +46,6 @@ const describeTrace = (name: string, words: string, drew: boolean): string => {
     return drew ? `${name}在霜上留下了指痕` : `${name}把窗霜留白，静静看雪`;
 };
 
-export const createChristmasEventChatCard = (
-    input: CreateChristmasEventChatCardInput,
-): ChristmasEventChatCard => {
-    const charName = compact(input.charName, 80) || 'Char';
-    const userName = compact(input.userName, 80) || 'User';
-    const keepsakeLabels = compactList(input.keepsakeLabels, 3, 40);
-    const keptLabel = selectedLabel(input.keptLabel, keepsakeLabels);
-    const endingTitle = typeof input.endingTitle === 'string' ? compact(input.endingTitle, 60) || undefined : undefined;
-    const userPrayerText = compact(input.userPrayerText, 240);
-    const charWindowWord = compact(input.charWindowWord, 24) || '今夜我在';
-    const charFrostWord = compact(input.charFrostWord, 24) || '听见了';
-    const echoLines = compactList(input.echoLines, 5, 220);
-    const twoCandlesLine = compact(input.twoCandlesLine, 220);
-
-    const prayerDesc = describeTrace(userName, userPrayerText, input.userDrewFrost);
-    const chosen = keptLabel ? `${userName}把「${keptLabel}」留在了烛光里。` : '';
-
-    const summary = `平安夜，${userName}和${charName}在落雪的霜窗前并排点亮了两盏各自独立的蜡烛${
-        keepsakeLabels.length ? `，擦出窗台上的${keepsakeLabels.join('、')}` : ''
-    }。${chosen}${prayerDesc}，${charName}在旁边回写「${charFrostWord}」。${storyEnding(endingTitle)}`;
-
-    return {
-        type: 'christmas_event_card',
-        version: 1,
-        runId: compact(input.runId, 100),
-        title: '雪夜有回音',
-        charName,
-        charAvatar: compact(input.charAvatar, 2_000_000) || undefined,
-        userName,
-        timestamp: Number.isFinite(input.timestamp) ? input.timestamp : Date.now(),
-        relationFrame: compact(input.relationFrame, 40) || undefined,
-        keepsakeLabels,
-        keptLabel,
-        endingTitle,
-        twoCandlesLine,
-        charWindowWord,
-        userPrayerText,
-        userDrewFrost: Boolean(input.userDrewFrost),
-        charFrostWord,
-        echoLines,
-        summary,
-    };
-};
-
 export const tryParseChristmasEventChatCard = (raw: unknown): ChristmasEventChatCard | null => {
     if (!raw || typeof raw !== 'object') return null;
     const value = raw as Partial<ChristmasEventChatCard>;
@@ -109,7 +61,6 @@ export const tryParseChristmasEventChatCard = (raw: unknown): ChristmasEventChat
         charAvatar: compact(value.charAvatar, 2_000_000) || undefined,
         userName: compact(value.userName, 80) || '我',
         timestamp: Number.isFinite(value.timestamp) ? Number(value.timestamp) : Date.now(),
-        relationFrame: compact(value.relationFrame, 40) || undefined,
         keepsakeLabels,
         keptLabel: selectedLabel(value.keptLabel, keepsakeLabels),
         endingTitle: typeof value.endingTitle === 'string' ? compact(value.endingTitle, 60) || undefined : undefined,

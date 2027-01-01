@@ -28,20 +28,19 @@ import { loadCharacterContextMessages } from '../chatContextRange';
 import {
     CharacterProfile, UserProfile, GroupProfile, RealtimeConfig, APIConfig, DialogueApiConfig,
     VRWorldNovel, VRCardMeta, VRRoomId, VRMusicRoomState, CharPlaylistSong, CharMusicReview,
-    VRGuestbookState, VRGuestbookMessage, VRLetter, VRScript, VRWorldCharState, SignalPoem,
+    VRGuestbookState, VRGuestbookMessage, VRLetter, VRScript, VRWorldCharState,
 } from '../../types';
 import { DB } from '../db';
 import { buildChatRequestPayload } from '../chatRequestPayload';
 import { safeFetchJson, extractContent } from '../safeApi';
 import type { GenerationTurn } from '../generationRuns';
-import { isOutputLimitReason, readFinishReason } from '../outputLimit';
+import { isOutputLimitReason, readFinishReason, ownOutputLimit } from '../outputLimit';
 import { processNewMessagesWithAutoArchive } from '../memoryPalace/autoArchive';
 import { loadMusicCfgStandalone } from '../../context/MusicContext';
 import { getCharLyricSnippet } from '../charLyricCache';
-import { getRoom, vrRoomInPackage, VR_DEFAULT_INTERVAL_MIN, rollPoemLines, signalActFor, SIGNAL_EVENT_ENDED } from './constants';
+import { getRoom, vrRoomInPackage, VR_DEFAULT_INTERVAL_MIN } from './constants';
 import { getVRApi, logVRApiCall } from './vrApi';
 import { PostOffice } from './postOffice';
-import { Signal, SignalState, recordMyLine, getMyRecentLines, takeSignalWhisper } from './signal';
 import { getReadingWindow, getBookmark, buildAnnotation } from './novel';
 import { annotationExcerpt } from './libraryAnnotations';
 import { annotationSource, libraryReadingText, readingPreview } from './libraryCard';
@@ -54,7 +53,6 @@ import {
     buildPostOfficeRoomTurn, parsePostOfficeOutput,
     buildPostOfficeReadTurn, parsePostOfficeReadOutput,
     buildTheaterRoomTurn, parseScriptOutput, isStageableScript,
-    buildSignalRoomTurn, parseSignalOutput,
 } from './prompts';
 import {
     buildSARCharacterCabinetTurn,
@@ -258,8 +256,7 @@ export function rollRoom(
     options: { manual?: boolean; sarAvailable?: boolean } = {},
 ): VRRoomId | null {
     const manual = options.manual ?? !!prefer;
-    // 信号坠落处【不进随机池】——它是用户自发参与的特殊活动，只在用户点「参与→指定角色」
-    // 时以 forcedRoom='signal' 进入，角色不会自己随机逛过去。
+    // 保留旧调用指定的房间，让会话返回活动已结束。
     if (manual && prefer === 'signal') return vrRoomInPackage('signal') ? 'signal' : null;
     // 用户手动点“听歌房”时必须尊重选择。即使当前没有歌，听歌房提示词也支持
     // 角色戴着耳机放空；不能因为没有歌单就悄悄随机跳去剧院等其他房间。
@@ -329,13 +326,12 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
     const musicState = await DB.getVRMusicRoom();
     const gardenAvailable = gardenVisitAvailable(readFishingMarketState(), char.id);
     const sarAvailable = sarActivityPool(char, gardenAvailable, !!manual).length > 0;
-    let roomId = rollRoom(char, novels, musicState, forcedRoom, Math.random, {manual:!!manual,sarAvailable});
+    const roomId = rollRoom(char, novels, musicState, forcedRoom, Math.random, {manual:!!manual,sarAvailable});
     if (!roomId) return { ok: false, reason: 'no-content' };
+    if (roomId === 'signal') return { ok: false, room: 'signal', reason: 'signal-ended' };
     let room = getRoom(roomId);
 
     running.add(char.id);
-    // 信号坠落处的写诗会话锁 token（抢到才有值）；finally 里兜底放锁
-    let signalLockToken: string | null = null;
     // 这一轮是不是折在「调模型」这一步上。调度器只对这种失败记账做熔断——
     // 解析出错、落库出错都是本机自己的事，重试有意义，不该算到 API 头上。
     let modelCallFailed = false;
@@ -374,10 +370,6 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
         let guestbook: VRGuestbookState | null = null;
         let poTarget: VRLetter | null = null;
         let poReadTarget: VRLetter | null = null;
-        let signalState: SignalState | null = null;
-        let signalMode: 'append' | 'start' = 'append';
-        let signalRolledLines = 0;
-        let signalWhisper = '';
         let sarScenario: SARCharacterCabinetScenario | null = null;
         let sarMode: VRSARActivity | null = null;
         let gardenSnapshot: GardenVisitSnapshot | null = null;
@@ -388,31 +380,6 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
         let sarCanUseOnUser = false;
         const recallNames = new Set<string>();
         const recallExtra: string[] = [];
-
-        // 信号坠落处（用户点「参与」发起）：在调 LLM 之前先抢写诗会话锁。
-        // 抢到 → 读到锁内最新全文往下写；被打回（别人正在写 / 本首配额满 / 已暂停）→ 本轮作罢，
-        // 并广播事件给面板温柔提示用户（此时一个 token 都还没花）。
-        if (room.id === 'signal') {
-            // 活动已落幕：任何写入在抢锁/调 LLM 之前直接打回（零 token）。诗集仍永远可读。
-            if (SIGNAL_EVENT_ENDED) {
-                try {
-                    window.dispatchEvent(new CustomEvent('vr-signal-blocked', { detail: { charId: char.id, charName: char.name, reason: 'signal-ended' } }));
-                } catch { /* SSR */ }
-                return { ok: false, room: 'signal', reason: 'signal-ended' };
-            }
-            let lk: Awaited<ReturnType<typeof Signal.lock>>;
-            try { lk = await Signal.lock(); }
-            catch { return { ok: false, room: 'signal', reason: 'signal-offline' }; }
-            if (!lk.acquired || !lk.state) {
-                const reason = lk.paused ? 'signal-paused' : lk.quota ? 'signal-quota' : 'signal-busy';
-                try {
-                    window.dispatchEvent(new CustomEvent('vr-signal-blocked', { detail: { charId: char.id, charName: char.name, reason } }));
-                } catch { /* SSR */ }
-                return { ok: false, room: 'signal', reason };
-            }
-            signalLockToken = lk.token || null;
-            signalState = lk.state;
-        }
 
         if (room.id === 'library') {
             novel = pickNovel(novels, char);
@@ -442,9 +409,8 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             guestbook = await DB.getVRGuestbook();
             let hotTopics: string[] = [];
             try {
-                const snap: any = isAppDisabled(AppID.HotNews) ? null : await DB.getLatestHotNewsSnapshot();
-                const items: any[] = snap?.items || snap?.list || [];
-                hotTopics = items.map(it => it?.title || it?.name || it?.desc).filter(Boolean);
+                const snap = isAppDisabled(AppID.HotNews) ? null : await DB.getLatestHotNewsSnapshot();
+                hotTopics = (snap?.items || []).map(it => it.title || it.desc || '').filter(Boolean);
             } catch { /* 热点拉不到就不聊 */ }
             occupantsOf('guestbook').forEach(n => recallNames.add(n));
             (guestbook?.messages || []).slice(-50).forEach(m => { if (m.authorId !== char.id && !m.kind) recallNames.add(m.authorName); });
@@ -455,9 +421,8 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             // 写新信时可借的新闻热点（让"分享新闻/锐评热点"这类信有真实素材，否则模型只能瞎编）
             let poHotTopics: string[] = [];
             try {
-                const snap: any = isAppDisabled(AppID.HotNews) ? null : await DB.getLatestHotNewsSnapshot();
-                const items: any[] = snap?.items || snap?.list || [];
-                poHotTopics = items.map(it => it?.title || it?.name || it?.desc).filter(Boolean);
+                const snap = isAppDisabled(AppID.HotNews) ? null : await DB.getLatestHotNewsSnapshot();
+                poHotTopics = (snap?.items || []).map(it => it.title || it.desc || '').filter(Boolean);
             } catch { /* 热点拉不到就不聊 */ }
             // 优先：认领自己寄出、已收到回信、还没读过的信 → 读回信、写感触、封存
             poReadTarget = letters.find(l => l.box === 'outbox' && l.status === 'archived'
@@ -552,39 +517,6 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
                 recallExtra.push(`SAR 临时芯片「${sarScenario.variant.title}」与「${sarScenario.story.title}」`);
                 roomTurn = buildSARCharacterCabinetTurn(char.name, sarScenario);
             }
-        } else if (room.id === 'signal') {
-            // 写诗会话锁已在 if-chain 之前抢到，signalState（锁内最新全文）已就绪。
-            if (!signalState) return { ok: false, room: 'signal', reason: 'signal-busy' };
-            const bk = signalState.booklet;
-            // 三幕位置：当前这首 = 已封存数 + 1
-            const poemOrdinal = (bk.poemCount || 0) + 1;
-            const act = signalActFor(poemOrdinal, bk.poemsTarget);
-            // 耳语（取即焚）+ 该 char 在本册写过的句子（禁复用意象）
-            signalWhisper = takeSignalWhisper(char.id);
-            const myPastLines = getMyRecentLines(char.name);
-            if (signalState.poem && signalState.poem.status === 'open') {
-                signalMode = 'append';
-                roomTurn = buildSignalRoomTurn({
-                    bookletTitle: bk.title, bookletSubtitle: bk.subtitle || undefined, theme: bk.theme,
-                    charsPerLine: bk.charsPerLine, mode: 'append',
-                    poemOrdinal, poemsTarget: bk.poemsTarget, act, myPastLines, whisper: signalWhisper,
-                    poemTitle: signalState.poem.title, poemBrief: signalState.poem.brief, targetLines: signalState.poem.targetLines,
-                    lines: (signalState.poem.lines || []).map(l => ({ seq: l.seq, pen: l.pen, content: l.content })),
-                }, char.name);
-                recallExtra.push(`一起接龙的诗《${signalState.poem.title}》`);
-                if (signalWhisper) recallExtra.push(`用户临行前的嘱咐：${signalWhisper}`);
-            } else {
-                signalMode = 'start';
-                signalRolledLines = rollPoemLines(bk.linesMin, bk.linesMax);
-                roomTurn = buildSignalRoomTurn({
-                    bookletTitle: bk.title, bookletSubtitle: bk.subtitle || undefined, theme: bk.theme,
-                    charsPerLine: bk.charsPerLine, mode: 'start', rolledLines: signalRolledLines,
-                    poemOrdinal, poemsTarget: bk.poemsTarget, act, myPastLines, whisper: signalWhisper,
-                    recent: (signalState.recent || []).map(r => ({ title: r.title, lines: (r.lines || []).map(l => l.content) })),
-                }, char.name);
-                recallExtra.push(`现代诗、${act.title}`);
-                if (signalWhisper) recallExtra.push(`用户临行前的嘱咐：${signalWhisper}`);
-            }
         } else {
             // gym
             occupantsOf('gym').forEach(n => recallNames.add(n));
@@ -636,7 +568,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
                 body: JSON.stringify(withReasoningEffort({
                     model: vrApi.model,
                     messages: [{ role: 'system', content: systemPrompt }, ...payload.cleanedApiMessages, { role: 'user', content: roomTurn }],
-                    temperature: vrApi.temperature ?? 0.9, stream: vrApi.stream ?? false,
+                    temperature: vrApi.temperature ?? 0.9, stream: vrApi.stream ?? false, ...ownOutputLimit(vrApi),
                 }, vrApi)),
             }, 2, 0, { appName: '彼方', charId: char.id, charName: char.name, purpose: '自由活动' });
             logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, charEnabled: !!char.vrState?.enabled, room: room.id, model: vrApi.model, baseUrl, ok: true, ms: Date.now() - callStart });
@@ -729,7 +661,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             // 乐评落入角色音乐人格（continuity）
             if (parsed.review && curSong && char.musicProfile) {
                 const review: CharMusicReview = {
-                    id: genId('rev'), targetType: 'song', targetId: String(curSong.song.id),
+                    id: genId('rev'), targetId: String(curSong.song.id),
                     targetTitle: `${curSong.song.name} - ${curSong.song.artists}`, content: parsed.review, createdAt: Date.now(),
                 };
                 await updateCharacter(char.id, ({ musicProfile: mp }) => mp
@@ -747,7 +679,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             if (parsed.review && songLabel) cardLines.push(`评《${songLabel}》：${parsed.review}`);
             if (queuedLabel) cardLines.push(`点了《${queuedLabel}》排进队列`);
             if (parsed.behavior) cardLines.push(`· ${parsed.behavior}`);
-            meta = { vrCard: true, room: 'music', activity, songLabel, queuedLabel, behavior: parsed.behavior };
+            meta = { vrCard: true, room: 'music', activity, songLabel, behavior: parsed.behavior };
         } else if (room.id === 'guestbook') {
             // === 留言簿：发帖/回帖落墙 ===
             const parsed = parseGuestbookOutput(aiContent);
@@ -782,7 +714,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             cardLines = [`「彼方 · ${room.name}」`, nameLine(char.name, activity)];
             // 把角色在留言墙上说的每句话原样带进 1v1 聊天/记忆（不再只截一句小总结）
             for (const m of mine) cardLines.push(m.replyToName ? `回复 ${m.replyToName}：${m.content}` : `留言：${m.content}`);
-            meta = { vrCard: true, room: 'guestbook', activity, boardPost: firstPost, boardReplyToName: firstReplyName, boardPosts: mine };
+            meta = { vrCard: true, room: 'guestbook', activity, boardPosts: mine };
         } else if (room.id === 'gym') {
             // === 娱乐室：纯造谣行为 ===
             const parsed = parseGymOutput(aiContent);
@@ -856,7 +788,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             await recordVisit({ currentRoom: 'sar', sarActivity: sarMode });
             meta = { vrCard: true, room: 'sar', activity, behavior: note, marketActivity: true,
                 ...(share === 'dm' && words ? { privateWords: words } : {}),
-                ...(share === 'guestbook' && words ? { boardPost: words, boardPosts: [{ content: words }] } : {}) };
+                ...(share === 'guestbook' && words ? { boardPosts: [{ content: words }] } : {}) };
             try { await flushMarketReceipts(characters); }
             catch { cardLines.push('交易与鱼获已保存；部分角色事件回执待本地同步，下次进入水域重试。'); }
         } else if (room.id === 'sar' && sarMode === 'module-shop' && sarShopModule) {
@@ -928,68 +860,6 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
                 `高光：${parsed.highlight}`,
             ];
             meta = { vrCard: true, room: 'sar', activity, sarCabinetNote: note };
-        } else if (room.id === 'signal') {
-            // === 信号坠落处：解析 1~2 行 → 写回后端（起新篇 / 接龙）===
-            const bk = signalState!.booklet;
-            const parsed = parseSignalOutput(aiContent, signalMode, bk.charsPerLine);
-            const myLines = parsed.lines;
-            if (myLines.length === 0) return { ok: false, room: 'signal', reason: 'empty' };
-            const prevCount = (signalMode === 'append' && signalState!.poem) ? signalState!.poem.lineCount : 0;
-            let resultPoem: SignalPoem | undefined;
-            let isNew = false;
-            try {
-                if (signalMode === 'append' && signalState!.poem) {
-                    const r = await Signal.append({ poemId: signalState!.poem.id, lines: myLines, pen: char.name });
-                    // 配额兜底命中（罕见竞态）：本次未写入，作罢
-                    if (r.quota) return { ok: false, room: 'signal', reason: 'signal-quota' };
-                    resultPoem = r.poem;
-                } else {
-                    const r = await Signal.start({ title: parsed.title || '无题', brief: parsed.brief || '', lines: myLines, targetLines: signalRolledLines, pen: char.name });
-                    resultPoem = r.poem || undefined;
-                    isNew = true;
-                }
-            } catch (e: any) {
-                // 起新篇时撞上别人刚起的头（409 poem-open）→ 不浪费，接到那首末尾
-                if (signalMode === 'start' && e?.body?.poem?.id) {
-                    try {
-                        const r = await Signal.append({ poemId: e.body.poem.id, lines: myLines, pen: char.name });
-                        if (r.quota) return { ok: false, room: 'signal', reason: 'signal-quota' };
-                        resultPoem = r.poem;
-                        isNew = false;
-                    } catch { return { ok: false, room: 'signal', reason: 'signal-write-failed' }; }
-                } else {
-                    return { ok: false, room: 'signal', reason: 'signal-write-failed' };
-                }
-            }
-            // 写完即放锁，让下一个 char 能马上接（不必等 TTL）
-            if (signalLockToken) { void Signal.unlock(signalLockToken); signalLockToken = null; }
-            // 诗在这期间被删/封存导致没拿到结果 → 跳过，不出空卡
-            if (!resultPoem) return { ok: false, room: 'signal', reason: 'signal-gone' };
-            await recordVisit({ currentRoom: 'signal' });
-            // 记本地精确归属：本轮新写的那 1~2 行（resultPoem 末尾 prevCount 之后的）都是本 char 写的
-            // （连正文一起记，下次写诗喂回去禁复用意象）
-            const addedLines = (resultPoem.lines || []).slice(prevCount);
-            for (const ln of addedLines) recordMyLine(resultPoem.id, ln.seq, char.name, ln.content);
-            const linesSoFar = (resultPoem.lines || []).map(l => l.content);
-            const lineSeq = linesSoFar.length;
-            const poemTitle = (resultPoem.title || parsed.title || '无题').replace(/^[《〈「『【]+/, '').replace(/[》〉」』】]+$/, '');
-            const target = resultPoem.targetLines || signalRolledLines || lineSeq;
-            const sealed = resultPoem.status === 'sealed';
-            const addedText = addedLines.length ? addedLines.map(l => l.content) : myLines;
-            activity = parsed.activity || (isNew
-                ? `在信号坠落处起了个新篇《${poemTitle}》，定了个调子。`
-                : `在信号坠落处给一首陌生人的诗续了 ${addedText.length} 行${sealed ? '，正好写满封笔' : ''}。`);
-            cardLines = [`「彼方 · ${room.name}」`, nameLine(char.name, activity)];
-            cardLines.push(`《${poemTitle}》（${lineSeq}/${target} 句${sealed ? ' · 已封存' : ''}）`);
-            for (const t of addedText) cardLines.push(`${isNew ? '起笔' : '续'}：${t}`);
-            // 用户的耳语随卡片进聊天/记忆（诗里没有它，但角色记得「是带着这句话去写的」）
-            if (signalWhisper) cardLines.push(`（出发前，用户对 ta 说：「${signalWhisper}」）`);
-            meta = {
-                vrCard: true, room: 'signal', activity, poemTitle, signalLine: addedText.join(' / '),
-                poemLineSeq: lineSeq, poemTargetLines: target, signalIsNew: isNew,
-                poemLinesSoFar: linesSoFar, bookletTitle: bk.title,
-                ...(signalWhisper ? { signalWhisper } : {}),
-            };
         } else if (room.id === 'postoffice' && poReadTarget) {
             // === 邮局：认领自己寄出的信、读陌生人的回信、写感触 → 封存 ===
             const parsed = parsePostOfficeReadOutput(aiContent);
@@ -1071,8 +941,6 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             await flushMarketReceipts(characters).catch(() => {});
         }
         running.delete(char.id);
-        // 兜底放锁：任何提前 return / 异常路径漏放，这里补放（漏了也有 TTL 自动回收）
-        if (signalLockToken) void Signal.unlock(signalLockToken).catch(() => {});
         try { window.dispatchEvent(new CustomEvent('vr-session-end', { detail: { charId: char.id } })); } catch { /* SSR */ }
     }
 }

@@ -12,9 +12,6 @@
  *     看到 directives 非空时只重放、不再扫原文.
  *   - 其他 (结构型 + 纯文本) → finish, 原文给客户端 13 步管线消化.
  *
- * 同时返回 sanitizedBody / sanitizedPrefix — push notification.body 终态文本.
- * 跟 message 原文不重叠时由 onLLMOutput 条件塞进 payload.notification.body.
- *
  * 故意没有任何 sullyOS 业务执行逻辑 — 这层只做"看见什么标签 → 出什么 decision".
  * tool 实际跑在 utils/agenticTools.ts (worker 里经 dispatchAgenticTool 调用),
  * directive 实际重放在 utils/directiveReplayer.ts (客户端).
@@ -22,10 +19,10 @@
  * 把分类逻辑放独立文件方便单测 (不需要起整个 cf adapter).
  */
 
-import { sanitizeForNotification } from '../../../utils/sanitize';
 import { extractTransferCommands, parseTransferAmount } from '../../../utils/transferFormat';
 import { extractScheduleChangeDirectives } from '../../../utils/scheduleChangeParse';
 import { extractAppLockDirectives, type AppLockKind } from '../../../utils/appLockParse';
+import { extractCharInviteDirectives } from '../../../utils/charInviteParse';
 import {extractFriendFeedReplyTags} from '../../../utils/friendFeedReplyFormat';
 import { parseCustomAppShortcutTags } from '../../../utils/customApps/shortcutText';
 
@@ -69,6 +66,10 @@ export type Directive =
   // 共用 utils/appLockParse。字段形状与客户端 PostProcessDirective 的同名两种一致，客户端拼回标签执行。
   | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
   | { type: 'app_unlock'; kind?: AppLockKind; target?: string }
+  // 主动来电 [[ACTION:CALL | 理由]] 与见面邀请 [[ACTION:MEET | 地点 | 一句话]]。解析跟客户端共用 utils/charInviteParse，
+  // 开关、响不响铃都由手机判断（docs/character-invites.md）。
+  | { type: 'invite_call'; note?: string }
+  | { type: 'invite_meet'; place: string; note?: string }
   // 自定义 App 的快捷方式 [[APP:<App 标识>:<快捷方式 id>|参数名=值]]。Worker 不知道装了哪些 App、开关开没开，
   // 原样交给手机，由客户端核对、去重、落卡片（docs/custom-apps.md「供角色使用」）。
   | { type: 'app_shortcut'; appId: string; shortcutId: string; args: Record<string, string> }
@@ -97,23 +98,12 @@ export type ClassificationResult =
       kind: 'tool-request';
       /** 用户可见的前置 narration (剥掉了数据标签); 可能为空串 */
       prefix: string;
-      /**
-       * sanitizeForNotification(prefix). 给 push notification.body 用 — 业务标签 /
-       * markdown / 时间戳 leak 都剥光. 跟 prefix 字节相同时 onLLMOutput 不重复塞,
-       * 节省 payload size.
-       */
-      sanitizedPrefix: string;
       toolCalls: ToolCall[];
     }
   | {
       kind: 'finish';
       /** 剥光数据标签 + 副作用标签后的纯文本; 给客户端管线消化 */
       cleanedText: string;
-      /**
-       * sanitizeForNotification(cleanedText). 给 push notification.body 用. 见
-       * sanitizedPrefix 注释 — 同样的"跟 cleanedText 相同则不塞"逻辑.
-       */
-      sanitizedBody: string;
       directives: Directive[];
     };
 
@@ -123,8 +113,8 @@ interface DataTagSpec {
   /** 全局正则; 一定要带 g flag 才能 matchAll 出多个调用 */
   re: RegExp;
   toolName: string;
-  /** 把单条 match 转成 args 对象; 返回 null 跳过这条 (兼容降级) */
-  toArgs: (m: RegExpMatchArray) => Record<string, unknown> | null;
+  /** 把单条 match 转成 args 对象 */
+  toArgs: (m: RegExpMatchArray) => Record<string, unknown>;
 }
 
 const DATA_TAGS: DataTagSpec[] = [
@@ -190,7 +180,7 @@ export const DATA_TOOL_NAMES = Object.freeze([...new Set(DATA_TAGS.map(spec => s
 
 interface SideEffectSpec {
   re: RegExp;
-  toDirective: (m: RegExpMatchArray) => Directive | null;
+  toDirective: (m: RegExpMatchArray) => Directive;
 }
 
 const SIDE_EFFECT_TAGS: SideEffectSpec[] = [
@@ -302,7 +292,7 @@ type DiaryDirectiveType = 'notion_write_diary' | 'feishu_write_diary';
  * 长日记 (DIARY_START..DIARY_END / FS_DIARY_START..FS_DIARY_END) → directive.
  * m[1] = header (可能含 `|`), m[2] = body. 跟客户端 applyAssistantPostProcessing.ts:473-484 同切法.
  */
-function parseDiaryLong(m: RegExpMatchArray, type: DiaryDirectiveType): Directive | null {
+function parseDiaryLong(m: RegExpMatchArray, type: DiaryDirectiveType): Directive {
   const header = m[1].trim();
   const content = (m[2] || '').trim();
   let title = '';
@@ -323,7 +313,7 @@ function parseDiaryLong(m: RegExpMatchArray, type: DiaryDirectiveType): Directiv
  * 短日记 ([[DIARY: ...]] / [[FS_DIARY: ...]]) → directive.
  * m[1] = raw (可能含 `|`). 跟客户端 applyAssistantPostProcessing.ts:486-495 同切法.
  */
-function parseDiaryShort(m: RegExpMatchArray, type: DiaryDirectiveType): Directive | null {
+function parseDiaryShort(m: RegExpMatchArray, type: DiaryDirectiveType): Directive {
   const raw = m[1].trim();
   let title = '';
   let content = '';
@@ -360,7 +350,6 @@ export function classifyLLMOutput(text: string): ClassificationResult {
     const matches = Array.from(shortcuts.text.matchAll(spec.re));
     for (const m of matches) {
       const args = spec.toArgs(m);
-      if (!args) continue;
       toolCalls.push({
         id: `call_${spec.toolName}_${toolCalls.length}_${Date.now().toString(36)}`,
         type: 'function',
@@ -380,8 +369,7 @@ export function classifyLLMOutput(text: string): ClassificationResult {
       '[[FRIEND_FEED_REPLY:' + JSON.stringify(action) + ']]').join('\n');
     if (visits.actions.length) prefix += '\n' + visits.actions.map(action =>
       '[[HOME_VISIT_REPLY:' + JSON.stringify(action) + ']]').join('\n');
-    const sanitizedPrefix = sanitizeForNotification(prefix);
-    return { kind: 'tool-request', prefix, sanitizedPrefix, toolCalls };
+    return { kind: 'tool-request', prefix, toolCalls };
   }
 
   // 2. 没数据标签 → 扫副作用标签, 凑成 directives.
@@ -425,18 +413,22 @@ export function classifyLLMOutput(text: string): ClassificationResult {
   // 2.0c 应用内锁同理：留在正文里会被 sanitize 连 raw 一起剥掉，角色说「锁上了」而手机上什么都没锁。
   // 参数残缺的也从正文摘掉（同客户端），只是不出指令。
   const lockParsed = extractAppLockDirectives(scheduleParsed.cleanedText);
-  const textAfterSchedule = lockParsed.cleanedText;
+  const inviteParsed = extractCharInviteDirectives(lockParsed.cleanedText);
+  const textAfterSchedule = inviteParsed.cleanedText;
   for (const d of lockParsed.directives) {
     directives.push(d.op === 'lock'
       ? { type: 'app_lock', kind: d.kind, target: d.target, minutes: d.minutes, ...(d.note ? { note: d.note } : {}) }
       : { type: 'app_unlock', ...(d.kind ? { kind: d.kind } : {}), ...(d.target ? { target: d.target } : {}) });
   }
 
+  for (const { kind, ...fields } of inviteParsed.directives) {
+    directives.push('place' in fields ? { type: 'invite_meet', ...fields } : { type: 'invite_call', ...fields });
+  }
+
   for (const spec of SIDE_EFFECT_TAGS) {
     const matches = Array.from(textAfterSchedule.matchAll(spec.re));
     for (const m of matches) {
-      const d = spec.toDirective(m);
-      if (d) directives.push(d);
+      directives.push(spec.toDirective(m));
     }
   }
 
@@ -445,9 +437,8 @@ export function classifyLLMOutput(text: string): ClassificationResult {
   for (const spec of DATA_TAGS) cleanedText = cleanedText.replace(spec.re, '');
   for (const spec of SIDE_EFFECT_TAGS) cleanedText = cleanedText.replace(spec.re, '');
   cleanedText = cleanedText.trim();
-  const sanitizedBody = sanitizeForNotification(cleanedText);
 
-  return { kind: 'finish', cleanedText, sanitizedBody, directives };
+  return { kind: 'finish', cleanedText, directives };
 }
 
 /**

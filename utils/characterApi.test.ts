@@ -15,6 +15,13 @@ describe('dialogue routing', () => {
     expect(dialogueMaxTokens(resolveDialogueApi({ ...globalApi, maxTokens: 2048 }, char))).toBe(2048);
     expect(dialogueMaxTokens(resolveDialogueApi({ ...globalApi, maxTokens: 2048 }, { dialogueApi: { ...personal, maxTokens: 16000 } }))).toBe(16000);
   });
+  it('marks only the app-specific output limit as the feature\'s own', () => {
+    expect(resolveDialogueApi(globalApi, char, { ...app, maxTokens: 3000 }).maxTokensSource).toBe('own');
+    expect(resolveDialogueApi(globalApi, { dialogueApi: { ...personal, maxTokens: 3000 } }).maxTokensSource).toBeUndefined();
+    // 选中的连接没填：聊天沿用全局值，任务类据此改用自己的默认
+    expect(resolveDialogueApi({ ...globalApi, maxTokens: 64000 }, char)).toMatchObject({ maxTokens: 64000, maxTokensSource: 'inherited' });
+    expect(pickDialogueApi(resolveDialogueApi(globalApi, char, { ...app, maxTokens: 3000 }))).not.toHaveProperty('maxTokensSource');
+  });
   it('uses app, character, then global without changing the global config', () => {
     expect(resolveDialogueApi(globalApi)).toBe(globalApi);
     expect(resolveDialogueApi(globalApi, char)).toMatchObject(personal);
@@ -39,10 +46,10 @@ describe('dialogue routing', () => {
   });
   it('cloud scheduled and instant dialogue use the same role credentials, emotion stays global', () => {
     const expected = { apiUrl: personal.baseUrl + '/chat/completions', apiKey: personal.apiKey, primaryModel: personal.model };
-    expect(buildCharChatCredRow(char, undefined, globalApi)?.value).toEqual(expected);
+    expect(buildCharChatCredRow(char, globalApi)?.value).toEqual(expected);
     expect(buildCharInstantCredRow(char.id, resolveDialogueApi(globalApi, char))?.value).toEqual(expected);
     expect(buildCharEmotionCredRow(char.id, undefined, globalApi)?.value.primaryModel).toBe('global');
-    expect(buildCharChatCredRow({ id: char.id }, undefined, globalApi)?.value.primaryModel).toBe('global');
+    expect(buildCharChatCredRow({ id: char.id }, globalApi)?.value.primaryModel).toBe('global');
   });
   it('normalizes pasted values and never exposes keys in the status or shared character cards', () => {
     expect(pickDialogueApi({ baseUrl: ' https://role.test/v1/ ', apiKey: ' key ', model: ' role ' }))

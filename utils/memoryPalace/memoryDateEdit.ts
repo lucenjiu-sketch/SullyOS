@@ -8,6 +8,7 @@
  */
 
 import type { MemoryFragment } from '../../types';
+import { getLocalDateKey } from '../localDate';
 import { MemoryNodeDB } from './db';
 import type { MemoryNode, RemoteVectorConfig } from './types';
 
@@ -29,14 +30,10 @@ export const EMPTY_PARTIAL_DATE_DRAFT: PartialDateDraft = {
     day: '',
 };
 
-export function hasAnyPartialDateInput(draft: PartialDateDraft): boolean {
-    return Boolean(draft.year.trim() || draft.month.trim() || draft.day.trim());
-}
-
 export function formatLocalDateKey(timestamp: number): string | null {
     const d = new Date(timestamp);
     if (Number.isNaN(d.getTime())) return null;
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return getLocalDateKey(d);
 }
 
 export function parsePartialDateDraft(
@@ -117,15 +114,8 @@ export function applyPartialDatePatchToTimestamp(
     const targetMonth = patch.month ?? (orig.getMonth() + 1);
     const targetDay = patch.day ?? orig.getDate();
 
-    const next = new Date(
-        targetYear,
-        targetMonth - 1,
-        targetDay,
-        orig.getHours(),
-        orig.getMinutes(),
-        orig.getSeconds(),
-        orig.getMilliseconds(),
-    );
+    const next = new Date(orig);
+    next.setFullYear(targetYear, targetMonth - 1, targetDay);
 
     if (
         next.getFullYear() !== targetYear

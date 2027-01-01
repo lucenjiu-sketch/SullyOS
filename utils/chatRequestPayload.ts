@@ -25,12 +25,12 @@ import { BILINGUAL_TAIL_REMINDER, buildChatOutputStylePrompt } from './chatOutpu
 import type { HtmlPromptStyle } from './htmlPrompt';
 import { buildMcdMiniAppContextBlock } from './mcdToolBridge';
 import type { McdMiniAppSnapshot } from './mcdToolBridge';
-import { buildLuckinMiniAppContextBlock, buildLuckinChatSystemBlock } from './luckinToolBridge';
-import type { LuckinMiniAppSnapshot, LuckinChatState } from './luckinToolBridge';
+import { buildLuckinChatSystemBlock } from './luckinToolBridge';
+import type { LuckinChatState } from './luckinToolBridge';
 import { getEnabledMcpServers, type McpServerConfig } from './mcpClient';
 import { buildMcpSystemBlock, MCP_TAIL_REMINDER } from './mcpToolBridge';
 import { filterMcpServersByDecision } from './mcpDecisionFilter';
-import type { MusicCfg, Song, LyricLine, MusicPlaybackSnapshot, RecentTrackChange } from '../context/MusicContext';
+import type { MusicCfg, LyricLine, MusicPlaybackSnapshot, RecentTrackChange } from '../context/MusicContext';
 import { isPromptBuildSkipped, isSystemMessageMergeEnabled } from './devDebug';
 import { mergeSystemMessages } from './systemMessageMerge';
 import { cleanApiMessages, flattenImageContentParts } from './promptMessageCleanup';
@@ -43,8 +43,6 @@ import { buildSARUserSurfaceRequest, selectSARUserSurfaceTargets } from './vrWor
 import { getSARModuleRuntimePlan } from './vrWorld/sarModuleRuntime';
 import type { WorldbookSceneId } from './worldbookScenes';
 import { loadCustomAppChatPrompt } from './customApps/shortcuts';
-
-export { cleanApiMessages, flattenImageContentParts } from './promptMessageCleanup';
 
 export interface UserListeningContext {
     songName: string;
@@ -82,7 +80,7 @@ export interface BuildChatPayloadInput {
     /** 给 buildMessageHistory 用的完整历史（≤ contextLimit） */
     historyMsgs: Message[];
     /**
-     * 旧入口可提供较短近窗；私聊和 3D 家园始终使用完整可见范围，
+     * 协同工作传较短近窗；私聊和 3D 家园始终使用完整可见范围，
      * 防止 UI 隐藏的跨应用记录或超过 200 条的原文从召回/世界书扫描中消失。
      */
     recentMsgsHint?: Message[];
@@ -103,14 +101,8 @@ export interface BuildChatPayloadInput {
     /** 上一轮 emotion eval 产出的内心独白 */
     innerState?: string;
 
-    // user 共听上下文（非 React 调用方可传 musicSnapshot 让 helper 自动算）
-    userListeningContext?: UserListeningContext | null;
-    isListeningTogether?: boolean;
-    musicCfg?: MusicCfg;
-    /** 备选：传一份原始播放快照，helper 内部按主路径同样的逻辑算 listening 三件套 */
+    /** 播放快照：user 在听什么、是否一起听、刚才有没有换歌都从这里推出，不传按没在听处理 */
     musicSnapshot?: MusicPlaybackSnapshot | null;
-    /** 最近一次一起听途中换歌的记录（React 主路径显式传；snapshot 路径从快照里取） */
-    recentTrackChange?: RecentTrackChange | null;
 
     // 模式开关
     translationConfig?: TranslationConfig | { enabled: boolean; sourceLang: string; targetLang: string };
@@ -120,7 +112,6 @@ export interface BuildChatPayloadInput {
     /** 可选识图 API：开启后先把图片持久化转写为 [图片：描述]，主模型只接收文字。 */
     visionApiConfig?: VisionApiConfig;
     mcdMiniSnap?: McdMiniAppSnapshot;
-    luckinMiniSnap?: LuckinMiniAppSnapshot;
     /** 瑞幸聊天点单模式 (点"瑞一杯"激活, 角色直接调真实工具) */
     luckinChat?: LuckinChatState;
     /**
@@ -169,7 +160,6 @@ export interface BuildChatPayloadResult {
     flags: {
         bilingualActive: boolean;
         mcdActive: boolean;
-        luckinActive: boolean;
         luckinChatActive: boolean;
         mcpChatActive: boolean;
         htmlActive: boolean;
@@ -243,7 +233,7 @@ export function deriveRecentTrackSwitchForChar(
  *   2. ChatPrompts.buildSystemPromptParts → { stable, volatileState, recencyTail }
  *   3. stable += 双语指令 / HTML 模式 / 思考链（按角色配置，变化慢）
  *   4. ChatPrompts.buildMessageHistory → apiMessages → 剥离旧双语标签 → cleanedApiMessages
- *   5. volatileTail = volatileState + 麦当劳/瑞幸/瑞一杯实时快照块
+ *   5. volatileTail = volatileState + 麦当劳小程序快照和瑞一杯聊天点单状态
  *   6. stable += 通用 MCP 工具块（工具清单持久化，变化慢）
  *   7. volatileTail += recencyTail（总纲+「回到你自己」钢印，永远最后）
  *   8. fullMessages = [stable system, ...cleanedApiMessages, volatileTail system]
@@ -264,7 +254,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const {
         userProfile, groups, historyMsgs, contextLimit,
         realtimeConfig, innerState,
-        translationConfig, htmlMode, svgMode, thinkingChain, mcdMiniSnap, luckinMiniSnap, luckinChat,
+        translationConfig, htmlMode, svgMode, thinkingChain, mcdMiniSnap, luckinChat,
     } = input;
     // 角色可见性必须在统一载荷层再次收口。UI 聊天、1.0 本地主动消息、2.0 推送、
     // 彼方/小小窝等调用方各自维护筛选很容易漏掉一条路径；一旦把全量表情传进来，
@@ -290,7 +280,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     let recentMsgsHint = rawRecentMsgsHint;
 
     if (materializeVision) {
-        // historyMsgs 通常来自 DB、recentMsgsHint 通常来自 React state；按 id 合并后只识别一次，
+        // historyMsgs 与协同工作传的近窗按 id 合并后只识别一次，
         // 再把写回 metadata 的新快照映射回两套窗口，避免同一轮的 system/history 各跑一次识图。
         const uniqueMessages = new Map<number, Message>();
         for (const message of rawRecentMsgsHint) uniqueMessages.set(message.id, message);
@@ -329,7 +319,6 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             char,
             userProfile,
             emojis,
-            undefined,
             { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true },
         );
         const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : await fitChatImagesToBudget(apiMessages));
@@ -342,7 +331,6 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             flags: {
                 bilingualActive: false,
                 mcdActive: false,
-                luckinActive: false,
                 luckinChatActive: false,
                 mcpChatActive: false,
                 htmlActive: false,
@@ -377,20 +365,10 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     ));
 
     input.signal?.throwIfAborted();
-    // ── 2. 解析音乐共听（如果 caller 没显式给，就从 snapshot 推） ──
-    let userListeningContext = input.userListeningContext;
-    let isListeningTogether = input.isListeningTogether;
-    let musicCfg = input.musicCfg;
-    let recentTrackChange = input.recentTrackChange;
-    if (userListeningContext === undefined && input.musicSnapshot !== undefined) {
-        const derived = deriveListeningFromSnapshot(input.musicSnapshot, char.id);
-        userListeningContext = derived.userListeningContext;
-        isListeningTogether = derived.isListeningTogether;
-        musicCfg = derived.musicCfg ?? musicCfg;
-        if (recentTrackChange === undefined) recentTrackChange = input.musicSnapshot?.recentTrackChange ?? null;
-    }
+    // ── 2. 从播放快照解析音乐共听 ──
+    const { userListeningContext, isListeningTogether, musicCfg } = deriveListeningFromSnapshot(input.musicSnapshot, char.id);
     // 换歌察觉：char 换歌那刻在一起听、还没重新加入 → 下一轮回复里注入"歌切了"的提示
-    const recentTrackSwitch = deriveRecentTrackSwitchForChar(recentTrackChange, char.id, !!isListeningTogether);
+    const recentTrackSwitch = deriveRecentTrackSwitchForChar(input.musicSnapshot?.recentTrackChange, char.id, isListeningTogether);
 
     // ── 3. buildSystemPromptParts 核心（三段式） ──────────
     // stable → 消息数组第一条 system（前缀稳定，吃 prompt cache）；
@@ -409,7 +387,6 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         char,
         userProfile,
         emojis,
-        undefined,
         { useVisionDescriptions, stickerVision, contextHighWaterMark, protectPendingChatTurn: true, observation: !!observation },
     );
 
@@ -426,8 +403,8 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const parts = await prepare('prompt',()=>ChatPrompts.buildSystemPromptParts(
         char, userProfile, groups, emojis, categories, recentMsgsHint,
         realtimeConfig, innerState,
-        userListeningContext ?? null,
-        !!isListeningTogether,
+        userListeningContext,
+        isListeningTogether,
         musicCfg,
         recentTrackSwitch,
         {
@@ -466,15 +443,6 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const mcdActive = !!mcdMiniSnap?.open;
     if (mcdActive) {
         const block = buildMcdMiniAppContextBlock(mcdMiniSnap, userProfile?.name || '用户');
-        if (block) {
-            volatileTail += block;
-        }
-    }
-
-    // ── 9b. 瑞幸小程序上下文（同上，易变尾段） ──
-    const luckinActive = !!luckinMiniSnap?.open;
-    if (luckinActive) {
-        const block = buildLuckinMiniAppContextBlock(luckinMiniSnap, userProfile?.name || '用户');
         if (block) {
             volatileTail += block;
         }
@@ -627,6 +595,6 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
             inputKey: palaceRecallInputKey(char, recentMsgsHint, userProfile?.name, input.recallQueryHint),
         },
         activeMcpServers,
-        flags: { bilingualActive, mcdActive, luckinActive, luckinChatActive, mcpChatActive, htmlActive, svgActive, thinkingActive, sarModuleActive: !!sarModuleBlock, promptBuildSkipped: false },
+        flags: { bilingualActive, mcdActive, luckinChatActive, mcpChatActive, htmlActive, svgActive, thinkingActive, sarModuleActive: !!sarModuleBlock, promptBuildSkipped: false },
     };
 }

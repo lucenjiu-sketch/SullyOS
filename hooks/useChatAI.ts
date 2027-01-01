@@ -5,31 +5,27 @@ import { createReplyRun, withReplyCancellation } from '../utils/chatReplyCancell
 import { notifyPetChatReply } from '../utils/desktopPet/chatActivity';
 
 import { useState, useRef, useEffect, useSyncExternalStore, MutableRefObject } from 'react';
-import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, CharacterBuff, Amsg2ExpiredNoticeRecord, DialogueApiConfig, APIConfig } from '../types';
+import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, Amsg2ExpiredNoticeRecord, DialogueApiConfig, APIConfig } from '../types';
 import { DB } from '../utils/db';
 import { warnOnSaveFailure } from '../utils/saveFailureNotice';
-import { ChatPrompts } from '../utils/chatPrompts';
-import { safeFetchJson, safeResponseJson } from '../utils/safeApi';
-import { isOutputLimitError, outputLimitChatNote, outputLimitMessageFixed } from '../utils/outputLimit';
+import { safeFetchJson } from '../utils/safeApi';
+import { isOutputLimitError, outputLimitChatNote, taskMaxTokens, type OutputLimitSource } from '../utils/outputLimit';
+import { EMOTION_EVAL_DEFAULT_MAX_TOKENS } from '../utils/emotionEvalCore';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 import type { ApiCallMeta } from '../utils/apiCallLog';
 import { KeepAlive } from '../utils/keepAlive';
-import { ContextBuilder } from '../utils/context';
 import { ChatParser } from '../utils/chatParser';
 // 思考链 / HTML / MCD / memoryPalace 注入已下沉到 chatRequestPayload；这里不再直接调用
 import { loadMusicPlaybackSnapshot, loadMusicHooks } from '../context/MusicContext';
 import { processNewMessagesWithAutoArchive } from '../utils/memoryPalace/autoArchive';
-import { countDigestChanges, incrementDigestRound, runCognitiveDigestion, detectPersonalityStyle, MEMORY_DIGEST_FINISHED_EVENT } from '../utils/memoryPalace';
-// evolveFlowNarrative 保留为低频深刷新备用，日常意识流由副 API 的情绪评估同轮产出（innerState 字段）
-// import { evolveFlowNarrative } from '../utils/scheduleGenerator';
+import { countDigestChanges, incrementDigestRound, runCognitiveDigestion, MEMORY_DIGEST_FINISHED_EVENT } from '../utils/memoryPalace';
 import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import type { DigestResult } from '../utils/memoryPalace';
 // 麦当劳: useChatAI 现在只读 McdMiniApp 当前快照注入 system prompt + 给 LLM 一个
 // UI 钩子工具 propose_cart_items。MCP 实际调用都在 McdMiniApp 组件内做, useChatAI
-// 不再 import callMcdTool / normalizeMcdToolName / isMcdConfigured / 旧 prompt。
+// 不 import callMcdTool / isMcdConfigured。
 import { MCD_PROPOSE_TOOL, autoFixProposalCodesByName } from '../utils/mcdToolBridge';
-// 瑞幸: 与麦当劳同构, 只读 LuckinMiniApp 快照注入 + propose_cart_items UI 钩子工具
-import { LUCKIN_PROPOSE_TOOL, autoFixProposalCodesByName as autoFixLuckinProposalCodesByName, fetchOpenAIToolsForLuckin, inferCardKind as inferLuckinCardKind } from '../utils/luckinToolBridge';
+import { fetchOpenAIToolsForLuckin, inferCardKind as inferLuckinCardKind } from '../utils/luckinToolBridge';
 import { callLuckinTool } from '../utils/luckinMcpClient';
 import { omitCoordinates } from '../utils/luckinLocation';
 import { callMcpTool, getMcpUseNativeTools, hasWorkerUnreachableMcpServer } from '../utils/mcpClient';
@@ -82,11 +78,11 @@ import { buildLimitsBrief, resolveAmsgLimits } from '../utils/amsgLimits';
 import { buildToolLoopWrapUpPrompt, TOOL_LOOP_FINAL_ROUND_PROMPT } from '../utils/toolLoopFinalRound';
 import { resolveDialogueLlmParams } from '../utils/dialogueLlmParams';
 import { withReasoningEffort } from '../utils/reasoningEffort';
-import { buildEmotionEvalPrompt } from '../utils/activeMsgClient';
+import { buildEmotionEvalPrompt, cloudEmotionMaxTokens, workerRetriesRejectedEffort } from '../utils/activeMsgClient';
 import { AMSG_FIRE_SCHEDULE_TOOL, buildFireScheduleHowTo, extractFireScheduleTextCalls, type FireScheduleTextCall, type FireScheduleTimeOpts } from '../utils/amsgFireSchedule';
 import { buildClaudeProxyCompatibilityBody, claudeProxyCompatibilityRetries, isClaudeProxyCompatibilityCandidate } from '../utils/claudeProxyCompat';
 import { LLM_RETRY_LIMIT } from '../utils/llmRetry';
-import type { RequestFailure } from '../utils/requestFailure';
+import { logShownInPlace, readFailureAdvice, type RequestFailure } from '../utils/requestFailure';
 import { routeMiniAppToolCall } from '../utils/miniAppToolRoute';
 import { applyEmotionEvalRaw, extractAssistantText } from '../utils/emotionApply';
 import { announceChatGen, CHAT_GEN_EVENTS } from '../utils/chatGenEvents';
@@ -109,6 +105,7 @@ import {prepareFriendFeedEmotionTask, releaseFriendFeedEmotionTask, acknowledgeF
 import {prepareFriendFeedMainTask,friendFeedUserDisclosure} from '../utils/friendFeedMain';
 import type {SecretNoteOriginPromise} from '../utils/secretNote';
 import type { WorldbookSceneId } from '../utils/worldbookScenes';
+import { noteReplyOutcome } from '../utils/sessionOutcomeAnalytics';
 import {
     computeContextRangeSnapshot,
     getMemoryPalaceHighWaterMarkForContext,
@@ -128,12 +125,14 @@ export const buildDialogueRequestBase = (input: {
     thinkingActive: boolean;
     legacyToolModeActive: boolean;
     amsg2ToolsInjected: boolean;
+    staleWorker?: boolean;
 }): any => {
     const params = resolveDialogueLlmParams({
         api: { ...input.api, temperature: input.api.temperature ?? input.fallbackTemperature },
         thinkingActive: input.thinkingActive,
         legacyToolModeActive: input.legacyToolModeActive,
         amsg2ToolsInjected: input.amsg2ToolsInjected,
+        staleWorker: input.staleWorker,
     });
     return {
         // 没填模型名时原样留空（不写成空串）。
@@ -334,7 +333,7 @@ export async function evaluateEmotionBackground(
     userProfile: UserProfile,
     mainSystemPrompt: string,
     apiMessages: Array<{ role: string; content: any }>,
-    api: { baseUrl: string; apiKey: string; model: string; stream?: boolean; reasoningEffort?: APIConfig['reasoningEffort'] },
+    api: { baseUrl: string; apiKey: string; model: string; stream?: boolean; reasoningEffort?: APIConfig['reasoningEffort'] } & OutputLimitSource,
     signal?: AbortSignal,
     secretOrigin?: SecretNoteOriginPromise,
     metaOverride?: Partial<ApiCallMeta>,
@@ -371,7 +370,7 @@ export async function evaluateEmotionBackground(
             temperature: 0.85,
             // 显式给足输出额度: 部分代理不传 max_tokens 时默认很小 (1k~2k), eval 的
             // injection+innerState 很长, 会被截断成半截 JSON → buff 静默丢失.
-            max_tokens: 8000,
+            max_tokens: taskMaxTokens(api, EMOTION_EVAL_DEFAULT_MAX_TOKENS),
         }, api);
         const evalMeta: ApiCallMeta = {
             appId: 'chat',
@@ -444,8 +443,7 @@ export async function evaluateEmotionBackground(
         if (!hasProviderConsent(api.baseUrl)) return null;
         announceChatGen(CHAT_GEN_EVENTS.emotionFailed, {
             charId: charData.id, charName: charData.name,
-            // 评估的上限写死在请求里，用户调不了：达到上限时用短版（与云端评估同一句）
-            reason: isOutputLimitError(e) ? outputLimitMessageFixed(e.maxTokens) : (e?.message || '请求失败'),
+            reason: e?.message || '请求失败',
         });
         return null;
     } finally {
@@ -487,8 +485,6 @@ interface UseChatAIProps {
     updateUserProfile: (updates: Partial<UserProfile> | ((prev: UserProfile) => Partial<UserProfile>)) => void;
     /** 麦当劳小程序当前快照 (cart/menu/nutrition); open=true 时把这段实时状态追加到 system prompt 末尾, 让 char 协同选餐 */
     mcdMiniAppRef?: MutableRefObject<import('../utils/mcdToolBridge').McdMiniAppSnapshot | undefined>;
-    /** 瑞幸小程序当前快照 (cart/menu); 与麦当劳同构 */
-    luckinMiniAppRef?: MutableRefObject<import('../utils/luckinToolBridge').LuckinMiniAppSnapshot | undefined>;
     /** 瑞幸聊天点单模式 (点"瑞一杯"激活): 角色直接调真实 8 工具 + 注入定位/提示词 */
     luckinChatRef?: MutableRefObject<import('../utils/luckinToolBridge').LuckinChatState | undefined>;
 }
@@ -511,7 +507,6 @@ export const useChatAI = ({
     updateCharacter,
     updateUserProfile,
     mcdMiniAppRef,
-    luckinMiniAppRef,
     luckinChatRef,
     homePhoneContext,
     worldbookScene,
@@ -580,38 +575,19 @@ export const useChatAI = ({
     }, [char?.id]);
     const [lastTokenUsage, setLastTokenUsage] = useState<number | null>(null);
     const [tokenBreakdown, setTokenBreakdown] = useState<{ prompt: number; completion: number; total: number; msgCount: number; pass: string } | null>(null);
-    const [lastSystemPrompt, setLastSystemPrompt] = useState<string>('');
-
-    // 意识流：由副 API 的情绪评估同轮产出（innerState 字段）
-    // 下一轮 system prompt 会把它作为角色的内心状态注入
-    const [evolvedNarrative, setEvolvedNarrative] = useState<string>('');
 
     // 云端情绪评估安全网到点时判断「用户现在看的还是不是布防那个角色」用（防止过期
     // 定时器把当前角色的徽章错熄）。定时器本体在模块级 cloudEmotionTimers（按角色记）。
     const currentCharIdRef = useRef<string | null>(null);
     currentCharIdRef.current = char?.id ?? null;
 
-    // 切换角色时重置
-    useEffect(() => {
-        setEvolvedNarrative('');
-    }, [char?.id]);
-
     // ─── 云端情绪评估的回程 ───────────────────────────────────────────────────
     //
-    // 即时对话的情绪评估在 worker 跑 (副 API)，结果随回复回来后 activeMsgRuntime 落 buff 并广播
-    // innerState。这里只把 innerState 喂回 evolvedNarrative (下一轮 system prompt 用)，再熄灭徽章。
+    // 即时对话的情绪评估在 worker 跑 (副 API)，结果随回复回来后由 activeMsgRuntime 落地。
+    // 这里只负责熄灭徽章。
     useEffect(() => {
         if (!char?.id) return;
         const charIdAtMount = char.id;
-
-        const innerStateHandler = (e: Event) => {
-            const detail = (e as CustomEvent).detail;
-            if (detail?.charId !== charIdAtMount) return;
-            if (typeof detail?.innerState === 'string') {
-                setEvolvedNarrative(detail.innerState.trim());
-            }
-        };
-        window.addEventListener('emotion-innerstate-updated', innerStateHandler);
 
         // 上云的评估有结论了（worker 推回后由 activeMsgRuntime / 收尾判定派发）→ 熄灭 "情绪更新中".
         const emotionDoneHandler = (e: Event) => {
@@ -623,7 +599,6 @@ export const useChatAI = ({
         window.addEventListener(CHAT_GEN_EVENTS.emotionDone, emotionDoneHandler);
 
         return () => {
-            window.removeEventListener('emotion-innerstate-updated', innerStateHandler);
             window.removeEventListener(CHAT_GEN_EVENTS.emotionDone, emotionDoneHandler);
         };
     }, [char?.id]);
@@ -656,12 +631,11 @@ export const useChatAI = ({
 
     const triggerAI = async (
         currentMsgs: Message[],
-        overrideApiConfig?: { baseUrl: string; apiKey: string; model: string },
         /** replaces：重新生成要换下来的旧消息。新回复完整落库后才删，停止或失败时原样留着。 */
         opts?: { skipEmotionInjection?: boolean; rerollPrompt?: string; replaces?: number[] },
     ) => {
         if (isTyping || !char) return;
-        const effectiveApi = resolveDialogueApi(apiConfig, char, overrideApiConfig);
+        const effectiveApi = resolveDialogueApi(apiConfig, char);
         if (!effectiveApi.baseUrl) { addToast('请先在设置中填写 API', 'error'); return; }
         // 发送这一刻的播放状态，用于注入「user 正在听什么 + 当前歌词窗口」。读模块级快照而不订阅
         // 音乐上下文：订阅的话放歌时整个聊天页会跟着播放进度重渲染。
@@ -672,7 +646,7 @@ export const useChatAI = ({
             : DB.getRecentMessagesByCharId(char.id, CHAT_REFRESH_FULL_LIMIT);
 
         // 重 roll（回溯重生）时不带入上一轮的情绪余波：清掉 buff 注入（buffInjection/activeBuffs）和
-        // 意识流（innerState/evolvedNarrative），让主回复与情绪评估两边都从干净状态独立重新生成——
+        // 意识流（innerState），让主回复与情绪评估两边都从干净状态独立重新生成——
         // 否则上一次生成留下的情绪 buff 与内心独白会被原样再注入，两次 roll 受同一情绪底色裹挟，失去独立性。
         // charForGen 只是本地浅拷贝（清空 buff 字段），不落 DB，不影响角色持久化的情绪状态——
         // 紧接着重跑的情绪评估会基于新回复覆写出新的 buff/innerState。
@@ -739,9 +713,11 @@ export const useChatAI = ({
         // 这一轮走的是即时对话、并且云端已经受理：收尾时不要再打脏重传一次 fire_pack。
         // POST 上去的那份就是权威的（还多带了 chat 段），再传一遍是同样内容白走一趟网络。
         let instantChatAccepted = false;
+        // 本机生成这一轮的结局，finally 里记一次。交给云端的由「本次会话即时对话」统计，这里留空。
+        let replyOutcome: { failed: boolean; error?: unknown } | undefined;
         let friendFeedMainTask: Awaited<ReturnType<typeof prepareFriendFeedMainTask>>;
         let stickerDelivery: Awaited<ReturnType<typeof import('../utils/desktopPet/stickerDelivery').prepareStickerDelivery>>;
-        // amsg2 工具在三个工具循环（麦当劳 / 瑞幸 / 通用）里都可能出现，执行方式完全一样，
+        // amsg2 工具在麦当劳小程序及瑞幸聊天／通用 MCP 的工具循环里都可能出现，执行方式完全一样，
         // 只有各自的 loopMessages 不同。正文协议的排程也走这同一个执行器（同名同参去重、
         // 连发上限都在执行器里判），只是结果不以 tool 消息回喂。
         const executeAmsg2Call = async (
@@ -868,13 +844,11 @@ export const useChatAI = ({
             const mcdMiniSnap = mcdMiniAppRef?.current;
             const mcdMiniOpen = !!mcdMiniSnap?.open;
             const mcdInheritMeta = mcdMiniOpen ? { fromMcdMiniApp: true } : undefined;
-            const luckinMiniSnap = luckinMiniAppRef?.current;
-            const luckinMiniOpen = !!luckinMiniSnap?.open;
 
             // ─── 即时对话的路由在构建 payload 之前就定下来 ───
             // 走云端的那份 prompt 不烤前端时效段（时钟/节日/天气/热搜/MCP 说明由 worker
             // fire 时独家供给），本地那份照旧全量。判定材料和下面的 payload.flags 同源：
-            // luckinChatActive / mcdActive / luckinActive 就是由这三个值算出来的
+            // luckinChatActive / mcdActive 来自聊天点单状态和麦当劳窗口快照
             // （skipPromptBuild 那个 dev 开关下 flags 会整片置 false，那时只有这边的 ref 是准的）。
             const luckinChatOn = !!luckinChatRef?.current?.active;
             // 本机 / 内网的 MCP 服务器（docs/mcp-client.md 教用户填的 http://localhost:18061
@@ -907,8 +881,7 @@ export const useChatAI = ({
                         : null;
             const instantChatVeto: string | null = sarWorkerVeto
                 ?? (luckinChatOn ? 'luckin-chat'
-                : mcdMiniOpen ? 'mcd'
-                    : luckinMiniOpen ? 'luckin'
+                    : mcdMiniOpen ? 'mcd'
                         : mcpWorkerUnreachable ? 'mcp-worker-unreachable'
                             : xhsWorkerUnreachable ? 'xhs-worker-unreachable' : null);
             const instantChatRoute = instantChatOn && !instantChatVeto;
@@ -977,6 +950,8 @@ export const useChatAI = ({
                     // 本地生成，用户稍后重发即可。**绝不静默退回本地生成**。收尾交给 finally
                     // （熄 isTyping / 停 KeepAlive），和那条失败路径同一段。
                     const detail = '暂时无法读取本地配置（存储可能正忙）。此消息未发送，请稍后重试。';
+                    // 没走到云端发送那一步，「本次会话即时对话」数不到这一轮
+                    replyOutcome = { failed: true, error: { name: 'InvalidStateError' } };
                     const reason = `即时对话发送失败：${detail}`;
                     console.warn('[AmsgInstantChat] 全局配置读不出来，开没开都不知道：这一轮明确报错等重发，不悄悄退回本地生成');
                     await replyStep(async () => replyRun.saveMessage({ charId: char.id, role: 'system', type: 'text', content: `[${reason}]`, metadata: { replyFailure: true } }));
@@ -1004,7 +979,6 @@ export const useChatAI = ({
                 char: charForGen, userProfile, groups, emojis, categories,
                 homePhoneContext:homePhoneContext?.(),
                 historyMsgs: contextMsgs,
-                recentMsgsHint: currentMsgs,
                 contextLimit: limit,
                 contextHighWaterMark: contextRange?.hwm,
                 realtimeConfig,
@@ -1023,7 +997,6 @@ export const useChatAI = ({
                 thinkingChain: getThinkingChainSettings(char, userProfile),
                 visionApiConfig: apiConfig.visionApi,
                 mcdMiniSnap: mcdMiniOpen ? mcdMiniSnap : undefined,
-                luckinMiniSnap: luckinMiniOpen ? luckinMiniSnap : undefined,
                 luckinChat: luckinChatOn ? luckinChatRef?.current : undefined,
                 timelyByWorker: instantChatRoute,
                 recallEntryPoint: 'chat_app',
@@ -1059,9 +1032,6 @@ export const useChatAI = ({
             if (payload.flags.mcdActive) {
                 console.log(`🍔 [MCD-MiniApp] 注入协同点餐上下文 step=${mcdMiniSnap?.step} cartItems=${mcdMiniSnap?.cart?.length || 0} menuItems=${mcdMiniSnap?.menuMeals ? Object.keys(mcdMiniSnap.menuMeals).length : 0} nutrition=${mcdMiniSnap?.nutritionData ? mcdMiniSnap.nutritionData.length : 0}字`);
             }
-            if (payload.flags.luckinActive) {
-                console.log(`☕ [Luckin-MiniApp] 注入协同点单上下文 step=${luckinMiniSnap?.step} cartItems=${luckinMiniSnap?.cart?.length || 0} menuItems=${luckinMiniSnap?.menuItems ? Object.keys(luckinMiniSnap.menuItems).length : 0}`);
-            }
             const bilingualActive = payload.flags.bilingualActive;
 
             // Debug: Log context composition
@@ -1069,9 +1039,6 @@ export const useChatAI = ({
             const historyMsgCount = cleanedApiMessages.length;
             const historyTotalChars = cleanedApiMessages.reduce((sum: number, m: any) => sum + (typeof m.content === 'string' ? m.content.length : JSON.stringify(m.content).length), 0);
             console.log(`📊 [Context Debug] system_prompt_chars=${systemPromptLength} | history_msgs=${historyMsgCount} | history_chars=${historyTotalChars} | total_msgs_in_array=${fullMessages.length} | contextLimit=${limit}`);
-
-            // Save for dev debug viewer
-            setLastSystemPrompt(systemPrompt);
 
             // 3. 情绪评估 (副 API). 直接复用已 build 好的 systemPrompt 和 cleanedApiMessages，确保情绪
             //    评估和主 API 看到的上下文完全一致；同时产出 innerState（意识流），注入下一轮 system prompt。
@@ -1095,6 +1062,8 @@ export const useChatAI = ({
                     model: resolvedEmotionSlot.model,
                     apiType: resolvedEmotionSlot.apiType,
                     reasoningEffort: resolvedEmotionSlot.reasoningEffort,
+                    maxTokens: resolvedEmotionSlot.maxTokens,
+                    maxTokensSource: resolvedEmotionSlot.maxTokensSource,
                     stream: !!(resolvedEmotionSlot.stream ?? apiConfig.stream ?? false),
                 }
                 : null;
@@ -1106,9 +1075,6 @@ export const useChatAI = ({
                 setEmotionStatus('evaluating');
                 evaluateEmotionBackground(charForGen, userProfile, systemPrompt, cleanedApiMessages, emotionApi, replyRun.signal,
                     replyRun.secretSourceIds.then(ids => ids.length ? {source: 'chat' as const, messageIds: ids} : undefined))
-                    .then((innerState) => {
-                        if (innerState) setEvolvedNarrative(innerState);
-                    })
                     .finally(() => {
                         setEmotionStatus('');
                     });
@@ -1136,6 +1102,7 @@ export const useChatAI = ({
                     ),
                     homeSecretRequestId: undefined,
                     ...(emotionApi.reasoningEffort ? { reasoningEffort: emotionApi.reasoningEffort } : {}),
+                    ...cloudEmotionMaxTokens(taskMaxTokens(emotionApi, EMOTION_EVAL_DEFAULT_MAX_TOKENS)),
                     api: { baseUrl: emotionApi.baseUrl, apiKey: emotionApi.apiKey, model: emotionApi.model },
                 }
                 : undefined;
@@ -1214,14 +1181,13 @@ export const useChatAI = ({
             // 3. API Call (safe parsing: prevents "Unexpected token <" on HTML error pages)
             // 温度 / 流式：优先读 effectiveApi（用户在设置里保存的值或预设值），
             // 缺省时回退到主 apiConfig，再回退默认值（temp=0.85, stream=false）。
-            // safeResponseJson 已能透明拼接 SSE 响应，所以打开 stream 后无需改下游。
+            // safeFetchJson 已能透明拼接 SSE 响应，所以打开 stream 后无需改下游。
             const apiT0 = performance.now();
             const userStream = (effectiveApi as any).stream ?? apiConfig.stream ?? false;
             // 思考过程展示开启时显式向后端请求 extended thinking（取值规则见 resolveDialogueLlmParams）。
-            // ⚠️ 工具模式(瑞幸点单/麦当劳)下绝不带 thinking/reasoning 参数: "thinking + tools" 同发
-            //    Gemini 等会直接 400 INVALID_ARGUMENT —— 表现就是"开了思考链的角色一点单就报错,
-            //    换个没开思考链的角色就好"。工具循环优先, 思考链这一轮让步。
-            const toolModeActive = payload.flags.luckinChatActive || payload.flags.mcdActive || payload.flags.luckinActive || payload.flags.mcpChatActive;
+            // 工具模式(点单 / MCP)下不带心象那组思考参数: "thinking + tools" 同发时有的 Gemini 接口
+            // 直接 400 INVALID_ARGUMENT, 工具循环优先。用户指定的推理强度另按 effortBlockedByTools 取舍。
+            const toolModeActive = payload.flags.luckinChatActive || payload.flags.mcdActive || payload.flags.mcpChatActive;
             // 主动消息 2.0 排程，两个值各管一件事：
             //   · amsg2ScheduleEnabled：角色这一轮有没有排程能力（worker 已配置 + 角色没关）。
             //     排程现状块、回执、聊天租约跟它走，两种形态都要。角色级开关关掉的一律没有——
@@ -1242,6 +1208,7 @@ export const useChatAI = ({
                 legacyToolModeActive: !!toolModeActive,
                 // 正文模式请求里没有 tools，「thinking + tools 同发被打回」无从发生。
                 amsg2ToolsInjected: amsg2ToolMode === 'native',
+                staleWorker: instantChatRoute && !await replyStep(workerRetriesRejectedEffort),
             });
             // 流式时显式要求 usage 统计随末尾 chunk 一起返回，否则 token 徽标拿不到数据
             if (userStream) {
@@ -1251,9 +1218,6 @@ export const useChatAI = ({
             // 工具不真改购物车也不调 MCP, 只是把推荐渲染成 + 加按钮卡片让用户决定
             if (payload.flags.mcdActive) {
                 baseReqBody.tools = [MCD_PROPOSE_TOOL];
-                baseReqBody.tool_choice = 'auto';
-            } else if (payload.flags.luckinActive) {
-                baseReqBody.tools = [LUCKIN_PROPOSE_TOOL];
                 baseReqBody.tool_choice = 'auto';
             } else if (payload.flags.luckinChatActive) {
                 // 瑞幸聊天点单: 给角色真实 8 个 MCP 工具, 自己去查门店/搜商品/定规格/算价
@@ -1270,7 +1234,7 @@ export const useChatAI = ({
                 const { tools: mcpTools, resolve } = buildMcpOpenAITools(char.id, payload.activeMcpServers);
                 if (mcpTools.length) {
                     mcpToolResolve = resolve;
-                    const mcpOnly = !payload.flags.luckinChatActive && !payload.flags.mcdActive && !payload.flags.luckinActive;
+                    const mcpOnly = !payload.flags.luckinChatActive && !payload.flags.mcdActive;
                     if (!getMcpUseNativeTools() && mcpOnly) {
                         // 用户已明确判断当前模型/中转不支持 tools：首轮直接走正文兼容模式。
                         const compatibilityBody = buildMcpRejectedToolsFallbackBody({
@@ -1607,7 +1571,7 @@ export const useChatAI = ({
                 // 去掉 tools 后让正文协议接手：MCP 走正文假调用容错，排程改走正文协议（下面 3.6c）。
                 // 真实鉴权失败会在这次重试中再次抛出原样错误。
                 const textFallbackAllowed = (payload.flags.mcpChatActive || amsg2ToolMode === 'native')
-                    && !payload.flags.luckinChatActive && !payload.flags.mcdActive && !payload.flags.luckinActive;
+                    && !payload.flags.luckinChatActive && !payload.flags.mcdActive;
                 if (!textFallbackAllowed || !baseReqBody.tools?.length || !shouldRetryMcpWithoutTools(requestError)) throw requestError;
                 console.warn('🔌 [tools] 当前中转拒绝 tools 请求，降级为正文工具调用兼容模式');
                 // 先切形态再拼排程现状块，块尾才带得上正文协议的语法。
@@ -1848,127 +1812,6 @@ export const useChatAI = ({
                     }, 2, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: '麦当劳点餐回复' }));
                     updateTokenUsage(data, historyMsgCount, `mcd-propose-${it + 1}`);
                     // 第二轮跳过 (我们已经禁用了 tools)
-                    if (!data.choices?.[0]?.message?.tool_calls?.length) break;
-                }
-                await rescueEmptyMiniAppReply(loopMessages);
-                toolLoopHistory = loopMessages;
-            }
-
-            // 3.5 瑞幸小程序 propose_cart_items UI 钩子工具循环 (与麦当劳同构)
-            if (payload.flags.luckinActive && data.choices?.[0]?.message?.tool_calls?.length) {
-                const MAX_PROPOSE_LOOPS = 3;
-                let loopMessages = [...baseReqBody.messages];
-                for (let it = 0; it < MAX_PROPOSE_LOOPS; it++) {
-                    const toolCalls = data.choices?.[0]?.message?.tool_calls;
-                    if (!toolCalls || !toolCalls.length) break;
-                    loopMessages.push({
-                        role: 'assistant',
-                        // 空 content + tool_calls 在 Gemini 兼容层会被判 INVALID_ARGUMENT；剥除内联思考后无对白就给占位
-                        content: formatToolRoundHistoryContent(data.choices[0].message.content),
-                        tool_calls: toolCalls,
-                        ...toolTurnContinuation(data.choices[0].message),
-                    } as any);
-                    for (const tc of toolCalls) {
-                        const fname: string = tc.function?.name || '';
-                        let args: any = {};
-                        try {
-                            const raw = tc.function?.arguments ?? tc.arguments;
-                            args = typeof raw === 'string' ? (raw ? JSON.parse(raw) : {}) : (raw || {});
-                        } catch (e) {
-                            console.warn('☕ [Luckin-MiniApp] propose 参数解析失败:', e);
-                        }
-                        // 主动消息 2.0 的排程工具与点单工具会在同一批 tool_calls 里出现:
-                        // 先分流执行, 否则会落进下面的「畸形调用」分支被吃掉, 而续写请求
-                        // 又不带 tools, 角色「点单时顺手排个提醒」就永远不会生效。
-                        const route = routeMiniAppToolCall(fname, args);
-                        if (route === 'amsg2') {
-                            await replyStep(async () => runAmsg2ToolCall(tc, fname, args, loopMessages, it));
-                            continue;
-                        }
-                        if (route === 'propose') {
-                            const menu = luckinMiniSnap?.menuItems || {};
-                            const menuKeys = Object.keys(menu);
-                            if (menuKeys.length === 0) {
-                                loopMessages.push({
-                                    role: 'tool',
-                                    tool_call_id: tc.id,
-                                    content: `菜单还没加载 (用户当前在选模式 / 选门店阶段)。请先用文字陪用户聊, 等菜单加载出来、出现"当前门店在售"清单后再调 propose_cart_items, code 必须从清单里挑。`,
-                                } as any);
-                                continue;
-                            }
-                            const { fixed, fixes } = autoFixLuckinProposalCodesByName(args.items, menu);
-                            if (fixes.length) {
-                                console.log(`☕ [Luckin-MiniApp] propose 自动修 ${fixes.length} 个 code:`,
-                                    fixes.map(f => `'${f.from}' → '${f.to}' (${f.name})`).join(', '));
-                            }
-                            args.items = fixed;
-                            const invalidItems = args.items.filter((it: any) => !it?.code || !(menu as any)[it.code]);
-                            if (invalidItems.length > 0) {
-                                const sample = menuKeys.slice(0, 20).map(k => `${k}=${(menu as any)[k]?.name || ''}`).join(', ');
-                                const bad = invalidItems.map((i: any) => `'${i.code}'(${i.name || '?'})`).join(', ');
-                                loopMessages.push({
-                                    role: 'tool',
-                                    tool_call_id: tc.id,
-                                    content: `propose_cart_items 里这些 code/name 在菜单里找不到匹配: ${bad}。这些商品本店不卖, 别推。当前菜单可用 code 示例: ${sample}。请只从菜单里挑实际有的, 重新调一次 propose。`,
-                                } as any);
-                                continue;
-                            }
-                            try {
-                                await replyStep(async () => replyRun.saveMessage({
-                                    charId: char.id,
-                                    role: 'assistant',
-                                    type: 'luckin_card',
-                                    content: `${args.items.length} 件推荐`,
-                                    metadata: {
-                                        luckinCardKind: 'proposal',
-                                        luckinProposal: args,
-                                        fromLuckinMiniApp: true,
-                                    },
-                                } as any));
-                                setMessages(await replyStep(readRefreshTail));
-                            } catch (e) {
-                                replyRun.check();
-                                console.warn('☕ [Luckin-MiniApp] 保存 proposal 失败:', e);
-                            }
-                            const ackExtra = fixes.length
-                                ? ` (我帮你把 ${fixes.length} 个 code 按名字校准到了菜单里真实的 code)`
-                                : '';
-                            loopMessages.push({
-                                role: 'tool',
-                                tool_call_id: tc.id,
-                                content: `OK 已把推荐展示给用户, 用户可以点 + 加进购物车${ackExtra}`,
-                            } as any);
-                        } else {
-                            loopMessages.push({
-                                role: 'tool',
-                                tool_call_id: tc.id,
-                                content: `工具 ${fname} 调用形态不对, 期望 {items: [{code, name, qty, reason?}]}; 你这次给的是 ${JSON.stringify(args).slice(0, 200)}`,
-                            } as any);
-                        }
-                    }
-                    await runScheduleTextInToolRound(data.choices?.[0]?.message?.content, loopMessages, it);
-                    const luckinMiniLeadIn = extractToolRoundLeadIn(data.choices?.[0]?.message?.content);
-                    if (luckinMiniLeadIn) {
-                        amsg2LeadIns.push(luckinMiniLeadIn);
-                        lastSpokenData = data;
-                    }
-                    // 续写不带 tools，就是这个循环的最后一轮：加收尾提示，正文模式下不教排程语法。
-                    toolPhaseClosed = true;
-                    switchAmsg2ResultsToFinalRound();
-                    const followBody = {
-                        ...baseReqBody,
-                        messages: [...withAmsg2TaskContext(loopMessages, true), { role: 'user', content: TOOL_LOOP_FINAL_ROUND_PROMPT }],
-                    };
-                    delete followBody.tools;
-                    delete followBody.tool_choice;
-                    data = await replyStep(async () => safeFetchJson(`${baseUrl}/chat/completions`, {
-                        signal: replyRun.signal,
-                        method: 'POST', headers,
-                        body: JSON.stringify(followBody),
-                        // 后面有空回补救（rescue 那一跳不放行）：这里先放行，攒下的开场白不会被一个报错丢掉
-                        __sullyAllowEmptyOutput: true,
-                    }, 2, 0, { appId: 'chat', appName: '消息', charId: char.id, charName: char.name, purpose: '瑞幸点单回复' }));
-                    updateTokenUsage(data, historyMsgCount, `luckin-propose-${it + 1}`);
                     if (!data.choices?.[0]?.message?.tool_calls?.length) break;
                 }
                 await rescueEmptyMiniAppReply(loopMessages);
@@ -2595,6 +2438,7 @@ export const useChatAI = ({
             // 对它已失效）会重新 reloadMessages；用户不在该会话时补未读 + toast。
             // 即时对话路径不发：它的落库回落走 'active-msg-received'（activeMsgRuntime）。
             announceChatGen(CHAT_GEN_EVENTS.replyArrived, { charId: char.id, charName: char.name });
+            replyOutcome = { failed: false };
             notifyPetChatReply(char.id, replyRun.lastAssistantId);
 
             // 防穿帮闸：仅当这轮请求真的成功、回执确实进了模型上下文并产出已落库的
@@ -2620,8 +2464,12 @@ export const useChatAI = ({
                 setMessages(await readRefreshTail());
                 return;
             }
+            replyOutcome = { failed: true, error: e };
             if (showError && ((e as any)?.__sullyUpstreamStreamError || isOutputLimitError(e) || /API Error\b|Failed to fetch|Load failed|NetworkError|API返回了|API流式响应|输出被截断|模型.*格式不正确/i.test(errMsg))) {
                 showError('聊天回复失败', errMsg, effectiveApi);
+            } else if (!readFailureAdvice(e)) {
+                // 聊天里会落一条失败说明，这里把原始错误记进「查看报错」。弹窗和请求拦截器各自会记，不重复
+                logShownInPlace('[Chat] 私聊回复失败', e);
             }
             // 瑞一杯模式下报错: 大概率是聊天模型/中转不支持 function calling(tools) → 带 tools 一发就 400。
             // 在 APK 里看不到控制台, 这里把完整原因 + 解法存成可读消息, 方便排查。
@@ -2639,6 +2487,9 @@ export const useChatAI = ({
         } finally {
             replyRun.signal.removeEventListener('abort', cancelSendProgress);
             sendProgress.finish(replyRun.signal.aborted);
+            if (replyRun.signal.aborted ? !instantChatAccepted : replyOutcome) {
+                noteReplyOutcome('私聊', replyRun.signal.aborted ? 'stopped' : replyOutcome?.failed ? 'failed' : 'done', replyOutcome?.error);
+            }
             try {
                 await replyRun.settle();
                 if (replyRun.signal.aborted) setMessages(await readRefreshTail());
@@ -2696,6 +2547,7 @@ export const useChatAI = ({
                 baseUrl: resolvedMpLLM.baseUrl,
                 apiKey: resolvedMpLLM.apiKey || '',
                 model: resolvedMpLLM.model,
+                maxTokens: resolvedMpLLM.maxTokens,
                 ...(resolvedMpLLM.apiType ? { apiType: resolvedMpLLM.apiType } : {}),
                 ...(resolvedMpLLM.reasoningEffort ? { reasoningEffort: resolvedMpLLM.reasoningEffort } : {}),
             };
@@ -2754,9 +2606,6 @@ export const useChatAI = ({
                         setMemoryPalaceStatus('');
                     });
             }
-
-            // 意识流进化现在由副 API 的情绪评估同轮产出（innerState 字段），
-            // 不再需要独立的后台 API 调用，也不再分散主 API 注意力。
         }
     };
 
@@ -2782,7 +2631,5 @@ export const useChatAI = ({
         tokenBreakdown,
         setLastTokenUsage, // Allow manual reset if needed
         triggerAI,
-        lastSystemPrompt,
-        evolvedNarrative,
     };
 };

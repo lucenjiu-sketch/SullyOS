@@ -1,4 +1,3 @@
-import { CharacterProfile } from '../types';
 import { BLOBREF_PREFIX, blobToDataUrl, dataUrlToBlob, isBlobRef, putImageBlob } from './blobRef';
 import { COMPANION_BG_PRESETS } from './companionBackgrounds';
 import { DB } from './db';
@@ -36,7 +35,7 @@ export const CARD_STRIPPED_FIELDS = [
   'appLockProactive',        // 同上：允许主动上锁
 
   // 2) 美化
-  'embeddedTheme',           // CharacterExportData 上的内嵌主题（导入侧一并剥离）
+  'embeddedTheme',           // 旧角色卡内嵌的主题（导入侧一并剥离）
   'bubbleStyle',
   'chatFineTune',            // 聊天装扮（细节微调的角色级覆盖）：发卡人的界面偏好，接收方用自己的
   'chatAppearance',
@@ -64,6 +63,8 @@ export const CARD_STRIPPED_FIELDS = [
   'thinkingChainPromptMode',
   'thinkingChainPromptScope',
   'thinkingChainCustomCss',
+  'proactiveCall',           // 能不能来电、邀请见面由接收方自己决定
+  'meetInviteEnabled',
   'chatCollaborationEnabled', // 用户在本机选择的日常聊天注意力模式
   'chatShowRemark',          // 聊天顶栏显示备注还是名字，由接收方自己决定
   // 角色扮演规范六开关：同属「用户在本机怎么想让这个角色被提示」的偏好。
@@ -258,6 +259,3 @@ export function stripSensitiveCardFields<T extends Record<string, any>>(data: T,
   }
   return clone as T;
 }
-
-/** 供类型收窄用：CharacterProfile 上被剥离掉的键。 */
-export type StrippedCardField = Extract<keyof CharacterProfile, typeof CARD_STRIPPED_FIELDS[number]>;

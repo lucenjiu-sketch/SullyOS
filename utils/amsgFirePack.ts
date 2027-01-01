@@ -25,9 +25,6 @@ import { outputLimitMessage } from './outputLimit';
 import type { ReasoningEffort } from './reasoningEffort';
 import { expandFirePackTemplate } from './amsgTemplateParts';
 
-// 连发上限的默认值与解析搬进了 amsgLimits（和其余几项上限住在一起），这里转出去给老调用方。
-export { DEFAULT_MAX_UNANSWERED_SENDS, resolveMaxUnansweredSends } from './amsgLimits';
-
 export const AMSG_STATE_NAMESPACE_PREFIX = 'amsg:char:';
 export const amsgStateNamespace = (charId: string) => `${AMSG_STATE_NAMESPACE_PREFIX}${charId}`;
 export const AMSG_FIRE_PACK_KEY = 'fire_pack';
@@ -644,9 +641,10 @@ export interface AmsgFirePack {
   /**
    * 情绪评估提示词模板（buildEmotionEvalPrompt 的 includeContext=false 形态）。角色开了情绪
    * 评估时才带，worker 到点与主生成并行跑一次，结果随最后一条推送回去。可选字段，旧包缺省
-   * 不评估。副 API 凭据走任务的 credRefs.emotion；reasoningEffort 是副 API 自己配的推理强度，没配不带。
+   * 不评估。副 API 凭据走任务的 credRefs.emotion；reasoningEffort 是副 API 自己配的推理强度，
+   * maxTokens 是按设置算好的输出上限，没配或与默认一样时不带。
    */
-  emotionEval?: { prompt: string; reasoningEffort?: ReasoningEffort };
+  emotionEval?: { prompt: string; reasoningEffort?: ReasoningEffort; maxTokens?: number };
   /**
    * 模板里带进去的「没发出去」回执的 id。worker 发出后随最后一条推送带回（amsgNoticeIds），
    * 客户端落地时按它销账，口径同本地私聊回复成功后销账。可选字段，旧包缺省不销账。
@@ -1128,7 +1126,7 @@ const fillSlot = (text: string, slot: string, value: string) => text.split(slot)
 
 /**
  * 用 nowMs 时刻的时间信息填掉模板里的全部槽位，得到最终可发给 LLM 的 prompt。
- * taskInstruction 由排程时写进任务 metadata（见 activeMsgClient.buildTaskInstruction），
+ * taskInstruction 由排程时写进任务 metadata（见 amsgFireSchedule.buildTaskInstruction），
  * worker 读不到就先抛错，所以这里按必填收。
  *
  * 另外两块由调用方现算好传进来（都不传时对应槽位被抹平，输出与没有这回事时一致）：

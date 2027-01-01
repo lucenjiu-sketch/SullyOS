@@ -32,6 +32,10 @@ describe('私聊：达到输出上限没写出正文', () => {
         expect(formatUnknownError(createOutputLimitError({ maxTokens: 2000 }), '')).toContain(OUTPUT_LIMIT_MARKER);
     });
 
+    it('没弹窗、请求拦截器也没记过的失败，把原始错误记进「查看报错」', () => {
+        expect(src).toMatch(/showError\('聊天回复失败', errMsg, effectiveApi\);\s*\} else if \(!readFailureAdvice\(e\)\) \{[^}]*logShownInPlace\('\[Chat\] 私聊回复失败', e\);/);
+    });
+
     it('聊天里那句短的：有原因、指向「查看报错」，不重复完整说明，自检仍认得出是输出上限', () => {
         const note = outputLimitChatNote();
         expect(note).toContain(OUTPUT_LIMIT_MARKER);
@@ -42,7 +46,7 @@ describe('私聊：达到输出上限没写出正文', () => {
     });
 
     it('后面有空回补救的续写轮放行，补救那一跳不放行', () => {
-        for (const purpose of ["'麦当劳点餐回复'", "'瑞幸点单回复'", 'loopPurpose', 'textLoopPurpose', "'MCP 工具续写'", "'MCP 工具收尾回复'"]) {
+        for (const purpose of ["'麦当劳点餐回复'", 'loopPurpose', 'textLoopPurpose', "'MCP 工具续写'", "'MCP 工具收尾回复'"]) {
             expect(callFor(purpose), purpose).toContain('__sullyAllowEmptyOutput: true');
         }
         for (const purpose of ["'排程后补充回复'", "'点单后补充回复'"]) {

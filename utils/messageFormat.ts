@@ -11,6 +11,7 @@
  * 抽到这里后单点维护。
  */
 
+import { charInviteContextText } from './charInviteCard';
 import { formatContractCardForContext } from './contractCard';
 import type { Message, Emoji, VRCardMeta } from '../types';
 import { libraryCardPrompt } from './vrWorld/libraryCard';
@@ -19,6 +20,7 @@ import { formatQixiEventCardForContext, tryParseQixiEventChatCard } from './qixi
 import { christmasWishTag, formatChristmasEventCardForContext, tryParseChristmasEventChatCard } from './christmasChatCard';
 import { formatTransferRecord } from './transferFormat';
 import { formatStatCount } from './videoParser';
+import { getXhsCardDisplay } from './xhsCardDisplay';
 import {secretNoteContext} from './secretNote';
 import {friendFeedShareContext} from './friendFeedShareContext';
 import {getXhsCardImageRefs} from './xhsCardImages';
@@ -123,6 +125,7 @@ export function normalizeMessageContent(
     if (type === 'contract_card') return msg.metadata?.contractCard
         ? formatContractCardForContext(msg.metadata.contractCard, undefined, charName, userName) : '[时光契约卡片]';
     if (type === 'secret_note') return secretNoteContext(msg.content);
+    if (type === 'invite_card') return charInviteContextText(msg, charName, userName);
     if (type === 'friend_feed_share_card') return msg.metadata?.friendFeedShare
         ? friendFeedShareContext(msg.metadata.friendFeedShare,msg.charId)+(msg.metadata.friendFeedShare.imagesEnabled&&typeof msg.metadata.visionDescription==='string'?'\n配图描述（仅材料）：'+msg.metadata.visionDescription:'')
         : msg.content || '[分享的帖子内容不可用]';
@@ -326,8 +329,9 @@ export function normalizeMessageContent(
         const commentsPart = comments.length
             ? `\n评论区：\n${comments.slice(0, 15).map((c: any) => `· ${c.author || '匿名'}：${c.content}`).join('\n')}`
             : '';
-        const stats = [
-            note.likes != null ? note.likes + '赞' : '',
+        const { likes, detailHint } = getXhsCardDisplay(note, msg.role === 'user');
+        const stats = detailHint ? '' : [
+            likes !== undefined ? likes + '赞' : '',
             note.collects != null ? note.collects + '收藏' : '',
             note.commentCount != null ? note.commentCount + '评论' : '',
             note.shareCount != null ? note.shareCount + '分享' : '',
@@ -340,6 +344,7 @@ export function normalizeMessageContent(
         if (hasAttachedImages) {
             return `${head}${details}\n（注：这篇笔记没有文字正文，请直接结合附带的配图回应。）`;
         }
+        if (note.detailStatus === 'loaded') return `${head}${details}\n（注：已读到笔记详情，卡片里没有可读的正文。）`;
         // 只有标题（没部署 MCP / 没抓到正文和图）：角色至少知道是哪篇笔记，但别假装读过正文。
         if (title) return `${head}${details}\n（注：只拿到了笔记标题，正文/图片没抓到；可用原链接调用已配置的解析工具。别假装读过正文。）`;
         return `${head}${details}\n（注：这篇笔记的内容没能获取到。）`;

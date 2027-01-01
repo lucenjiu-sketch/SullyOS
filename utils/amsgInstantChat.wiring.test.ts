@@ -162,10 +162,10 @@ describe('useChatAI 的分流接缝', () => {
     // MCP 地址够不着，这一轮留在本地是对的。哪一种没留痕，都是「开关亮着、消息照常出来」的
     // 静默分流，用户查无可查。
     const routing = routingSrc();
-    // 点单那三个来源和 payload.flags 同源，只是算得更早；SAR 那一条看的是模块计划 +
+    // 聊天点单和麦当劳窗口这两个来源和 payload.flags 同源，只是算得更早；SAR 那一条看的是模块计划 +
     // 那台 Worker 的 bundle 结论（见下面那条专门的用例）。
     for (const source of [
-      'luckinChatRef?.current?.active', 'mcdMiniOpen', 'luckinMiniOpen',
+      'luckinChatRef?.current?.active', 'mcdMiniOpen',
       'sarModulePlan.requiresEnvelope', 'instantChatReadiness.workerBundleCurrent === false',
     ]) {
       expect(routing).toContain(source);
@@ -265,7 +265,7 @@ describe('useChatAI 的分流接缝', () => {
     expect(branch).toContain('sarModule: amsgSarSnapshot');
     // USER_SURFACE 目标必须和 buildChatRequestPayload 的 historyMsgs 是同一个变量，
     // 不然快照里的 id 和模型看到的列表对不上，外显会贴错消息。
-    expect(chatAiSrc).toMatch(/historyMsgs:\s*contextMsgs,\s*\n\s*recentMsgsHint:/);
+    expect(chatAiSrc).toMatch(/historyMsgs:\s*contextMsgs,\s*\n\s*contextLimit:/);
     expect(branch).toMatch(/historyMsgs:\s*contextMsgs/);
     // 重掷：效果照用、不推进回合，和本地路径那句 if (!skipEmotionInjection) 同一个值。
     expect(branch).toMatch(/reroll:\s*skipEmotionInjection/);
@@ -342,7 +342,7 @@ describe('Chat 界面的语音自动合成', () => {
 });
 
 describe('设置页那一道门', () => {
-  it('版本门槛只有这一处：探 /config-check 的 instantChat 标志', () => {
+  it('版本门槛只有这一处：探 /config-check 的能力标志', () => {
     expect(settingsSrc).toContain('probeInstantChatSupport');
     // 逐调用预检会让每发一条消息多一次网络往返，而且探失败时分不清是旧版还是网抖。
     expect(chatAiSrc).not.toContain('probeInstantChatSupport');

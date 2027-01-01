@@ -20,13 +20,12 @@ import { describeOutputLimit } from '../outputLimit';
 import { isExplicitEmptyArray, safeParseJsonArray } from './jsonUtils';
 import {
     buildRelatedMemoriesBlock, buildRelatedToRule, buildRelatedToFormatHint,
-    parseRelatedToAndHints,
 } from './extraction';
 import type { RelatedMemoryRef, EventBoxHint } from './extraction';
-import { fetchRelatedMemoriesForExtraction, splitLogsToBullets, sampleSnippetsFromMessages } from './relatedMemories';
+import { fetchRelatedMemoriesForExtraction, splitLogsToBullets } from './relatedMemories';
 import { bindMemoriesIntoEventBox } from './eventBox';
 import { maybeCompressEventBoxes } from './eventBoxCompression';
-import { withReasoningEffort } from '../reasoningEffort';
+import { withMemoryLlmParams } from './requestParams';
 
 function generateId(): string {
     return `mn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -149,7 +148,7 @@ date 字段填记忆对应的大概日期。`;
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify(withReasoningEffort({
+                body: JSON.stringify(withMemoryLlmParams({
                     model: llmConfig.model,
                     messages: [
                         { role: 'system', content: systemPrompt },
@@ -161,7 +160,6 @@ date 字段填记忆对应的大概日期。`;
                     max_tokens: 12000,
                     stream: false,
                 }, llmConfig)),
-                __sullyFixedOutputLimit: true,
             },
             1,         // 失败只再试 1 次（整体 3 次 × 5min = 15min 太久）
             5 * 60_000, // 单次 5 分钟硬超时：第一批 142s 就过了，若超过 5min 基本是 provider 卡死，
@@ -297,9 +295,6 @@ function splitMonthToThirds(monthKey: string, dailyLogs: MemoryFragment[]): { ke
     if (middle.length > 0) result.push({ key: `${monthKey} 中旬`, logs: middle });
     if (lower.length > 0) result.push({ key: `${monthKey} 下旬`, logs: lower });
 
-    // 如果因为日期解析问题全部落入同一个分块或为空，直接返回整月
-    if (result.length === 0) result.push({ key: monthKey, logs: sorted });
-
     return result;
 }
 
@@ -324,7 +319,6 @@ export async function migrateOldMemories(
     charId: string,
     charName: string,
     memories: MemoryFragment[],
-    refinedMemories: Record<string, string> | undefined,
     llmConfig: LightLLMConfig,
     embeddingConfig: EmbeddingConfig,
     onProgress?: (p: MigrationProgress) => void,
@@ -354,8 +348,6 @@ export async function migrateOldMemories(
         .sort((a, b) => a[0].localeCompare(b[0]));
 
     // 2. 每月拆成上旬/中旬/下旬 3 个分块
-    const allNodes: MemoryNode[] = [];
-
     const chunks: { key: string; logs: MemoryFragment[] }[] = [];
     for (const [monthKey, dailyLogs] of months) {
         const parts = splitMonthToThirds(monthKey, dailyLogs);

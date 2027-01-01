@@ -6,7 +6,7 @@
    再固定连 Cloudflare 的 IP 转给用户自己的 Worker，顺手按账号按天记上下行字节数。
    `/t/<令牌>/_proxy/<接口>` 转给官方主代理（点单、小红书、网易云、搜索与笔记），频率和流量另算。
 2. 以 Sully Connect 机器人的身份连 Discord gateway，处理 /中转令牌 等几条全局命令，
-   以及自定义 App 审核的几条命令（转给审核 Worker 的管理接口）。
+   以及自定义 App 审核的几条命令（转给审核 Worker 的管理接口）、楼主删除自己帖子里消息的「删除此消息」。
    应用里送审、管理自己的 App 走 `/t/<凭证>/_apps/<操作>`，和 Discord 里的命令共用同一段处理。
    同一个机器人还有别的进程在处理群命令（/判断有误），这里只认自己的命令，别的一律不回。
 
@@ -175,7 +175,7 @@ REVIEW_COMMANDS = [
          *({"type": 11, "name": n, "description": "可选", "required": False} for n in ("截图2", "截图3", "截图4")),
      ]},
     # 下面两条在自己 App 的论坛帖子里用：按帖子找是哪个 App，只认作者本人
-    {**_GUILD_ONLY, "name": "应用简介", "description": "在自己 App 的论坛帖子内使用：修改帖子首楼和浏览页里的简介，审核通过后生效"},
+    {**_GUILD_ONLY, "name": "应用简介", "description": "在自己 App 的论坛帖子内使用：修改帖子首楼和应用市场里的简介，审核通过后生效"},
     {**_GUILD_ONLY, "name": "应用删除", "description": "在自己 App 的论坛帖子内使用：删除此 App，帖子保留"},
     {**_ADMIN, "name": "应用撤销", "description": "（审核）撤销某个 App 版本的审核", "options": [
          {"type": 3, "name": "指纹", "description": "要撤销的版本的指纹", "required": True},
@@ -185,7 +185,7 @@ REVIEW_COMMANDS = [
          {"type": 6, "name": "作者", "description": "要撤销的作者", "required": True},
          {"type": 3, "name": "原因", "description": "撤销原因，将原样显示给已安装相关 App 的用户", "required": True},
      ]},
-    {**_GUILD_ONLY, "name": "应用展示", "description": "设置自己过审的 App 是否在 SullyOS 应用管理的浏览页里展示", "options": [
+    {**_GUILD_ONLY, "name": "应用展示", "description": "设置自己过审的 App 是否在 SullyOS 应用市场里展示", "options": [
          {"type": 3, "name": "标识", "description": "App 的标识（manifest.json 里的 id）", "required": True},
          {"type": 5, "name": "展示", "description": "打开为展示，关闭为不展示", "required": True},
      ]},
@@ -201,7 +201,14 @@ REVIEW_COMMANDS = [
     {**_ADMIN, "name": "应用面板", "description": "（审核）在当前频道发送带「送审」按钮的面板"},
 ]
 REVIEW_COMMAND_KEYS = {(c["type"], c["name"]) for c in REVIEW_COMMANDS}
-ALL_COMMANDS = COMMANDS + REVIEW_COMMANDS
+# 长按（电脑上右键）消息 → 应用 → 删除此消息：自治论坛的楼主删别人发在自己帖子里的消息。Discord 没有「楼主可删」这种权限，
+# 由机器人核对后代删。type 3 是消息菜单命令，没有 description
+DELETE_COMMAND = {**_GUILD_ONLY, "type": 3, "name": "删除此消息"}
+ALL_COMMANDS = COMMANDS + REVIEW_COMMANDS + [DELETE_COMMAND]
+# 有其中任意一项权限的算管理员，楼主不能删他们的消息：ADMINISTRATOR、MANAGE_MESSAGES
+STAFF_PERMISSIONS = 1 << 3 | 1 << 13
+# 删除记录里重新上传的附件合计上限，超出的只记文件名：Discord 上的原件会跟着消息一起没掉，图片不另存就查不到
+DELETE_LOG_FILES_MAX = 8 * 1024 * 1024
 # 按钮和输入框的 custom_id 前缀：同一机器人的其他进程只回自己前缀的，这里也只认这个前缀。
 # 动作 → 它出现在哪种 interaction 里（3 按钮，5 输入框提交）
 REVIEW_PREFIX = "app_review:"
@@ -267,8 +274,11 @@ REVIEW_PANEL_TEXT = (
     "- 点击下方「送审」，上传打包好的 .zip。压缩包根目录应直接包含 manifest.json 和 app.js，请勿外套文件夹。\n"
     "- 审核内容：代码是否经过混淆，是否藏有按日期或条件触发的行为；对申请联网的 App，逐条核对所登记请求的目标地址与发送内容。"
     "App 不得在自身界面中收集密码或密钥。无法理解的逻辑会被要求改写。功能完成度不在审核范围内。\n"
+    "- 审核主要检查恶意代码与用户数据安全。冒用他人商标或存在其他侵权内容的 App 将被退回，含敏感内容的将添加标签。"
+    "可能导致用户数据丢失或不符合开发文档要求的 App 同样会被退回，修改后可重新送审。\n"
+    "- App 由第三方作者制作，通过审核不代表开发组认同其内容或立场。\n"
     "- 审核结果由机器人私聊通知，请允许本服务器成员向你发送私信。通过后可选择发布到论坛。\n"
-    f"- 送审时可附最多 {REVIEW_SHOTS_MAX} 张截图（PNG、JPEG、WebP，每张不超过 5 MB），展示在浏览页和论坛帖子里。"
+    f"- 送审时可附最多 {REVIEW_SHOTS_MAX} 张截图（PNG、JPEG、WebP，每张不超过 5 MB），展示在应用市场和论坛帖子里。"
     "\n- 点击「管理我的 App」可以修改简介、更换截图、设置应用内展示和自动发布。简介和截图同样需要审核，不占送审次数。\n"
     f"- 每人每天最多送审 {REVIEW_SUBMITS_PER_DAY} 次（临时提升）。\n"
     "- 更新版本需重新送审。上一版尚未审核完成时送审新版，上一版自动作废，以新版为准。"
@@ -577,6 +587,7 @@ class Relay:
                  app_review_url: str = "", app_review_token: str = "", app_review_role_id: str = "",
                  app_review_channel_id: str = "", app_market_forum_id: str = "",
                  app_market_mature_forum_id: str = "", app_site_url: str = "",
+                 autonomy_forum_ids: str = "", autonomy_log_channel_id: str = "",
                  extra_origins: str = "",
                  upstream_scheme: str = "https", upstream_resolver: AbstractResolver | None = None,
                  cf_api_base: str = CF_API_BASE, deploy_raw_base: str = DEPLOY_RAW_BASE):
@@ -594,6 +605,9 @@ class Relay:
         self.app_market_forum_id = app_market_forum_id
         self.app_market_mature_forum_id = app_market_mature_forum_id
         self.app_site_url = (app_site_url or DEFAULT_APP_SITE_URL).rstrip("/")
+        # 楼主可以删消息的论坛（逗号分隔）和删除记录频道，缺任何一项时「删除此消息」只回「尚未配置」
+        self.autonomy_forum_ids = {f.strip() for f in autonomy_forum_ids.split(",") if f.strip()}
+        self.autonomy_log_channel_id = autonomy_log_channel_id
         # 只在本机联调时配，逗号分隔
         self.allowed_origins = ALLOWED_ORIGINS | {o.strip() for o in extra_origins.split(",") if o.strip()}
         self.members: dict[str, float] = {}  # 应用里送审的人 → 上次核对过成员身份的时间
@@ -1988,7 +2002,7 @@ class Relay:
         prefill = {"value": current[:REVIEW_DESCRIPTION_MAX]} if app_id and seen_app == app_id and current else {}
         await self.interaction_callback(it, {"type": 9, "data": {
             "custom_id": f"{REVIEW_PREFIX}desc_modal" + (f":{app_id}" if app_id else ""), "title": "修改 App 简介",
-            "components": [{"type": 18, "label": "新的简介", "description": "审核通过后替换论坛帖子首楼和浏览页里的简介",
+            "components": [{"type": 18, "label": "新的简介", "description": "审核通过后替换论坛帖子首楼和应用市场里的简介",
                             "component": {"type": 4, "custom_id": "description", "style": 2, "required": True,
                                           "max_length": REVIEW_DESCRIPTION_MAX, **prefill}}]}})
 
@@ -2041,7 +2055,7 @@ class Relay:
         return review_message(
             f"确定删除 **{md_text(row.get('name'))}** 吗？删除后：\n"
             "- 所有版本的审核将被撤销，已安装的用户打开时会看到「作者已删除此应用」，可以导出数据\n"
-            "- 从应用管理的浏览页里移除，托管的包、图标和截图一并删除，安装链接失效\n"
+            "- 从应用市场里移除，托管的包、图标和截图一并删除，安装链接失效\n"
             f"- 论坛帖子保留，首楼替换为「{APP_DELETED_TEXT}」\n"
             "删除后无法恢复。如需重新上架，请更换版本号后重新送审。",
             components=[{"type": 1, "components": [{"type": 2, "style": 4, "label": "确认删除",
@@ -2152,13 +2166,13 @@ class Relay:
                         publish = None
                 else:
                     publish_dm = "\n如需将之后过审的新版本自动发布到论坛，可通过 /应用管理 开启。"
-            # 发布到论坛和在应用内展示分开问：在社区里分享不等于同意出现在 App 的浏览页里
+            # 发布到论坛和在应用内展示分开问：在社区里分享不等于同意出现在应用市场里
             public = bool(result.get("publicListing"))
             buttons = [b for b in (publish, consent_button(str(result.get("appId")), public)) if b]
             consent_note = ("你已同意此 App 在应用内展示，但标识由其他作者先登记，目前不会展示。如需展示，请更换标识后重新送审。"
                             if result.get("unlistedReason") == "taken" else
                             "你已同意此 App 在应用内展示，新版本将自动替换旧版本。" if public else
-                            "同意在应用内展示后，此 App 及之后过审的新版本会出现在 SullyOS 应用管理的浏览页里；"
+                            "同意在应用内展示后，此 App 及之后过审的新版本会出现在 SullyOS 应用市场里；"
                             "可随时通过 /应用展示 关闭。发布到论坛不视为同意展示。")
             sent = await self.send_dm(author_id, review_message(
                 f"✅ 你送审的 {title} 已通过审核。{note_dm}\n{flag_line}安装链接：{url}\n指纹：{md_code(fingerprint)}\n"
@@ -2194,7 +2208,7 @@ class Relay:
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
                                json=review_message(with_result(
                                    message, f"\n\n✅ **已通过** · 审核人 {mention(reviewer_id)}{note_review}"), public=True, components=[]))
-            lines = [f"✅ 你提交的 {title} 已通过审核。如已同意在应用内展示，浏览页里的{noun}已更新。{note_dm}"]
+            lines = [f"✅ 你提交的 {title} 已通过审核。如已同意在应用内展示，应用市场里的{noun}已更新。{note_dm}"]
             # 简介更新不动帖子上的图；新截图取不到时不改首楼，免得留着旧图却说已更新
             files = await self.stored_shots(result.get("screenshots")) if kind == "shots" else None
             if kind == "shots" and files is None:
@@ -2685,7 +2699,7 @@ class Relay:
         if not public:
             return f"{name} 不再在应用内展示。", True
         if result.get("listed"):
-            return f"{name} 及之后过审的新版本会在 SullyOS 应用管理的浏览页里展示。如需取消，请使用 /应用展示 关闭。", True
+            return f"{name} 及之后过审的新版本会在 SullyOS 应用市场里展示。如需取消，请使用 /应用展示 关闭。", True
         if result.get("unlistedReason") == "revoked":
             return f"已记录同意。{name} 最新的版本审核已撤销，目前不会展示。", True
         return f"已记录同意。{name} 的标识由其他作者先登记，目前不会展示。如需展示，请更换标识后重新送审。", True
@@ -2907,9 +2921,107 @@ class Relay:
             lines.append(f"还有 {len(rows) - REVIEW_LOOKUP_MAX_ROWS} 条未列出，请使用更具体的关键词。")
         return "\n".join(lines)
 
+    # ---------- 楼主删除消息 ----------
+
+    async def handle_delete_message(self, it: dict) -> bool:
+        data = it.get("data", {})
+        if it.get("type") != 2 or (data.get("type"), data.get("name")) != (DELETE_COMMAND["type"], DELETE_COMMAND["name"]):
+            return False
+        member = it.get("member")
+        if not self.autonomy_forum_ids or not self.autonomy_log_channel_id:
+            await self.reply(it, review_message("删除消息功能尚未配置。"))
+        elif it.get("guild_id") != self.guild_id or not member:
+            await self.reply(it, review_message("此命令仅可在 SullyOS 群内使用。"))
+        else:
+            message = data["resolved"]["messages"][data["target_id"]]
+            await self.run_deferred(it, lambda: self.delete_message_job(it, member["user"]["id"], message), "message delete")
+        return True
+
+    async def is_staff(self, user_id: str) -> bool | None:
+        """这个人在群里有没有管理权限；已经退群的算没有，查不到返回 None。"""
+        status, member = await self.bot_api("GET", f"/guilds/{self.guild_id}/members/{user_id}", "delete member")
+        if status == 404:
+            return False
+        if status >= 300:
+            return None
+        status, guild = await self.bot_api("GET", f"/guilds/{self.guild_id}", "delete guild")
+        if status >= 300:
+            return None
+        return user_id == guild["owner_id"] or any(
+            int(r["permissions"]) & STAFF_PERMISSIONS for r in guild["roles"] if r["id"] in member["roles"])
+
+    async def delete_message_job(self, it: dict, user_id: str, message: dict) -> str:
+        thread_id, author = it["channel_id"], message["author"]
+        status, thread = await self.bot_api("GET", f"/channels/{thread_id}", "delete thread")
+        if status >= 300:
+            return "无法读取此帖子的信息，消息未删除，请稍后再试。"
+        if thread.get("parent_id") not in self.autonomy_forum_ids:
+            return "此功能仅可在作者自治论坛的帖子内使用。"
+        if thread.get("owner_id") == it["application_id"]:  # 机器人替 App 作者开的帖子，按审核登记找作者
+            _, error = await self.thread_app(thread_id, user_id)
+            if error:
+                return error
+        elif thread.get("owner_id") != user_id:
+            return "仅此帖子的楼主可使用。"
+        if author.get("bot") or message.get("webhook_id"):
+            return "机器人发送的消息不可删除。"
+        if author["id"] != user_id:
+            staff = await self.is_staff(author["id"])
+            if staff is None:
+                return "无法核对消息发送者的身份，消息未删除，请稍后再试。"
+            if staff:
+                return "管理员的消息不可删除。"
+        # 先留记录再删：反过来的话，记录发不出去时原文就找不回来了。没删成再把记录撤掉
+        log_id = await self.post_delete_log(user_id, thread, message)
+        if not log_id:
+            return "删除记录发送失败，消息未删除，请稍后再试。"
+        status, _ = await self.bot_api("DELETE", f"/channels/{thread_id}/messages/{message['id']}", "delete message")
+        if status < 300:
+            return "消息已删除。"
+        await self.bot_api("DELETE", f"/channels/{self.autonomy_log_channel_id}/messages/{log_id}", "delete log undo")
+        return {403: "机器人缺少删除消息的权限，请联系管理员。", 404: "此消息已被删除。"}.get(
+            status, "删除失败，请稍后再试。")
+
+    async def post_delete_log(self, user_id: str, thread: dict, message: dict) -> str | None:
+        """把要删的消息原样记到删除记录频道，返回记录的消息 ID，没发成返回 None。"""
+        author = message["author"]
+        # 转发来的消息自己没有正文和附件，内容在快照里
+        source = ((message.get("message_snapshots") or [{}])[0]).get("message") or message
+        files, names, room = [], [], DELETE_LOG_FILES_MAX
+        for a in source.get("attachments") or []:
+            data = None
+            if a.get("size", 0) <= room:
+                try:
+                    data = await self.download(a["url"], room)
+                except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+                    log.warning("delete log attachment unreachable: %s", type(e).__name__)
+            if data is None:
+                names.append(md_text(a.get("filename"), 60) + "（未留存）")
+            else:
+                room -= len(data)
+                names.append(md_text(a.get("filename"), 60))
+                files.append((a.get("filename") or "file", data, a.get("content_type") or "application/octet-stream"))
+        lines = [f"**楼主删除消息** · {md_text(thread.get('name'))}（<#{thread['id']}>）", f"楼主：{mention(user_id)}",
+                 f"发送者：{mention(author['id'])}（{md_text(author.get('username'), 40)}）"]
+        if source is not message:
+            lines.append("类型：转发的消息")
+        if names:
+            lines.append("附件：" + "、".join(names))
+        if source.get("sticker_items"):
+            lines.append("贴纸：" + "、".join(md_text(s.get("name"), 40) for s in source["sticker_items"]))
+        payload = review_message("\n".join(lines), public=True)
+        # 正文放 embed：会员的消息最长 4000 字，普通消息的 2000 字装不下；embed 里的提及也不会提醒任何人
+        payload["embeds"] = [{"description": source.get("content") or "（无文字内容）", "timestamp": message.get("timestamp")}]
+        path = f"/channels/{self.autonomy_log_channel_id}/messages"
+        status, sent = await self.send_with_files("POST", path, "delete log", payload, files)
+        if status == 413 or (isinstance(sent, dict) and sent.get("code") == 40005):  # 超过服务器的附件上限，只留文字
+            payload["content"] = f"{payload['content']}\n附件超出上传限制，均未留存。"[:MESSAGE_MAX]
+            status, sent = await self.bot_api("POST", path, "delete log", json=payload)
+        return sent["id"] if status < 300 else None
+
     async def on_interaction(self, it: dict):
         try:
-            if await self.handle_review(it):
+            if await self.handle_review(it) or await self.handle_delete_message(it):
                 return
             content = self.handle_command(it)
             if content is not None:
@@ -3010,6 +3122,8 @@ async def main():
                   app_market_forum_id=os.environ.get("APP_MARKET_FORUM_ID", ""),
                   app_market_mature_forum_id=os.environ.get("APP_MARKET_MATURE_FORUM_ID", ""),
                   app_site_url=os.environ.get("APP_SITE_URL", ""),
+                  autonomy_forum_ids=os.environ.get("AUTONOMY_FORUM_IDS", ""),
+                  autonomy_log_channel_id=os.environ.get("AUTONOMY_LOG_CHANNEL_ID", ""),
                   extra_origins=os.environ.get("RELAY_EXTRA_ORIGINS", ""))
     await relay.start()
     # 服务日志只有启动、gateway 状态和不带用户信息的错误类型

@@ -20,6 +20,7 @@
  * prompt（peek 旧版手搓 mapper 的问题即在此，已统一修掉）。
  */
 
+import type { DateInvitation } from './charInviteCard';
 import { CharacterProfile, UserProfile, Message, Emoji, DateStyleConfig, DateObservation, DateObserveConfig, DateObserveCustomField } from '../types';
 import { ContextBuilder } from './context';
 import { ChatPrompts } from './chatPrompts';
@@ -119,7 +120,6 @@ export const REQUIRED_DATE_EMOTIONS = ['normal', 'happy', 'angry', 'sad', 'shy']
 // ─────────────────────────────────────────────────────────────
 
 export { DATE_STYLE_PRESETS } from './dateStylePresets';
-export type { DateStylePreset } from './dateStylePresets';
 
 export const DATE_STYLE_NONE_ID = 'none';
 const DEFAULT_STYLE_ID = 'cinematic';
@@ -463,10 +463,6 @@ const stripStrayMarkers = (text: string): string =>
         .join('\n')
         .trim();
 
-/** 只去观测块、不要结构化数据时用（novel 模式渲染历史正文） */
-export const stripObservation = (text: string, opts?: { lenient?: boolean }): string =>
-    extractObservation(text, opts).rest || (text || '');
-
 /** HUD / 持久化判定：任一默认维度或自定义维度非空才算有效观测 */
 export const hasObservation = (obs: DateObservation | null | undefined): obs is DateObservation =>
     !!obs && !!(obs.time || obs.place || obs.state || obs.detail || (obs.extra && Object.keys(obs.extra).length > 0));
@@ -566,15 +562,12 @@ const buildDateHistory = (
         char,
         userProfile || ({} as UserProfile),
         emojis,
-        undefined,
         { useVisionDescriptions, timeAwarenessEnabled: isDateTimeAwarenessOn(char) },
     );
     return apiMessages;
 };
 
 export const DatePrompts = {
-    getTimeGapHint,
-
     /**
      * Peek（感知开场）：用户"悄悄靠近"前，让 LLM 第三人称描写角色当下的状态。
      * 历史以纯文本块塞进 user 消息（保持"你不在和用户对话"的框定），
@@ -587,6 +580,8 @@ export const DatePrompts = {
         emojis: Emoji[];
         useVisionDescriptions?: boolean;
         openingMode?: 'approach' | 'invite';
+        /** 用户接受了角色在聊天里发的见面邀请（docs/character-invites.md），开场就在约好的地方。 */
+        invitation?: DateInvitation;
     }): Promise<{ messages: ApiMessage[] }> => {
 
         const { char: originalChar, allMsgs, emojis } = input;
@@ -606,7 +601,6 @@ export const DatePrompts = {
             char,
             userProfile || ({} as UserProfile),
             emojis,
-            undefined,
             {
                 useVisionDescriptions: input.useVisionDescriptions === true,
                 timeAwarenessEnabled: dateTimeOn,
@@ -642,9 +636,14 @@ export const DatePrompts = {
             : '参考 [最近记录]（注意消息来源标签：[聊天]是文字聊天、[约会]是面对面、[通话]是语音通话），沿用其中的剧情时间、地点、事件与情绪状态。时间推进以剧情明确内容为准。选择开场方式只决定谁主动靠近，不表示关系或话题重新开始，也不强制续接上一句话。';
 
         const invite = input.openingMode === 'invite';
+        const userLabel = userProfile?.name || '对方';
+        const invitation = input.invitation;
+        const inviteTask = invitation
+            ? `你之前在聊天里邀请${userLabel}见面，地点是「${invitation.place}」${invitation.note ? `，当时你说：「${invitation.note}」` : ''}。${userLabel}已经答应赴约，此刻你们正在约好的地方碰面。从你在那里等到${userLabel}、迎上去或开口的那一刻写起，接上你发出邀请时的心意。碰面以外的事不代写用户的动作、台词和感受。`
+            : `由你主动以合理的方式与 ${userLabel} 见面。根据已有上下文中的地点、约定、关系和你自己的动机，写出你如何走近或来到对方面前；如果已经在一起，就从当前场景自然靠近、开口，不另编一次到访。未知的地点或安排不要当成已知事实，也不代写用户答应、移动或回应。`;
         const fullAnchor = char.dateStyleConfig?.companionshipAnchor !== false;
         const peekAnchor = fullAnchor
-            ? buildDateCompanionshipAnchor(char.name, userProfile?.name || '对方', true)
+            ? buildDateCompanionshipAnchor(char.name, userLabel, true)
             : `${DATE_COMPANIONSHIP_MINIMAL}\n场景内按面对面共处回应，不切换成远程聊天。\n`;
         const peekStyleRule = preset ? `**描写风格（${preset.label}）**: ${preset.peekRule} ` : '**描写要求**: ';
         const peekInstructions = `
@@ -653,7 +652,7 @@ ${buildDateToneBlock(char)}${buildDateSceneBlock(char)}### 场景：感知 (Sens
 ${dateTimeOn ? `当前时间: ${timeStr}\n时间上下文: ${gapHint}\n` : ''}
 
 ### 任务
-${invite ? `由你主动以合理的方式与 ${userProfile?.name || '对方'} 见面。根据已有上下文中的地点、约定、关系和你自己的动机，写出你如何走近或来到对方面前；如果已经在一起，就从当前场景自然靠近、开口，不另编一次到访。未知的地点或安排不要当成已知事实，也不代写用户答应、移动或回应。` : '你现在并不在和用户直接对话。用户正在悄悄靠近你所在的地点。'}
+${invite ? inviteTask : '你现在并不在和用户直接对话。用户正在悄悄靠近你所在的地点。'}
 请用**第三人称**描写一段话。
 ${invite ? '描写角色自己的到来、动作与必要的开场台词，停在留给用户回应的位置。' : `描述：${char.name} 此时此刻正在做什么？周围环境是怎样的？状态如何？`}
 

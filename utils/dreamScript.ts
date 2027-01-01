@@ -2,18 +2,19 @@
 // 共用同一份参数和同一个 validateDreamResponse：云端拼回的响应形状与本机 safeResponseJson
 // 拿到的一致，两条路校验结果只能一样。导演 prompt 由 DreamTheater 拼好再交进来。
 import type { CharacterProfile, DreamArchetype, DreamFragment, DreamScript } from '../types';
-import { isDreamType } from './dreamWeave';
+import { isDreamType, isLostDream } from './dreamWeave';
+import { nextPrinting } from '../apps/dream/dreamLayout';
 import type { ApiCallMeta } from './apiCallLog';
 import { extractContent, safeFetchJson } from './safeApi';
-import { isOutputLimitReason, readFinishReason } from './outputLimit';
+import { isOutputLimitReason, readFinishReason, taskMaxTokens, type OutputLimitSource } from './outputLimit';
 
-export interface DreamApiConfig { apiKey: string; baseUrl: string; model: string; }
+export interface DreamApiConfig extends OutputLimitSource { apiKey: string; baseUrl: string; model: string; }
 
 // 梦境鼓励高幻觉 → 温度拉到安全上限。注意 temperature 封顶 1.0：Anthropic/Claude
 // 中转的合法区间是 0~1，>1 会直接报错（OpenAI 虽允许到 2，但 1.0 已足够发散）。
-// max_tokens 用 8192：梦是一堆短碎片，足够用；16000 在 claude-3.5 等输出上限 8192 的
-// 模型上会 400。仍有「finish_reason==='length' → 截断」兜底。
-export const DREAM_REQUEST_PARAMS = { temperature: 1.0, max_tokens: 8192 };
+// max_tokens 默认 8192：梦是一堆短碎片，足够用；16000 在 claude-3.5 等输出上限 8192 的
+// 模型上会 400，所以只在用户自己填了更大的上限时才放开。仍有「finish_reason==='length' → 截断」兜底。
+export const dreamRequestParams = (api: OutputLimitSource) => ({ temperature: 1.0, max_tokens: taskMaxTokens(api, 8192) });
 
 export const dreamApiMeta = (char: Pick<CharacterProfile, 'id' | 'name'>): ApiCallMeta =>
     ({ appId: 'dreamtheater', appName: '潜意识剧场', charId: char.id, charName: char.name, purpose: '梦境剧本生成' });
@@ -65,6 +66,9 @@ export function validateDreamResponse(data: any, selected?: DreamArchetype): Dre
     parsed.fragments = parsed.archetype !== 'deepsleep' && Array.isArray(parsed.fragments)
         ? parsed.fragments.flatMap(readableFragment) : [];
     if (parsed.archetype !== 'deepsleep' && !parsed.fragments.length) throw new Error('梦境为空');
+    // 通过校验才抽一次。初次播放、云端待领取、重试保存和重看沿用同一份，模型不能指定画面。
+    if (isLostDream(parsed.archetype)) parsed.printing = nextPrinting(parsed.archetype);
+    else delete parsed.printing;
     return parsed;
 }
 
@@ -101,7 +105,7 @@ export async function fetchDreamScript(
     return validateDreamResponse(await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-        body: JSON.stringify({ model: apiConfig.model, messages, ...DREAM_REQUEST_PARAMS }),
+        body: JSON.stringify({ model: apiConfig.model, messages, ...dreamRequestParams(apiConfig) }),
         signal,
         // validateDreamResponse 自己认「达到输出上限」，本机和云端两边报的错一致
         __sullyAllowEmptyOutput: true,

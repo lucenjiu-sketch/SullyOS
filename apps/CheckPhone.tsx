@@ -1,4 +1,5 @@
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
+import { ownOutputLimit } from '../utils/outputLimit';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
@@ -32,7 +33,7 @@ import { usePersonaSim, personaSimStore } from '../utils/personaSimStore';
 import { archivePersonaSimLog, createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSimLog';
 import { getLastInnerState } from '../utils/emotionApply';
 import { trackEvent } from '../utils/analytics';
-import { normalizePhoneEvidence, PHONE_EVIDENCE_UNTITLED, phoneFieldToText } from '../utils/phoneEvidence';
+import { normalizePhoneEvidence } from '../utils/phoneEvidence';
 import { normalizePhoneAiSession } from '../utils/phoneTranscript';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { withReasoningEffort } from '../utils/reasoningEffort';
@@ -122,12 +123,8 @@ const matchVendor = (raw: string): string => {
     return 'generic';
 };
 
-// 偷看会话的厂商皮肤（claude 服务恒为 Claude 皮，tavern 走自己的暗色酒馆皮）
+// 偷看会话的厂商皮肤（claude 服务恒为 Claude 皮）
 const getVendorTheme = (name: string, service: AiServiceKind): VendorTheme => {
-    if (service === 'tavern') return { key: 'tavern', label: name || '酒馆', dark: true,
-        bg: 'radial-gradient(140% 90% at 50% 0%, #241319 0%, #120a0f 70%)', text: '#fbe9ef', sub: 'rgba(251,233,239,0.5)', accent: '#fb7185',
-        userBg: 'linear-gradient(135deg,#fb7185,#fb7185bb)', userText: '#fff', aiBg: 'rgba(255,255,255,0.07)', aiText: 'rgba(255,255,255,0.92)',
-        font: "'Shippori Mincho','Noto Serif SC',serif" };
     const v = service === 'claude' ? 'claude' : matchVendor(name);
     switch (v) {
         case 'gemini': return { key: 'gemini', label: 'Gemini', dark: false,
@@ -279,10 +276,10 @@ const DelBtn: React.FC<{ onDelete: () => void }> = ({ onDelete }) => (
 
 const HomeCard: React.FC<{
     icon: React.ReactNode; label: string; sub: string; accent: string;
-    badge?: number; onClick: () => void; spanFull?: boolean;
-}> = ({ icon, label, sub, accent, badge, onClick, spanFull }) => (
+    onClick: () => void;
+}> = ({ icon, label, sub, accent, onClick }) => (
     <button onClick={onClick}
-        className={`relative ${spanFull ? 'col-span-2' : ''} rounded-[24px] p-4 text-left overflow-hidden border border-white/[0.07] bg-white/[0.035] backdrop-blur-xl active:scale-[0.98] transition-transform duration-300 min-h-[140px] flex flex-col justify-between group`}>
+        className="relative rounded-[24px] p-4 text-left overflow-hidden border border-white/[0.07] bg-white/[0.035] backdrop-blur-xl active:scale-[0.98] transition-transform duration-300 min-h-[140px] flex flex-col justify-between group">
         <div className="absolute -top-8 -right-8 w-32 h-32 rounded-full blur-2xl pointer-events-none opacity-50"
             style={{ background: `radial-gradient(circle, ${accent}, transparent 70%)` }} />
         <div className="flex items-start justify-between relative z-10">
@@ -290,9 +287,6 @@ const HomeCard: React.FC<{
                 style={{ background: `linear-gradient(135deg, ${accent}33, ${accent}0a)`, color: accent, boxShadow: `inset 0 0 16px ${accent}22` }}>
                 {icon}
             </div>
-            {badge ? (
-                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center shadow-[0_0_12px_rgba(244,63,94,0.6)]">{badge}</span>
-            ) : null}
         </div>
         <div className="relative z-10">
             <div className="text-[15px] font-semibold tracking-[0.18em] text-white uppercase">{label}</div>
@@ -303,7 +297,7 @@ const HomeCard: React.FC<{
 );
 
 const CheckPhone: React.FC = () => {
-    const { closeApp, characters, activeCharacterId, updateCharacter, apiConfig, apiPresets, addToast, userProfile, characterGroups } = useOS();
+    const { closeApp, characters, updateCharacter, apiConfig, addToast, userProfile, characterGroups } = useOS();
     const [view, setView] = useState<'select' | 'phone'>('select');
     // activeAppId: 'home' | 'chat_detail' | 'app_id'
     const [activeAppId, setActiveAppId] = useState<string>('home');
@@ -578,16 +572,6 @@ const CheckPhone: React.FC = () => {
         addToast(next ? '已开启 · 查手机内容会同步到私聊' : '已关闭 · 查手机内容仅本地可见', 'info');
     };
 
-    // 打开 Messages：把已读时间戳推到现在 → 清掉未读红点
-    const openChat = () => {
-        if (targetChar) {
-            updateCharacter(targetChar.id, (cur) => ({
-                phoneState: { ...cur.phoneState, records: cur.phoneState?.records || [], chatReadAt: Date.now() },
-            }));
-        }
-        setActiveAppId('chat');
-    };
-
     const openEvidenceRecord = (record: PhoneEvidence, backAppId: string) => {
         setSelectedEvidenceRecord(record);
         setEvidenceBackAppId(backAppId);
@@ -824,7 +808,7 @@ const CheckPhone: React.FC = () => {
             const fictionRule = allowFictional
                 ? ''
                 : `\n**硬约束**：禁止虚构任何 NPC，联系人**只能**取自上面的真实角色名单。若名单为空，直接返回空数组 []。`;
-            // 真实角色的甄别 + 关系判定共同要求（chat / contacts 共用）——核心：依据设定，别瞎安关系
+            // 真实角色的甄别 + 关系判定要求——核心：依据设定，别瞎安关系
             const realCharRule = `**真实存在的人（神经链接名单 · 含设定与已知关系）**：
 ${rosterInfo}
 
@@ -851,19 +835,7 @@ ${layoutHint[layout || 'generic']}`;
                 const customApp = customApps.find(a => a.id === type);
                 logPrefix = customApp ? customApp.name : type;
             } else {
-                if (type === 'chat') {
-                    promptInstruction = `生成 3 个**你（${targetChar.name}）自己**手机聊天软件(Message/Line)里的**对话片段**（你和你自己联系人的对话，第一人称视角，不是用户的社交）。
-
-${realCharRule}
-
-要求：
-1. **联系人**: 真实角色按上面的设定与关系来；其余可按人设虚构合理的人（学生→辅导员/社团学长；杀手→中间人）。不要用“User”。
-2. **对话感**: 有来有回的对话脚本（3-4句），体现真实的关系。
-3. **格式**: 严格用 "我:..." 代表主角(你)，"对方:..." 代表联系人。
-4. **好感**: 给出该角色对此联系人的好感度 "affinity"（-100~100）。
-格式JSON数组: [{ "title": "真实角色填原名/虚构填名字", "kind": "real|npc", "linkedName": "若 real 填真实角色原名否则留空", "identity": "机主对 TA 的称呼/关系备注", "affinity": 30, "detail": "对方: 最近怎么样？\\n我: 还活着。\\n对方: 那就好。" }, ...]`;
-                    logPrefix = "聊天软件";
-                } else if (type === 'contacts') {
+                if (type === 'contacts') {
                     promptInstruction = `扫描并生成**你（${targetChar.name}）自己**手机通讯录里的 4-6 个**联系人**（你自己的社交圈，第一人称，不是用户的人脉；不要对话，只要联系人本身）。
 
 ${realCharRule}
@@ -902,7 +874,6 @@ ${realCharRule}
             const purposeLabel = customPrompt
                 ? `生成虚构应用·${logPrefix || type}`
                 : ({
-                    chat: '生成聊天记录',
                     contacts: '扫描通讯录联系人',
                     call: '生成通话记录',
                     order: '生成购物订单',
@@ -912,7 +883,7 @@ ${realCharRule}
 
             const messages = await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.checkPhone' }, [{ role: "user", content: fullPrompt }]);
             // 本机请求和云端任务共用这一份
-            const params = withReasoningEffort({ model: effectiveApiConfig.model, messages, temperature: 0.8 }, effectiveApiConfig);
+            const params = withReasoningEffort({ model: effectiveApiConfig.model, messages, temperature: 0.8, ...ownOutputLimit(effectiveApiConfig) }, effectiveApiConfig);
             const meta = { appId: 'checkphone', appName: '查手机', charId: targetChar.id, charName: targetChar.name, purpose: purposeLabel };
             // 交上了就等落地函数写完（cloudGen/landers/checkPhone.ts），页面关掉也不断；没交上照旧在本机生成
             const cloud = await runCloudGeneration<CheckPhoneCloudContext>({
@@ -952,7 +923,7 @@ ${realCharRule}
         const data = await safeFetchJson(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApiConfig.apiKey}` },
-            body: JSON.stringify(withReasoningEffort({ model: effectiveApiConfig.model, messages, temperature }, effectiveApiConfig)),
+            body: JSON.stringify(withReasoningEffort({ model: effectiveApiConfig.model, messages, temperature, ...ownOutputLimit(effectiveApiConfig) }, effectiveApiConfig)),
             signal,
         }, 0, 0, {
             appId: 'checkphone',
@@ -1519,7 +1490,7 @@ ${olderText}
                 },
             } as any);
         }
-        addToast(status === 'deleted' ? '已删除好友' : status === 'blocked' ? '已拉黑' : status === 'friend' ? '已添加好友' : '已更新', 'success');
+        addToast(status === 'deleted' ? '已删除好友' : status === 'blocked' ? '已拉黑' : '已添加好友', 'success');
     };
 
     // 用户手动调好感（拖动滑块）：只改这台手机对该联系人的好感，不动对方、不触发自动加删友
@@ -1786,8 +1757,8 @@ ${olderText}
             const bChunk = flipTranscript(aChunk);
             try {
                 const [aSum, bSum] = await Promise.all([
-                    summarizeConversation({ api: effectiveApiConfig as any, speakerId: targetChar.id, speakerName: targetChar.name, otherName: b.name, transcript: aChunk }),
-                    summarizeConversation({ api: effectiveApiConfig as any, speakerId: b.id, speakerName: b.name, otherName: targetChar.name, transcript: bChunk }),
+                    summarizeConversation({ api: effectiveApiConfig, speakerId: targetChar.id, speakerName: targetChar.name, otherName: b.name, transcript: aChunk }),
+                    summarizeConversation({ api: effectiveApiConfig, speakerId: b.id, speakerName: b.name, otherName: targetChar.name, transcript: bChunk }),
                 ]);
                 const ts = Date.now();
                 const mk = () => `tp-${ts}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1843,7 +1814,7 @@ ${olderText}
             const aArchived = Math.min(contact.archivedThru ?? 0, aAllLines.length);
             const recentDetail = serializeTurns(aAllLines.slice(aArchived));  // 喂上下文的近段
             const result = await runRealConversation({
-                a: targetChar, b, user: userProfile, api: effectiveApiConfig as any,
+                a: targetChar, b, user: userProfile, api: effectiveApiConfig,
                 affinityA: contact.affinity, affinityB: bToA?.affinity ?? 0,
                 existingDetail: recentDetail,
                 // bNote = A 对 B 的备注（喂给 A）；aNote = B 对 A 的备注（喂给 B）。别接反。
@@ -1889,7 +1860,7 @@ ${olderText}
             if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
             const existing = (targetChar.phoneState?.records || []).find(r => isConversationWith(r, contact.id, contact.name));
             const { newDetail, learnedNew } = await runNpcConversation({
-                host: targetChar, user: userProfile, api: effectiveApiConfig as any,
+                host: targetChar, user: userProfile, api: effectiveApiConfig,
                 npcName: contact.name, identity: contact.identity, note: contact.note,
                 learned: contact.learned, rounds: 4, existingDetail: existing?.detail,
                 signal: gen.signal,
@@ -2048,7 +2019,7 @@ ${olderText}
         // 返回 null：交给云端了（或上一份还在云端跑、刚刚落地），之后的进度看代跑登记表
         const log = await runGeneration(key, '正在编排演出', async gen => {
             const script = await generatePersonaScript({
-                char: targetChar, userProfile, apiConfig: effectiveApiConfig as any, mode: m, theme: t, userPresence: presence, tone,
+                char: targetChar, userProfile, apiConfig: effectiveApiConfig, mode: m, theme: t, userPresence: presence, tone,
             }, gen);
             if (!script) { gen.continuesInCloud = true; return null; }
             gen.commit();
@@ -2625,7 +2596,7 @@ ${olderText}
                         </div>
                     )}
                     {/* 旧版 Message 聊天归档：废弃 App，收在这里做不起眼的入口 */}
-                    <button onClick={openChat}
+                    <button onClick={() => setActiveAppId('chat')}
                         className="w-full flex items-center gap-2 mt-1.5 px-3 py-1.5 text-white/50 active:text-white/80 transition">
                         <ChatCircleDots size={13} weight="light" className="shrink-0" />
                         <span className="text-xs flex-1 text-left">旧版聊天归档{chatRecords.length ? ` · ${chatRecords.length}` : ''}</span>
@@ -3030,7 +3001,7 @@ ${olderText}
         const CAP = 50;
         const hidden = convExpanded ? 0 : Math.max(0, parsed.length - CAP);
         const shown = hidden > 0 ? parsed.slice(-CAP) : parsed;
-        const statusLabel = c.status === 'friend' ? '好友' : c.status === 'deleted' ? '已删除' : c.status === 'blocked' ? '已拉黑' : '待定';
+        const statusLabel = c.status === 'deleted' ? '已删除' : c.status === 'blocked' ? '已拉黑' : '好友';
         const aff = affinityDraft ?? c.affinity;
         const commitAff = () => { if (affinityDraft != null) { handleSetAffinity(c, affinityDraft); setAffinityDraft(null); } };
         const closeProfile = () => { setShowProfile(false); setEditingIdentity(false); setEditingNote(false); };
@@ -3768,7 +3739,7 @@ ${olderText}
     // ============================================================
     const customActive = customApps.find(a => a.id === activeAppId);
     return (
-        <div data-pet-scene={targetChar ? `在查看${targetChar.name}的手机` : '在挑选手机'} className="absolute inset-0 bg-[#070809] overflow-hidden font-sans overscroll-none">
+        <div className="absolute inset-0 bg-[#070809] overflow-hidden font-sans overscroll-none">
             {activeAppId === 'home' ? renderDesktop() : (
                 <>
                     {activeAppId === 'chat' && renderChatList()}

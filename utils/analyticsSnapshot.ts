@@ -47,6 +47,7 @@ import { readStorageOverview } from './storageStats';
 import { BUILTIN_SOUNDS } from './whiteboxSound';
 import { DB } from './db';
 import { isStandaloneDisplayMode } from './iosStandalone';
+import { readBrowserEngineTier } from './browserEngine';
 import { loadMcpServers, getMcpUseNativeTools, getMcpAllowCloudDestructive } from './mcpClient';
 import { getLuckinToken, isLuckinEnabled } from './luckinMcpClient';
 import { getMcdToken, isMcdEnabled } from './mcdMcpClient';
@@ -65,6 +66,7 @@ import { IS_IOS_PACKAGE, packageHas } from './iosPackage';
 import { appleHealthUsage } from './appleHealth';
 import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState';
 import { readAppLockSettings } from './appLock';
+import { loadCallPreferences } from './callPreferences';
 import { readDisabledApps } from './disabledApps';
 import { describeReasoningEffort } from './reasoningEffort';
 import { fishS3DirectionsActive, isFishS3Model, resolveFishModel } from './fishAudioTts';
@@ -97,6 +99,7 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
     storageQuotaBytes: number | null;
     persistedStorage: boolean | null;
     standalone: boolean;
+    browserEngine: string;
 }> {
     const messageCounts = await Promise.all(
         characters.map(c => DB.countMessagesByCharId(c.id).catch(() => 0)),
@@ -115,6 +118,7 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
         // 用通用的「装成 PWA 独立窗口」判定，不只认 iOS——配合 umami 自带的
         // 系统字段，查询时就能分出 iOS 全屏、安卓全屏还是桌面装机。
         standalone: isStandaloneDisplayMode(),
+        browserEngine: readBrowserEngineTier(),
     };
 }
 
@@ -593,12 +597,19 @@ export function collectSARFeatureFlags(api?: Partial<APIConfig>, storyReview?: b
     };
 }
 
-export async function collectSARAndStoryFlags(api?: Partial<APIConfig>) {
+/** 主动来电和见面邀请有没有角色能用（docs/character-invites.md）。总开关开着时另写一档，和逐个角色打开的分开看。 */
+export function charInviteUses(characters: Pick<CharacterProfile, 'proactiveCall' | 'meetInviteEnabled'>[]): string {
+    const meet = characters.some(c => c.meetInviteEnabled === true);
+    const call = loadCallPreferences().proactiveCallDefault ? '默认来电' : characters.some(c => c.proactiveCall === 'allow') ? '来电' : '';
+    return [call, meet && '见面'].filter(Boolean).join('+') || '都没开';
+}
+
+export async function collectSARAndStoryFlags(api?: Partial<APIConfig>, characters: CharacterProfile[] = []) {
     const usage = await readStoryTheaterUsage().catch(error => {
         console.warn('[使用统计] 读取剧情设置失败', error);
         return null;
     });
-    return collectSARFeatureFlags(api, usage && usage.reviewEnabled > 0, usage && usage.customMemory > 0);
+    return { ...collectSARFeatureFlags(api, usage && usage.reviewEnabled > 0, usage && usage.customMemory > 0), 角色邀约: charInviteUses(characters) };
 }
 
 /** OSContext 手上有、这里读不到的那部分状态。 */

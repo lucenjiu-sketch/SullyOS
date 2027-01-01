@@ -1,5 +1,5 @@
 import { hasSeenDateEntryGuide, markDateEntryGuideSeen } from '../utils/dateEntryGuide';
-import { resolveDialogueApi } from '../utils/characterApi';
+import { dialogueMaxTokens, resolveDialogueApi } from '../utils/characterApi';
 import { useDateMessageHistory } from '../utils/useDateMessageHistory';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
@@ -30,13 +30,11 @@ import DateSettings from '../components/date/DateSettings';
 import DateEntryScreen from '../components/date/DateEntryScreen';
 import ObserveHUD from '../components/date/ObserveHUD';
 import { dateSessionOptions, withDateExperience } from '../utils/dateExperience';
-import { clearDateResumeAttempt } from '../utils/dateSessionRecovery';
 import { BookOpen, Sparkle, CaretLeft, GearSix } from '@phosphor-icons/react';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { trimHistoryThrough } from '../utils/dateSessionHistory';
 import { trackEvent } from '../utils/analytics';
 import { MeetingGeneration, MeetingStoppedError } from '../utils/meetingGeneration';
-import { throwIfAborted } from '../utils/abortSignal';
 import {
     dateSubject, dropMeetingCloudJob, forgetLostDateReply, freezeMeetingSarPlan, generateDateReplyInCloud, readReplyBeforeTurn,
     resumeDateReplyInCloud, settlePreviousDateReply, viewMeeting, watchLateDateReplies,
@@ -56,7 +54,6 @@ import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2GloballyEnabled } from '../utils/amsgG
 import { armDateLeaveReminder, startLocalDateLeaveTimer } from '../utils/dateLeaveReminder';
 import { syncCloudAwayTaskFromRecent } from '../utils/awayMessage';
 import StoryTheater from '../components/date/story/StoryTheater';
-import { dateLaunch } from '../utils/dateLaunch';
 import { getLocalDateKey } from '../utils/localDate';
 import { materializeVisionDescriptions } from '../utils/visionApi';
 import { shareOrDownloadFile } from '../utils/shareExport';
@@ -84,7 +81,7 @@ import SearchField from '../components/os/SearchField';
 import SearchHighlight from '../components/os/SearchHighlight';
 
 const DateApp: React.FC = () => {
-    const { closeApp, openApp, characters, activeCharacterId, setActiveCharacterId, apiConfig, addToast, updateCharacter, updateUserProfile, virtualTime, userProfile, memoryPalaceConfig, dateAutoStartCharId, consumeDateAutoStart, characterGroups, groups, realtimeConfig, suspendedDate, suspendDate, takeSuspendedDate } = useOS();
+    const { closeApp, openApp, characters, activeCharacterId, setActiveCharacterId, apiConfig, addToast, updateCharacter, updateUserProfile, virtualTime, userProfile, memoryPalaceConfig, dateAutoStartCharId, dateAutoStartInvitation, consumeDateAutoStart, characterGroups, groups, realtimeConfig, suspendedDate, suspendDate, takeSuspendedDate } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     // 联系人被锁、设置里勾了「同时锁定见面」时只拦新开的见面：挂起恢复的那一场直接进 session，不经过 entry。
     const appLocks = useAppLocks();
@@ -106,7 +103,7 @@ const DateApp: React.FC = () => {
     // 用本地 state（而非 context）承载：DateApp 切走即卸载，标记随之消失，不会泄漏到
     // 之后从桌面直接打开的见面会话里。
     const [cameFromChat, setCameFromChat] = useState(resumed?.cameFromChat ?? false);
-    const [meetSurface, setMeetSurface] = useState<'companion' | 'story'>(() => dateLaunch.peek()?.surface ?? 'companion');
+    const [meetSurface, setMeetSurface] = useState<'companion' | 'story'>('companion');
 
     // 记忆宫殿（与聊天侧共用同一套上下文：同 charId、同高水位线）
     // 见面流也需要在 AI 回复后跑一次缓冲区检查 + 自动归档，否则只有"读"没有"写"。
@@ -128,24 +125,6 @@ const DateApp: React.FC = () => {
     const [mode, setMode] = useState<'select' | 'entry' | 'peek' | 'session' | 'settings' | 'history'>(resumed ? 'session' : 'select');
     // Track previous mode for Settings back navigation
     const [previousMode, setPreviousMode] = useState<'select' | 'peek'>('select');
-
-    // 全局更新弹窗等入口可直接落到「剧情」。peek 让首次渲染就显示目标页，
-    // subscribe 则覆盖 DateApp 已经打开的情况；应用后立即消费，绝不污染下次普通打开。
-    useEffect(() => {
-        const applyLaunchIntent = (intent: { surface: 'companion' | 'story' }) => {
-            leaveCurrentEncounter();
-            historyRequestRef.current++;
-            setHistoryBusy(false);
-            setCameFromChat(false);
-            setMode('select');
-            setMeetSurface(intent.surface);
-            dateLaunch.consume();
-        };
-
-        const initialIntent = dateLaunch.peek();
-        if (initialIntent) applyLaunchIntent(initialIntent);
-        return dateLaunch.subscribe(applyLaunchIntent);
-    }, []);
 
     // 选择页分页（6 个角色一页，横向翻页）
     const SELECT_PAGE_SIZE = 6;
@@ -203,6 +182,8 @@ const DateApp: React.FC = () => {
         setShowEntryNotice(false);
         markDateEntryGuideSeen();
     };
+    /** 这一场是赴约来的：开场（含重新感知）按约好的地点写，进入对话时才把卡片记成已赴约。 */
+    const invitationRef = useRef<DateInvitation | null>(null);
     const peekRequestRef = useRef(0);
     const peekGeneration = useRef<MeetingGeneration | null>(null);
     const enteringSessionRef = useRef(false);
@@ -454,7 +435,7 @@ const DateApp: React.FC = () => {
     // peek / send / reroll 共用的 LLM 调用（提示词构建统一在 utils/datePrompts.ts）
     const callLLM = async (messages: ApiMessage[], temperature: number, speaker: CharacterProfile, generation: MeetingGeneration): Promise<ReturnType<typeof extractDateActionChoices>> => {
         const { signal, purpose } = generation;
-        throwIfAborted(signal);
+        signal.throwIfAborted();
         const dialogueApi = resolveDialogueApi(apiConfig, speaker);
         const data = await generation.wait(safeFetchJson(`${dialogueApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
@@ -466,14 +447,9 @@ const DateApp: React.FC = () => {
                 model: dialogueApi.model,
                 messages,
                 temperature,
-                // max_tokens 是 Claude 原生 API 的必填字段；缺了它，糯米机/Csy 等
-                // OpenAI→Claude 中转会被上游打回，再包成 502 / bad_response_status_code。
-                // 与私聊 (useChatAI.ts) 对齐，统一带 8000。
-                max_tokens: 8000,
+                max_tokens: dialogueMaxTokens(dialogueApi),
                 stream: dialogueApi.stream ?? false,
             }, dialogueApi)),
-            // 上限写死在这里，用户调不了：没写出正文时报短版文案
-            __sullyFixedOutputLimit: true,
         } as SafeFetchInit, 0, 0, { appId: 'date', appName: '见面', charId: speaker?.id, charName: speaker?.name, purpose }));
         // 思考型渠道会把正文塞进 reasoning_content、content 留空——直接取 content
         // 会拿到空串且不报错：感知页黑屏卡死（无按钮可退），会话里则落库空消息。
@@ -496,7 +472,7 @@ const DateApp: React.FC = () => {
         const outcome = await generateDateReplyInCloud({
             purpose: 'date', char: speaker, messages, api, subject: dateSubject(context.kind, context.replacesMessageId ?? context.userMessageId),
             context: { ...context, scene: buildDateCloudScene({ cameFromChat, openingMode, experience, state: snapshotRef.current }) },
-            params: { temperature, max_tokens: 8000, stream: api.stream ?? false },
+            params: { temperature, max_tokens: dialogueMaxTokens(api), stream: api.stream ?? false },
             apiMeta: { appId: 'date', appName: '见面', charId: speaker.id, charName: speaker.name, purpose: generation.purpose },
             notifyCopy: { title: speaker.name, body: '见面回复已生成', target: noticeTarget({ kind: 'date', charId: speaker.id }) },
             dateRerollReplaces,
@@ -535,8 +511,8 @@ const DateApp: React.FC = () => {
         if (dateLockFor(c.id)) { setBlockedDateCharId(c.id); return; }
         leaveCurrentEncounter();
         dropMeetingCloudJob(c.id);
+        invitationRef.current = null;
         setExperience(dateSessionOptions(c.dateStyleConfig));
-        clearDateResumeAttempt();
         setActiveCharacterId(c.id);
         encounterIdRef.current = crypto.randomUUID();
         setDateMessages([]);
@@ -551,10 +527,17 @@ const DateApp: React.FC = () => {
     useEffect(() => {
         if (!dateAutoStartCharId) return;
         const target = characters.find(c => c.id === dateAutoStartCharId);
+        const invitation = dateAutoStartInvitation;
         consumeDateAutoStart();
         setCameFromChat(true);
         setMeetSurface('companion');
-        if (target) handleCharClick(target);
+        if (!target) return;
+        handleCharClick(target);
+        // 赴约跳过选开场方式；被应用锁拦下时停在遮罩页，邀请还留在聊天里
+        if (invitation && !dateLockFor(target.id)) {
+            invitationRef.current = invitation;
+            void startPeek(target, 'invite', dateSessionOptions(target.dateStyleConfig));
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dateAutoStartCharId]);
 
@@ -564,11 +547,21 @@ const DateApp: React.FC = () => {
         openApp(AppID.Chat);
     };
 
+    /** 进入对话只走这里：赴约来的，此刻才把邀请记成已赴约。 */
+    const startSession = (charId: string) => {
+        setMode('session');
+        const invitation = invitationRef.current;
+        if (!invitation) return;
+        trackMeetInviteAnswer('accepted');
+        void settleCharInvite(charId, invitation.messageId, 'accepted');
+    };
+
     // --- 关键修复: 进入 Session 时立即归档开场白 ---
     const handleEnterSession = async () => {
         if (!char || enteringSessionRef.current) return;
         enteringSessionRef.current = true;
         const enteringEncounterId = encounterIdRef.current;
+        const invitation = invitationRef.current;
         try {
 
             // 1. 如果有开场白且未保存，立即保存到数据库
@@ -581,7 +574,7 @@ const DateApp: React.FC = () => {
                         role: 'assistant',
                         type: 'text',
                         content: peekStatus,
-                        metadata: { source: 'date', isOpening: true, dateEncounterId: enteringEncounterId, dateOpeningMode: openingMode, dateActionChoices: peekChoices }
+                        metadata: { source: 'date', isOpening: true, dateEncounterId: enteringEncounterId, dateOpeningMode: openingMode, dateActionChoices: peekChoices, ...(invitation ? { dateInvitation: invitation } : {}) }
                     });
                     markDateTurnDirty(char);
                     if (encounterIdRef.current !== enteringEncounterId) return;
@@ -597,7 +590,7 @@ const DateApp: React.FC = () => {
 
             // 2. 切换模式并刷新数据
             if (encounterIdRef.current !== enteringEncounterId) return;
-            setMode('session');
+            startSession(char.id);
             trackEvent('走过去开始见面会话');
         } finally {
             enteringSessionRef.current = false;
@@ -605,7 +598,7 @@ const DateApp: React.FC = () => {
     };
 
     // --- Peek (Generation) Logic ---
-    const startPeek = async (c: CharacterProfile, selectedOpening: 'approach' | 'invite' = openingMode) => {
+    const startPeek = async (c: CharacterProfile, selectedOpening: 'approach' | 'invite' = openingMode, options = experience) => {
         const requestId = ++peekRequestRef.current;
         peekGeneration.current?.stop('退出');
         const generation = new MeetingGeneration('见面开场', `date:${c.id}`);
@@ -618,7 +611,10 @@ const DateApp: React.FC = () => {
         trackEvent('进入见面感知页');
 
         try {
-            const msgs = await generation.wait(loadCharacterContextMessages(c));
+            const invitation = invitationRef.current ?? undefined;
+            const history = await generation.wait(loadCharacterContextMessages(c));
+            // 卡片要到进入对话才记成已赴约，给模型看的这一份先按已赴约写，不然和「已经答应」对不上
+            const msgs = history.map(m => m.id === invitation?.messageId ? { ...m, metadata: { ...m.metadata, invite: { ...m.metadata?.invite, status: 'accepted' } } } : m);
             const preparedMsgs = await generation.wait(materializeVisionDescriptions(msgs, apiConfig.visionApi, {
                 appId: 'date',
                 appName: '见面',
@@ -628,12 +624,13 @@ const DateApp: React.FC = () => {
             }, false, generation.signal));
             const emojis = await DB.getEmojis();
             const { messages } = await generation.wait(DatePrompts.buildPeekPayload({
-                char: withDateExperience(c, experience),
+                char: withDateExperience(c, options),
                 userProfile,
                 allMsgs: preparedMsgs,
                 emojis,
                 useVisionDescriptions: apiConfig.visionApi?.enabled === true,
                 openingMode: selectedOpening,
+                invitation,
             }));
             const { body: content, choices } = await callLLM(messages, resolveDialogueApi(apiConfig, c).temperature ?? 0.85, c, generation);
             // 重新感知时已有的开场未必存过库，新开场到手才替换
@@ -730,7 +727,7 @@ const DateApp: React.FC = () => {
         // Re-fetch messages. Since we saved the opening in handleEnterSession,
         // 'allMsgs' will now correctly contain: [History..., Opening, UserMsg]
         if (encounterIdRef.current === currentEncounterId) await loadDateMessages();
-        throwIfAborted(generation.signal);
+        generation.signal.throwIfAborted();
         const previousReply = await takePreviousReply(dateSubject('send', userMessageId), char, currentEncounterId, generation);
         if (previousReply !== null) return previousReply;
         // 上一份回复落地时可能推进了 SAR 回合，等完再取
@@ -848,6 +845,7 @@ const DateApp: React.FC = () => {
                 userProfile,
                 allMsgs: preparedValidMsgs,
                 openingMode: lastMsg.metadata?.dateOpeningMode === 'invite' ? 'invite' : 'approach',
+                invitation: lastMsg.metadata?.dateInvitation,
                 emojis,
                 useVisionDescriptions: apiConfig.visionApi?.enabled === true,
             }));
@@ -1013,7 +1011,6 @@ const DateApp: React.FC = () => {
         leaveCurrentEncounter();
         // 菜单离开 / 返回同样算走开；云端已备好，本地从此刻开始等。
         if (char) void startLocalDateLeaveTimer(leaveDeps(char));
-        clearDateResumeAttempt();
         // 来自聊天：退出见面回聊天
         if (cameFromChat) { returnToChat(); return; }
         setMode('select');
@@ -1062,7 +1059,7 @@ const DateApp: React.FC = () => {
         } else if (intent.entryId === 'settings') setMode('settings');
         else {
             // Opening a shortcut must not discard savedDateState or generate an opening.
-            clearDateResumeAttempt(); dropMeetingCloudJob(target.id); encounterIdRef.current = crypto.randomUUID();
+            dropMeetingCloudJob(target.id); encounterIdRef.current = crypto.randomUUID();
             setExperience(dateSessionOptions(target.dateStyleConfig));
             setDateMessages([]); setPeekStatus(''); setHasSavedOpening(false); setMode('entry');
         }
@@ -1422,8 +1419,10 @@ const DateApp: React.FC = () => {
                     onExperienceChange={next => setExperience(dateSessionOptions(next))} onReset={() => setExperience(dateSessionOptions(char.dateStyleConfig))}
                     onSaveDefault={() => updateCharacter(char.id, previous => ({ dateStyleConfig: { ...previous.dateStyleConfig, ...dateSessionOptions(experience || previous.dateStyleConfig) } }))}
                     onBack={showEntryNotice ? dismissEntryNotice : handleBack} onConfirm={choice => {
+                        // 赴约的开场停掉后会回到这里；改成自己走过去，就不是赴约了
+                        if (choice === 'approach') invitationRef.current = null;
                         if (choice !== 'direct') return startPeek(char, choice);
-                        setPeekStatus(''); setMode('session'); trackEvent('走过去开始见面会话', { 开场: '直接见面' });
+                        setPeekStatus(''); startSession(char.id); trackEvent('走过去开始见面会话', { 开场: '直接见面' });
                     }} />
                 <Modal isOpen={showEntryNotice} title="选择本次见面的开场方式" onClose={dismissEntryNotice}>
                     <div className="space-y-4 text-sm leading-6 text-slate-600">
@@ -1522,7 +1521,6 @@ const DateApp: React.FC = () => {
                     onEditMessage={(msg) => { setEditTargetMsg(msg); setEditContent(msg.content); setIsEditModalOpen(true); }}
                     onDeleteMessage={handleDeleteMessage}
                     onDeleteMessages={handleDeleteMessages}
-                    onSettings={() => {}} // Removed parent state change, DateSession handles it internally now
                     onLoadMoreHistory={handleLoadMoreDateHistory}
                     historyLoading={dateHistoryLoading}
                     historyError={dateHistoryError}
@@ -1671,4 +1669,7 @@ const DateApp: React.FC = () => {
 
 export default DateApp;
 import { useAppShortcut } from '../utils/appShortcutLaunch';
+import type { DateInvitation } from '../utils/charInviteCard';
+import { settleCharInvite } from '../utils/charInvites';
+import { trackMeetInviteAnswer } from '../utils/charInviteAnalytics';
 import { AppID as ShortcutAppID } from '../types';

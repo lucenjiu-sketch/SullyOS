@@ -1,3 +1,4 @@
+import { CHAR_INVITE_CARD } from './charInviteCard';
 import { calibratedDeliveryKey } from './chatDeliveryReceipts';
 import { diagnosticRunId } from './amsgReproduction';
 import { subscribePageForeground } from './pageForeground';
@@ -11,7 +12,7 @@ import { defaultUserProfile } from './defaultProfiles';
 import { DB } from './db';
 import { ChatPrompts } from './chatPrompts';
 import { ActiveMsgStore } from './activeMsgStore';
-import { ActiveMsgClient, type AmsgOutboxEntry, type RemoteTaskStatus } from './activeMsgClient';
+import { ActiveMsgClient, storedEmotionMaxTokens, type AmsgOutboxEntry, type RemoteTaskStatus } from './activeMsgClient';
 import { isAmsg2GloballyEnabled, isAmsg2WorkerActive, isAmsgGlobalDisabledError } from './amsgGlobalGate';
 import { AMSG_CHAT_FAIL_KEY, amsgStateNamespace, parseChatFailRecord } from './amsgFirePack';
 import {
@@ -21,6 +22,7 @@ import {
 } from './applyAssistantPostProcessing';
 import { drainPendingDiaries } from './pendingDiary';
 import { applyEmotionEvalRaw } from './emotionApply';
+import { emotionEvalTimeoutMs } from './emotionEvalCore';
 import { CHAT_GEN_EVENTS, announceChatGen, announceEmotionDone } from './chatGenEvents';
 import { processNewMessagesWithAutoArchive } from './memoryPalace/autoArchive';
 import { resolveMemoryPalaceLlm } from './memoryPalace/pipeline';
@@ -192,7 +194,6 @@ export const loadRealtimeConfigFromLocalStorage = (): RealtimeConfig | undefined
 type OffloadedCleanup = { namespace: string; ref: string; what: string };
 
 const isGloballyEnabledNow = async (): Promise<boolean> => {
-  if (typeof ActiveMsgStore.getGlobalConfig !== 'function') return true;
   try {
     return isAmsg2GloballyEnabled(await ActiveMsgStore.getGlobalConfig());
   } catch {
@@ -355,10 +356,12 @@ const landCloudEmotionResult = async (charId: string, raw: string): Promise<void
 // worker 那头评估没赶上回复的顺风车（push 上是 amsgEmotionRef + amsgEmotionPending），
 // 结果要等 worker 收尾时才写进旁路存储。这里对着引用键每隔一跳读一次，读到就走
 // landCloudEmotionResult 落 buff（与正常路径同一份解析）、熄灯、删云端副本；跳数用尽
-// 还没等到才按失败收尾——评估自身在 worker 有 120s 超时，这个窗口盖住它再留余量。
+// 还没等到才按失败收尾——评估自身在 worker 有时限（emotionEvalTimeoutMs，
+// 随输出上限放宽），跳数按它算，盖住再留两跳余量。
 // 每角色最多一个在跑；新一轮的情绪结论到达时旧轮询作废（旧结果落下去会盖掉新 buff）。
 const LATE_EMOTION_POLL_INTERVAL_MS = 20_000;
-const LATE_EMOTION_POLL_MAX_TRIES = 8;
+const lateEmotionPollMaxTries = (): number =>
+  Math.ceil(emotionEvalTimeoutMs(storedEmotionMaxTokens()) / LATE_EMOTION_POLL_INTERVAL_MS) + 2;
 // value 是各轮询独有的会话对象：tick 的 await 期间被 cancel / 被新一轮顶替时，
 // 比对引用就能发现自己已经不是当前那一轮，静默退场。
 const lateEmotionPolls = new Map<string, { timer: ReturnType<typeof setTimeout>; taskUuid?: string | null }>();
@@ -379,7 +382,7 @@ export const startLateEmotionPoll = (
   opts?: { intervalMs?: number; maxTries?: number; taskUuid?: string | null },
 ): void => {
   const intervalMs = opts?.intervalMs ?? LATE_EMOTION_POLL_INTERVAL_MS;
-  const maxTries = opts?.maxTries ?? LATE_EMOTION_POLL_MAX_TRIES;
+  const maxTries = opts?.maxTries ?? lateEmotionPollMaxTries();
   cancelLateEmotionPoll(charId);
   const namespace = amsgStateNamespace(charId);
   const entry = { timer: undefined as unknown as ReturnType<typeof setTimeout>, taskUuid: opts?.taskUuid };
@@ -564,15 +567,16 @@ export const PURGEABLE_ARTIFACT_TYPES: ReadonlySet<string> = new Set(['text', 'e
  * 返回两个数，别混为一谈：
  *   - removed：这次真删了几条（只数渲染型气泡）；
  *   - evidence：上一趟到底有没有留下过东西（连副作用产物一起数）。副作用要不要重放看它。
+ * invited：来电或见面邀请的卡片已经发出去了。
  */
 export const purgeInboxArtifacts = async (
   message: ActiveMsg2InboxMessage,
-): Promise<{ removed: number; evidence: number }> => {
+): Promise<{ removed: number; evidence: number; invited: boolean }> => {
   const recent = await DB.getRecentMessagesByCharId(message.charId, 200);
   const stale = findInboxArtifacts(recent, message.messageId);
   const purgeable = stale.filter((m) => PURGEABLE_ARTIFACT_TYPES.has(m.type));
   if (purgeable.length > 0) await DB.deleteMessages(purgeable.map((m) => m.id));
-  return { removed: purgeable.length, evidence: stale.length };
+  return { removed: purgeable.length, evidence: stale.length, invited: stale.some((m) => m.type === CHAR_INVITE_CARD) };
 };
 
 /**
@@ -586,19 +590,22 @@ export const purgeInboxArtifacts = async (
  *
  * 「凭据」和「删除对象」是两回事：副作用产物（转账卡等）算凭据但不删——它们跟正文气泡
  * 带着同一个 activeMsg2.messageId，删掉又不重放的话，那张卡就永远回不来了。
+ *
+ * 来电和见面邀请例外：它们排在气泡后面发（applyAssistantPostProcessing 末尾），看到气泡不代表已经发过，
+ * 单独看卡片在不在。
  */
 const prepareInboxRetry = async (
   message: ActiveMsg2InboxMessage,
-): Promise<{ replayDirectives: boolean }> => {
-  if (!(message.processAttempts && message.processAttempts > 0)) return { replayDirectives: true };
-  const { removed, evidence } = await purgeInboxArtifacts(message);
-  if (evidence === 0) return { replayDirectives: true };
+): Promise<{ replayDirectives: boolean; replayInvites: boolean }> => {
+  if (!(message.processAttempts && message.processAttempts > 0)) return { replayDirectives: true, replayInvites: true };
+  const { removed, evidence, invited } = await purgeInboxArtifacts(message);
+  if (evidence === 0) return { replayDirectives: true, replayInvites: true };
   log.warn('重试前清掉上次写了一半的气泡（副作用上次已跑完，本轮不重放，产物留在原地）', {
     messageId: message.messageId,
     removed,
     evidence,
   });
-  return { replayDirectives: false };
+  return { replayDirectives: false, replayInvites: !invited };
 };
 
 type ReplyStep = <T>(operation: () => Promise<T>) => Promise<T>;
@@ -615,7 +622,7 @@ const landFinalPushExtras = async (
   // 云端跟主回复并行跑完的那份，挂在最后一条 push 的 metadata 上（装不下时挪进
   // client_state、只留 amsgEmotionRef，见 worker 的 offloadOversizedPush）。
   // 跟单独一条 emotion_update 消息走同一条消费链：同一个 applyEmotionEvalRaw
-  // 落 buff、同一个 'emotion-innerstate-updated' 喂下一轮、同一个 emotionDone
+  // 落 buff、同一个 'emotion-innerstate-updated' 通知界面、同一个 emotionDone
   // 熄灯，不另写第二套解析。
   //
   // 排在正文落库之后：这一条消息的本体是角色说的那句话，情绪只是附赠，
@@ -698,7 +705,7 @@ const processInboxMessageWithPostProcessing = async (
   }
 
   // 这是不是一次重试？是的话先清掉上次的半成品，并决定副作用要不要再跑一遍。
-  const { replayDirectives } = await replyStep(async () => prepareInboxRetry(message));
+  const { replayDirectives, replayInvites } = await replyStep(async () => prepareInboxRetry(message));
 
   const userProfile: UserProfile = (await replyStep(async () => DB.getUserProfile()))
     ?? defaultUserProfile;
@@ -730,11 +737,8 @@ const processInboxMessageWithPostProcessing = async (
 
   // messageIndex 来源: SW 在 saveContentToInbox 把 payload.messageIndex 写到 metadata, 1-based
   // (第 1 条 → messageIndex=1); 没这个字段时 ?? 0 fallback.
-  const sessionId: string | undefined = (message as any).sessionId
-    || (message.metadata && (message.metadata as any).sessionId);
-  const messageIndex: number = (message as any).messageIndex
-    ?? (message.metadata && (message.metadata as any).messageIndex)
-    ?? 0;
+  const sessionId = getInstantSessionId(message);
+  const messageIndex = getInstantMessageIndex(message);
   // 思考链挂在第一条 content push 的 metadata.amsgReasoning 上（太长时挪进 client_state、
   // 只留 amsgReasoningRef，见 worker/amsg/src/index.ts 的 offloadOversizedPush），
   // 只在第一条上取，渲染成第一条 assistant message 的 metadata.thinkingChain。
@@ -856,7 +860,6 @@ const processInboxMessageWithPostProcessing = async (
       // 长期就是个空架子, 不要花精力同步 os_api_presets / os_available_models 等运行时切换。
       effectiveApi: {
         baseUrl: apiConfig.baseUrl,
-        apiKey: apiConfig.apiKey,
         model: apiConfig.model,
       },
     },
@@ -891,7 +894,9 @@ const processInboxMessageWithPostProcessing = async (
     // 这里加 isLastChunk 守卫双保险, 防未来 worker bug 在多条 push 都塞 directives.
     // 老 worker (无 messageIndex/totalMessages 字段) ?? 0 fallback, 0===0 也算 last.
     // replayDirectives=false = 这是重试、且上次已经把副作用跑完了（见 prepareInboxRetry）。
-    directives: replayDirectives && isLastChunk(message) ? extractDirectives(message) : [],
+    directives: isLastChunk(message)
+      ? extractDirectives(message).filter((d) => (d.type === 'invite_call' || d.type === 'invite_meet' ? replayInvites : replayDirectives))
+      : [],
     reasoningContent,
     // Worker 判定这一轮最后那次模型输出被输出上限截断时，在最后一条 push 上挂 amsgOutputLimitTruncated，
     // 标在这条 push 落库的最后一条正文气泡上（与本地私聊同一个 metadata.outputLimitTruncated）。
@@ -1048,12 +1053,11 @@ function extractDirectives(message: ActiveMsg2InboxMessage): PostProcessDirectiv
 }
 
 function getInstantSessionId(message: ActiveMsg2InboxMessage): string | undefined {
-  return (message as any).sessionId
-    || (message.metadata && (message.metadata as any).sessionId);
+  return (message.metadata as any)?.sessionId;
 }
 
 function getInstantMessageIndex(message: ActiveMsg2InboxMessage): number {
-  return Number((message as any).messageIndex ?? (message.metadata as any)?.messageIndex ?? 0);
+  return Number((message.metadata as any)?.messageIndex ?? 0);
 }
 
 /**
@@ -1465,7 +1469,7 @@ const holdUntilEarlierChunksLand = async (
  * 送达失败发生在哪一段。**每条上报都要带**：不带的话面板上会多出一个空分组，
  * 而空分组恰恰是最需要被看见的那种「不知道哪来的」。
  */
-type InboxFailureStage = '收发' | '后处理' | '补收';
+type InboxFailureStage = '收发' | '后处理';
 
 /**
  * 告诉用户「有条消息没能正常显示」。
@@ -1771,7 +1775,7 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
       // 它只喂 toast / 未读预览，不进聊天记录，别跟落库口径搅在一起。
       const eventSentAt = message.sentAt || message.receivedAt || Date.now();
       activeMsgTrace('runtime-inbox-message', {
-        sessionId: (message as any).sessionId || (message.metadata as any)?.sessionId,
+        sessionId: (message.metadata as any)?.sessionId,
         messageId: message.messageId,
         charId: message.charId,
         messageType: message.messageType,
@@ -1809,7 +1813,7 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
       }
 
       // emotion_update: worker 跑完副 API 情绪评估后推回的 buff 结果. 不渲染成聊天消息, 直接落 buff +
-      // 广播 innerState (useChatAI 监听 'emotion-innerstate-updated' → setEvolvedNarrative 喂下一轮).
+      // 广播 'emotion-innerstate-updated' (正在显示心情的界面据此刷新).
       // 识别条件用 messageType==='emotion_update' 或 metadata.emotionRaw 存在 —— 后者兜底旧 SW
       // (<1.8.0 不认 emotion_update messageKind, 会把它当 content 存进 inbox, 但 metadata.emotionRaw
       // 仍被 saveContentToInbox 透传进来). 这样情绪落地不依赖 SW 是否升级.
@@ -1833,7 +1837,7 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
         // 无论成功与否都通知 useChatAI 熄灭 "情绪更新中" 徽章 (buff 已落 / 或这轮没结果).
         announceEmotionDone(message.charId);
         activeMsgTrace('runtime-emotion-done', {
-          sessionId: (message as any).sessionId || (message.metadata as any)?.sessionId,
+          sessionId: (message.metadata as any)?.sessionId,
           messageId: message.messageId,
           charId: message.charId,
         });
@@ -2024,7 +2028,7 @@ const flushInboxToChatImpl = async (trigger: FlushTrigger, charId?: string): Pro
         },
       }));
       activeMsgTrace('runtime-active-msg-received-dispatched', {
-        sessionId: (message as any).sessionId || (message.metadata as any)?.sessionId,
+        sessionId: (message.metadata as any)?.sessionId,
         messageId: message.messageId,
         charId: message.charId,
       });
@@ -2444,22 +2448,6 @@ export const resetOutboxCatchUpThrottleForTesting = (): void => {
 };
 
 /**
- * 「有 N 条太旧了，没能补回来」——广播出去让 OSContext 弹一句。
- *
- * 只报数量，不报角色名也不报内容：这条路上手里只有账本条目，正文还是密文，而且
- * 一趟可能跨好几个角色。用户需要知道的是「刚才有东西没了、去哪儿看不了」，具体
- * 是哪条本来就已经拿不回来了。
- */
-const notifyOutboxStaleDropped = (count: number): void => {
-  // 跟送达端其它失败共用一个事件名，只多一个写死的代号。条数不进上报——属性只能是
-  // 固定枚举（见 docs/analytics.md），而且这一格要的是「有没有人在丢消息」，不是丢了几条。
-  trackEvent('主动消息送达失败', { kind: '超时丢弃', stage: '补收' satisfies InboxFailureStage });
-  try {
-    window.dispatchEvent(new CustomEvent('active-msg-backfill-stale', { detail: { count } }));
-  } catch { /* SSR-safe */ }
-};
-
-/**
  * 拉一次云端账本、把补收到的冲刷进聊天流。
  *
  * 返回这一趟读到的全部条目；**读失败返回 null**。两者不能混：「没读成」不构成任何
@@ -2480,15 +2468,13 @@ export const drainOutboxAndFlush = (trigger: FlushTrigger): Promise<AmsgOutboxEn
 
 const pullOutboxAndFlush = async (trigger: FlushTrigger): Promise<AmsgOutboxEntry[] | null> => {
   try {
-    const { written, ackNow, entries, staleDropped } = await drainOutbox();
+    const { written, ackNow, entries } = await drainOutbox();
     // 不打算走聊天流的那些当场销账，免得每趟都把它们捞回来。纯收尾，不 await。
     if (ackNow.length > 0) {
       void ActiveMsgClient.ackOutboxMessages(ackNow).catch((e) => {
         log.warn('账本上跳过的条目销账失败（下次会再捞一遍）', { count: ackNow.length, error: e });
       });
     }
-    // 保留旧调用接口的计数处理；正文补收已取消年龄丢弃，当前返回 0。
-    if (staleDropped > 0) notifyOutboxStaleDropped(staleDropped);
     if (written > 0) await flushInboxToChat(trigger);
     return entries;
   } catch (e) {
@@ -2676,24 +2662,19 @@ export const catchUpMissedPushes = async (
 /**
  * 用户在设置面板上手动点的补收，不受自动补收的节流限制。
  * 首次与后续、手动与自动都恢复服务端仍保留的正文，并按完整本地历史去重。
- * 返回的 stale 保留接口兼容，普通正文不再因48小时期限被丢弃。
  *
  * `written` 数的是**真的上了屏**的条数，不是写进收件箱的条数：中间还隔着一趟冲刷，
  * 落库去重、多段等齐都会把消息拦在上屏之前。按收件箱那个数报的话，界面会
  * 说「补回 3 条，去聊天里看看」，用户翻遍聊天记录一条也找不到。
- *
- * 这条路不广播 active-msg-backfill-stale：用户正盯着这个按钮等结果，面板会把三个
- * 数字一起说清楚，再弹一条 toast 就是同一件事说两遍。
  *
  * 读账本失败**照常抛**，让面板报错：手动操作没有「下次再说」，用户在等一个明确结果。
  */
 export const catchUpMissedPushesManually = async (): Promise<{
   written: number;
   scanned: number;
-  stale: number;
 }> => {
   lastOutboxDrainAt = Date.now();
-  const { written, writtenIds, ackNow, entries, staleDropped } = await drainOutbox({ treatBacklogAsMissed: true });
+  const { written, writtenIds, ackNow, entries } = await drainOutbox();
   if (ackNow.length > 0) {
     void ActiveMsgClient.ackOutboxMessages(ackNow).catch((e) => {
       log.warn('账本上跳过的条目销账失败（下次会再捞一遍）', { count: ackNow.length, error: e });
@@ -2704,7 +2685,7 @@ export const catchUpMissedPushesManually = async (): Promise<{
   // 也带走了，那些不是这次补收的功劳。
   const landed = written > 0 ? new Set(await flushInboxToChat('手动补收')) : new Set<string>();
   const persisted = writtenIds.filter((id) => landed.has(id)).length;
-  return { written: persisted, scanned: entries.length, stale: staleDropped };
+  return { written: persisted, scanned: entries.length };
 };
 
 let instantChatStatusPollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -3080,7 +3061,6 @@ export const ActiveMsgRuntime = {
         if (type) {
           activeMsgTrace('runtime-sw-message', {
             type,
-            sessionId: event.data?.sessionId,
             charId: event.data?.charId,
           });
         }

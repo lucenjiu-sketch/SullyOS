@@ -25,6 +25,7 @@ import { canMigrateLocalKey } from './independentUserRemap';
 import { MIRRORED_KEYS } from './lsMirror';
 import { SELF_PET_ID } from './desktopPet/self';
 import { releasedPets } from './desktopPet/petRecord';
+import { storyReceipt } from './storySummaryBoxes';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -39,16 +40,20 @@ it('迁入独立用户时虚构剧情的分支、草稿和实际向量片共用�
     const original = await openSpaceDB('default');
     const thread = 'story-theater:child';
     const root = { id: 'root', title: '原剧情', writesToCharacterMemory: false, archives: [] };
+    const past = { date: '2020-02-03', convertedAt: 42, destination: 'palace', memoryIds: ['past-node'], skipped: 0, asRealPast: true };
+    const note = { date: '2026-12-28', convertedAt: 43, destination: 'palace', memoryIds: ['note-node'], skipped: 0, creationNote: true };
     const child = { ...root, id: 'child', title: '分支剧情',
         branch: { rootId: 'root', parentId: 'root', name: '梦境', storyDate: '十年前', forkFloor: 0 },
-        archives: [{ id: 'archive', strategy: 'vector', fromMessageId: 12, toMessageId: 12, memoryNodeIds: ['memory'] }],
+        archives: [{ id: 'archive', strategy: 'vector', fromMessageId: 12, toMessageId: 12, memoryNodeIds: ['memory'],
+            memoryConversions: { actor: past }, creationNotes: { actor: note } }],
         pendingArchiveReview: { id: 'pending', fromMessageId: 13, toMessageId: 13,
             items: [{ id: 'review-1', content: '保留的草稿', storyDate: '立春' }] },
     };
-    await commitSpaceRows(original, { story_theaters: [root, child], messages: [12, 13].map(id => ({
+    await commitSpaceRows(original, { characters: [{ id: 'actor', name: '演员' }], story_theaters: [root, child], messages: [12, 13].map(id => ({
         id, charId: thread, role: 'assistant', content: '原文', timestamp: id, type: 'text',
         metadata: { source: 'story_theater', theaterId: 'child', theaterStoryDate: '立春' },
-    })), memory_nodes: [{ id: 'memory', charId: thread, content: '独立记忆' }],
+    })), memory_nodes: [{ id: 'memory', charId: thread, content: '独立记忆' },
+        { id: 'past-node', charId: 'actor', content: '往事' }, { id: 'note-node', charId: 'actor', content: '纪念' }],
     memory_vectors: [{ memoryId: 'memory', charId: thread, dimensions: 2, vector: new Uint8Array(new Float32Array([1, 2]).buffer) }] });
     const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'all')).arrayBuffer());
     const [imported] = await importUserSpaces(zip, false, { asNewUsers: true });
@@ -60,6 +65,15 @@ it('迁入独立用户时虚构剧情的分支、草稿和实际向量片共用�
     expect(nextRoot.id).not.toBe('root');
     expect(next.branch).toEqual({ ...child.branch, rootId: nextRoot.id, parentId: nextRoot.id });
     expect(next.pendingArchiveReview).toEqual(child.pendingArchiveReview);
+    const [actor] = await readSpaceStore(restored, 'characters');
+    expect(actor.id).not.toBe('actor');
+    const converted = storyReceipt(next.archives[0], actor.id, 'memory')!;
+    const keptNote = storyReceipt(next.archives[0], actor.id, 'creationNote')!;
+    for (const [actual, old, content] of [[converted, past, '往事'], [keptNote, note, '纪念']] as const) {
+        expect(actual.memoryIds).not.toEqual(old.memoryIds);
+        expect(actual).toEqual({ ...old, memoryIds: actual.memoryIds });
+        expect(await readSpaceRow(restored, 'memory_nodes', actual.memoryIds[0])).toMatchObject({ charId: actor.id, content });
+    }
     const nextThread = 'story-theater:' + next.id;
     expect((await readSpaceRow(restored, 'messages', 13)).charId).toBe(nextThread);
     expect((await readSpaceRow(restored, 'messages', 12)).metadata.theaterId).toBe(next.id);
@@ -229,16 +243,14 @@ it('备份中夹带的悬浮球图片不会写入现有用户或迁入新用户'
     expect(readSpaceLocal(imported.id)[NAV_APPEARANCE_KEY]).toBeUndefined();
 });
 
-it('旧 WebView 的整合备份可以中途取消、重新导出并还原角色', async () => {
+it('整合备份可以中途取消、重新导出并还原角色', async () => {
     const controller = new AbortController();
-    Object.defineProperty(controller.signal, 'throwIfAborted', { value: undefined });
     const db = await openSpaceDB('default');
     const character = { id: 'mobile-backup', name: '旧手机角色' };
     await commitSpaceRows(db, { characters: [character] });
     const reason = new Error('用户中途取消');
     await expect(exportUserSpaces('full', 'current', () => controller.abort(reason), {includeBackendConnection:false,includeApiKeys:false}, undefined, controller.signal)).rejects.toBe(reason);
     const retry = new AbortController();
-    Object.defineProperty(retry.signal, 'throwIfAborted', { value: undefined });
     const reader = await openBackupZip(await exportUserSpaces('full', 'current', undefined, {includeBackendConnection:false,includeApiKeys:false}, undefined, retry.signal));
     try {
         await commitSpaceRows(db, { characters: [] }, true);
@@ -297,7 +309,7 @@ it('单个 Live2D 的独立模型 ZIP 恢复原模型文件与校准，可直接
     await DB.deleteBlobAsset(calibrated.assetId);
     const changed = vi.fn();
     const result = await restoreAvatarModelBackup(portable, undefined, changed);
-    expect(result).toMatchObject({ total: 1, restored: 1, skipped: 0 });
+    expect(result).toEqual({ skipped: 0 });
     expect((await DB.getCharacter('destination-model-owner'))?.videoAvatar).toEqual(calibrated);
     expect(changed).toHaveBeenCalledWith(expect.objectContaining({ id: 'destination-model-owner', videoAvatar: calibrated }), calibrated);
     const restored = await DB.getBlobAsset(calibrated.assetId);
@@ -1147,8 +1159,8 @@ it('identifies missing preset recordings, then copies surviving audio and lines 
     const missing = 'companion-startup-voice:absent', good = 'companion-touch-voice:legacy-present';
     const startup = { line: '早上好', translation: 'Morning', voiceLanguage: 'en', voiceAssetId: missing, voiceGeneratedAt: 1 };
     const reactions = { head: [{ id: 'a', text: '晚安', voiceAssetId: missing }, { id: 'b', text: '你好', voiceAssetId: good }] };
-    const settings = { startupPresets: [{ name: '清晨', startup }], reactions, voiceGeneratedCount: 2,
-        touchPresets: [{ name: '摸头', reactions, voiceGeneratedCount: 2 }] };
+    const settings = { startupPresets: [{ name: '清晨', startup }], reactions,
+        touchPresets: [{ name: '摸头', reactions }] };
     await DB.putBlobAsset(good, new Blob(['playable'], { type: 'audio/mpeg' }));
     await commitSpaceRows(source, { characters: [{ id: 'mixed-role', name: '阿白', voiceId: 'voice-model', memories: [], companionTouchSettings: settings }],
         assets: [{ id: missing, data: { blobRef: 'blobref:b_missing_audio' } }] });
@@ -1169,7 +1181,6 @@ it('identifies missing preset recordings, then copies surviving audio and lines 
     const copied = restored.companionTouchSettings;
     expect(copied.startupPresets[0].startup).toEqual({ line: '早上好', translation: 'Morning', voiceLanguage: 'en' });
     expect(copied.reactions.head[0]).toEqual({ id: 'a', text: '晚安' });
-    expect(copied.touchPresets[0].voiceGeneratedCount).toBe(1);
     expect(copied.touchPresets[0].reactions).toEqual(copied.reactions);
     const voice = await DB.getAssetRaw(copied.reactions.head[1].voiceAssetId);
     expect(await (await DB.getBlobAsset(voice.blobRef.slice(8)))?.text()).toBe('playable');
